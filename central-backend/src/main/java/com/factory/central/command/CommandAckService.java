@@ -1,7 +1,8 @@
 package com.factory.central.command;
 
-import com.factory.central.stream.CommandUpdateEvent;
 import com.factory.central.stream.CommandStreamSink;
+import com.factory.central.stream.CommandUpdateEvent;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -18,16 +19,19 @@ public class CommandAckService {
     private final CommandAuditLogRepository auditLogRepository;
     private final CommandAuditWriter auditWriter;
     private final CommandStreamSink commandStreamSink;
+    private final MeterRegistry meterRegistry;
     private final Clock clock;
 
     public CommandAckService(
             CommandAuditLogRepository auditLogRepository,
             CommandAuditWriter auditWriter,
             CommandStreamSink commandStreamSink,
+            MeterRegistry meterRegistry,
             Clock clock) {
         this.auditLogRepository = auditLogRepository;
         this.auditWriter = auditWriter;
         this.commandStreamSink = commandStreamSink;
+        this.meterRegistry = meterRegistry;
         this.clock = clock;
     }
 
@@ -86,6 +90,7 @@ public class CommandAckService {
                     .map(CommandAuditLog::getStatus)
                     .orElse(null);
             if (current == CommandStatus.TIMEOUT) {
+                meterRegistry.counter("command.acks", "status", "LATE_AFTER_TIMEOUT").increment();
                 log.warn(
                         "Late ACK ignored after timeout commandId={} arrivedStatus={} currentStatus=TIMEOUT appliedValue={}",
                         commandId,
@@ -100,6 +105,7 @@ public class CommandAckService {
             }
             return;
         }
+        meterRegistry.counter("command.acks", "status", next.name()).increment();
         CommandAuditLog row = auditWriter.require(commandId);
         commandStreamSink.publishCommand(new CommandUpdateEvent(
                 row.getCommandId().toString(),

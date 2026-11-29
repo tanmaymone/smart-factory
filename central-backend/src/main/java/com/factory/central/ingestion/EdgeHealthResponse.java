@@ -14,6 +14,10 @@ public record EdgeHealthResponse(
         String activeProtocol,
         String endpointUrl,
         int bufferedMessagesCount,
+        Integer bufferMaxCapacity,
+        Double bufferUtilizationPercent,
+        long bufferDroppedCount,
+        Instant bufferLastDroppedAt,
         Instant timestamp,
         Instant lastReceivedAt,
         Long heartbeatAgeMs) {
@@ -29,6 +33,10 @@ public record EdgeHealthResponse(
                 view.activeProtocol(),
                 view.endpointUrl(),
                 view.bufferedMessagesCount(),
+                view.bufferMaxCapacity(),
+                view.bufferUtilizationPercent(),
+                view.bufferDroppedCount(),
+                view.bufferLastDroppedAt(),
                 view.timestamp(),
                 view.lastReceivedAt(),
                 view.heartbeatAgeMs());

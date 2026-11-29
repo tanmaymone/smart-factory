@@ -1,0 +1,74 @@
+groups:
+  - name: smart-factory-m45
+    rules:
+      - alert: EdgeSiteOffline
+        expr: edge_site_offline == 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Edge offline for site {{ $labels.site }}"
+
+      - alert: EdgeSiteDegraded
+        expr: edge_site_degraded == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Edge degraded (backoff/security) for site {{ $labels.site }}"
+
+      - alert: EdgeBufferUtilizationHigh
+        expr: edge_site_buffer_utilization_ratio >= 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Edge buffer utilization high for site {{ $labels.site }}"
+
+      - alert: EdgeBufferOverflowDrops
+        expr: increase(edge_site_buffer_dropped[15m]) > 0 or increase(edge_buffer_dropped[15m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Edge telemetry buffer overflow drops detected"
+
+      - alert: CentralIngestQueueSaturated
+        expr: increase(telemetry_ingest_saturated_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Central telemetry ingest queue saturated"
+
+      - alert: CentralIngestWriteFailures
+        expr: increase(telemetry_ingest_flush_failures_total{outcome="dropped"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Central telemetry batch write failures with drops"
+
+      - alert: SseStreamAtCapacity
+        expr: increase(stream_subscribers_rejected_total{reason="at_capacity"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SSE subscriber cap reached"
+
+      - alert: CommandTimeouts
+        expr: increase(command_timeouts_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Governed commands timed out for site {{ $labels.site }}"
+
+      - alert: CentralMqttDisconnected
+        expr: central_mqtt_connected == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Central MQTT client disconnected"

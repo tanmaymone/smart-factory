@@ -186,10 +186,15 @@
 
     <section class="card" id="mqttCard">
       <h2>MQTT &amp; Offline Buffer</h2>
+      <div id="bufferBanner" class="banner" role="status"></div>
       <div class="row"><span class="label">Broker</span><span id="mqttBroker" class="mono">—</span></div>
       <div class="row"><span class="label">Telemetry</span><span id="mqttTelemetry">—</span></div>
       <div class="row"><span class="label">Command subscriber</span><span id="mqttCommand">—</span></div>
       <div class="row"><span class="label">Buffered</span><span id="mqttBuffered" class="mono">—</span></div>
+      <div class="row"><span class="label">Capacity</span><span id="mqttCapacity" class="mono">—</span></div>
+      <div class="row"><span class="label">Utilization</span><span id="mqttUtil" class="mono">—</span></div>
+      <div class="row"><span class="label">Dropped (overflow)</span><span id="mqttDropped" class="mono">—</span></div>
+      <div class="row"><span class="label">Last dropped</span><span id="mqttLastDropped" class="mono">—</span></div>
       <div class="row"><span class="label">Last flush</span><span id="mqttFlush" class="mono">—</span></div>
       <div class="row"><span class="label">MQTT error</span><span id="mqttLastError" class="mono muted">—</span></div>
     </section>
@@ -448,9 +453,30 @@
       document.getElementById("mqttBroker").textContent = dash(m.brokerUrl);
       document.getElementById("mqttTelemetry").innerHTML = statusPill(m.telemetryStatus);
       document.getElementById("mqttCommand").innerHTML = boolPill(!!m.commandSubscriberConnected);
+      const buf = m.bufferedCount === null || m.bufferedCount === undefined ? DASH : String(m.bufferedCount);
+      const cap = m.maxCapacity === null || m.maxCapacity === undefined ? DASH : String(m.maxCapacity);
+      const util = m.utilizationPercent === null || m.utilizationPercent === undefined ? DASH : String(m.utilizationPercent) + "%";
       document.getElementById("mqttBuffered").textContent =
-        m.bufferedCount === null || m.bufferedCount === undefined ? DASH : String(m.bufferedCount);
+        cap !== DASH && buf !== DASH ? buf + " / " + cap : buf;
+      document.getElementById("mqttCapacity").textContent = cap;
+      document.getElementById("mqttUtil").textContent = util;
+      const dropped = m.droppedCount === null || m.droppedCount === undefined ? 0 : m.droppedCount;
+      document.getElementById("mqttDropped").textContent = String(dropped);
+      document.getElementById("mqttDropped").className =
+        "mono" + (dropped > 0 ? " warn" : "");
+      document.getElementById("mqttLastDropped").textContent = fmtInstant(m.lastDroppedAt);
       document.getElementById("mqttFlush").textContent = fmtInstant(m.lastPublishAt);
+      const banner = document.getElementById("bufferBanner");
+      const utilNum = typeof m.utilizationPercent === "number" ? m.utilizationPercent : 0;
+      if (dropped > 0 || utilNum >= 80) {
+        banner.textContent = dropped > 0
+          ? "Buffer overflow: " + dropped + " telemetry row(s) dropped (oldest evicted while disconnected)."
+          : "Buffer utilization at " + utilNum + "% — WAN/MQTT outage may cause overflow soon.";
+        banner.classList.add("visible");
+      } else {
+        banner.classList.remove("visible");
+        banner.textContent = "";
+      }
       document.getElementById("mqttLastError").textContent = m.lastError ? dash(m.lastError) : "—";
       renderConfig(data.config);
       renderTags(data.tags);

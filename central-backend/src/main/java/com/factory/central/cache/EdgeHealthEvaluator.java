@@ -29,6 +29,10 @@ public final class EdgeHealthEvaluator {
                 state.activeProtocol(),
                 state.endpointUrl(),
                 state.bufferedMessagesCount(),
+                state.bufferMaxCapacity(),
+                state.bufferUtilizationPercent(),
+                state.bufferDroppedCount(),
+                state.bufferLastDroppedAt(),
                 state.timestamp(),
                 state.receivedAt(),
                 heartbeatAgeMs);
@@ -45,6 +49,10 @@ public final class EdgeHealthEvaluator {
                 null,
                 null,
                 0,
+                null,
+                null,
+                0L,
+                null,
                 null,
                 null,
                 null);

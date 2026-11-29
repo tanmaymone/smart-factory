@@ -69,6 +69,27 @@ app:
     reconnect-max-ms: 30000
     command-persistence-dir: ${EDGE_MQTT_COMMAND_PERSISTENCE_DIR:./data/mqtt-command-store}
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  defaults:
+    metrics:
+      export:
+        enabled: true
+  simple:
+    metrics:
+      export:
+        enabled: false
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
 logging:
   level:
     root: INFO

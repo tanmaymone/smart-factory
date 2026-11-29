@@ -1,5 +1,6 @@
 package com.factory.central.mqtt;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
@@ -32,6 +33,7 @@ public class MqttInboundRouter implements MqttCallbackExtended {
     private final DefaultMqttPahoClientFactory mqttClientFactory;
     private final MqttProperties mqttProperties;
     private final List<MqttInboundHandler> handlers;
+    private final MeterRegistry meterRegistry;
     private final ScheduledExecutorService connectRetry =
             Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "central-mqtt-connect-retry");
@@ -43,11 +45,14 @@ public class MqttInboundRouter implements MqttCallbackExtended {
             IMqttClient mqttClient,
             DefaultMqttPahoClientFactory mqttClientFactory,
             MqttProperties mqttProperties,
-            List<MqttInboundHandler> handlers) {
+            List<MqttInboundHandler> handlers,
+            MeterRegistry meterRegistry) {
         this.mqttClient = mqttClient;
         this.mqttClientFactory = mqttClientFactory;
         this.mqttProperties = mqttProperties;
         this.handlers = List.copyOf(handlers);
+        this.meterRegistry = meterRegistry;
+        meterRegistry.gauge("central.mqtt.connected", mqttClient, c -> c.isConnected() ? 1.0 : 0.0);
     }
 
     @PostConstruct
@@ -98,6 +103,7 @@ public class MqttInboundRouter implements MqttCallbackExtended {
 
     @Override
     public void connectionLost(Throwable cause) {
+        meterRegistry.counter("central.mqtt.disconnects").increment();
         log.warn("MQTT connection lost: {}", cause == null ? "unknown" : cause.getMessage());
     }
 
@@ -133,6 +139,7 @@ public class MqttInboundRouter implements MqttCallbackExtended {
                 if (granted == null
                         || granted.length == 0
                         || granted[0] == SUBACK_FAILURE_QOS) {
+                    meterRegistry.counter("central.mqtt.suback.failures").increment();
                     log.error(
                             "SUBACK 0x80 subscription rejected by broker ACL for filter={}",
                             filter);

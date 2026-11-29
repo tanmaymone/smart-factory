@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Pageable;
 
@@ -55,7 +56,7 @@ class CommandTimeoutSweeperTest {
 
     CommandTimeoutSweeper sweeper =
             new CommandTimeoutSweeper(
-                    repo, writer, sink, props, Clock.fixed(NOW, ZoneOffset.UTC));
+                    repo, writer, sink, props, new SimpleMeterRegistry(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     assertThat(sweeper.sweepExpired(NOW)).isEqualTo(1);
 

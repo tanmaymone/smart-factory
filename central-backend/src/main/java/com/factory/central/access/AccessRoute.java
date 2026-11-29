@@ -84,7 +84,7 @@ public final class AccessRoute {
                 && ("GET".equals(normalizedMethod) || "HEAD".equals(normalizedMethod))) {
             return Optional.of(new AccessRouteMatch(AccessAction.AUTHENTICATED_READ, Optional.empty()));
         }
-        if (startsWith(normalizedPath, "/actuator")) {
+        if (isActuatorRead(normalizedPath, normalizedMethod)) {
             return Optional.of(new AccessRouteMatch(AccessAction.OPEN, Optional.empty()));
         }
         return Optional.empty();
@@ -171,5 +171,15 @@ public final class AccessRoute {
 
     private static boolean startsWith(String path, String prefix) {
         return path.startsWith(prefix);
+    }
+
+    private static boolean isActuatorRead(String path, String method) {
+        if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            return false;
+        }
+        return "/actuator/health".equals(path)
+                || startsWith(path, "/actuator/health/")
+                || "/actuator/info".equals(path)
+                || "/actuator/prometheus".equals(path);
     }
 }

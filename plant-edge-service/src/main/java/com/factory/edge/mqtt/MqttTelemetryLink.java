@@ -7,9 +7,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import com.factory.edge.buffer.BufferStats;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
 import org.eclipse.paho.client.mqttv3.MqttCallbackExtended;
 import org.eclipse.paho.client.mqttv3.MqttClient;
@@ -38,7 +39,8 @@ public class MqttTelemetryLink implements TelemetryLink, MqttCallbackExtended {
     private final AtomicReference<Instant> lastPublishAt = new AtomicReference<>();
     private final AtomicReference<Runnable> recovery = new AtomicReference<>(() -> {});
     private final AtomicReference<Runnable> onConnectHeartbeat = new AtomicReference<>(() -> {});
-    private final AtomicReference<IntSupplier> bufferedCount = new AtomicReference<>(() -> 0);
+    private final AtomicReference<Supplier<BufferStats>> bufferStats =
+            new AtomicReference<>(() -> BufferStats.of(0, 1, 0L, null));
     private final AtomicBoolean closed = new AtomicBoolean();
 
     private final MqttClient client;
@@ -61,9 +63,9 @@ public class MqttTelemetryLink implements TelemetryLink, MqttCallbackExtended {
         recovery.set(onRecovered == null ? () -> {} : onRecovered);
     }
 
-    /** Optional live queue depth for {@link #health()}. */
-    public void bindBufferedCount(IntSupplier depth) {
-        bufferedCount.set(depth == null ? () -> 0 : depth);
+    /** Optional SQLite buffer stats for {@link #health()}. */
+    public void bindBufferStats(Supplier<BufferStats> stats) {
+        bufferStats.set(stats == null ? () -> BufferStats.of(0, 1, 0L, null) : stats);
     }
 
     /**
@@ -93,9 +95,14 @@ public class MqttTelemetryLink implements TelemetryLink, MqttCallbackExtended {
     }
 
     public EdgeLinkHealth health() {
+        BufferStats stats = bufferStats.get().get();
         return new EdgeLinkHealth(
                 connected.get() ? EdgeLinkHealth.CONNECTED : EdgeLinkHealth.DISCONNECTED,
-                bufferedCount.get().getAsInt(),
+                stats.bufferedCount(),
+                stats.maxCapacity(),
+                stats.utilizationPercent(),
+                stats.droppedCount(),
+                stats.lastDroppedAt(),
                 lastPublishAt.get(),
                 lastError.get());
     }

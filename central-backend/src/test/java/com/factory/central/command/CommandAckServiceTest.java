@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @Tag("SF-M1.6")
@@ -42,7 +43,11 @@ class CommandAckServiceTest {
     @BeforeEach
     void setUp() {
         service = new CommandAckService(
-                auditLogRepository, auditWriter, commandStreamSink, Clock.fixed(now, ZoneOffset.UTC));
+                auditLogRepository,
+                auditWriter,
+                commandStreamSink,
+                new SimpleMeterRegistry(),
+                Clock.fixed(now, ZoneOffset.UTC));
     }
 
     @Test

@@ -247,6 +247,10 @@ export type EdgeHealthState = {
   activeProtocol: string | null;
   endpointUrl: string | null;
   bufferedMessagesCount: number;
+  bufferMaxCapacity: number | null;
+  bufferUtilizationPercent: number | null;
+  bufferDroppedCount: number;
+  bufferLastDroppedAt: string | null;
   timestamp: string | null;
   lastReceivedAt: string | null;
   heartbeatAgeMs: number | null;

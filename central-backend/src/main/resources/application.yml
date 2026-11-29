@@ -76,6 +76,7 @@ app:
     batch-size: 200
     flush-interval-ms: 500
     queue-capacity: 2000
+    saturation-warn-ratio: ${APP_TELEMETRY_SATURATION_WARN_RATIO:0.8}
   stream:
     emitter-timeout-ms: 1800000
     heartbeat-ms: 15000
@@ -87,4 +88,19 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  defaults:
+    metrics:
+      export:
+        enabled: true
+  simple:
+    metrics:
+      export:
+        enabled: false
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}

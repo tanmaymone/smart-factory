@@ -1,5 +1,6 @@
 package com.factory.edge.mqtt;
 
+import com.factory.edge.buffer.BufferStats;
 import com.factory.edge.buffer.StoreAndForwardQueue;
 import com.factory.edge.config.EdgeApplyState;
 import com.factory.edge.config.EdgeConfigProperties;
@@ -89,6 +90,7 @@ public class EdgeHeartbeatPublisher {
         OpcUaLinkHealth.Snapshot opc = linkHealth.snapshot();
         boolean plcConnected = "UP".equals(opc.phase()) && session.isAvailable();
         Long appliedVersion = applyState.get().appliedVersion();
+        BufferStats buffer = queue.stats();
         EdgeHeartbeatPayload payload =
                 new EdgeHeartbeatPayload(
                         siteId,
@@ -98,7 +100,11 @@ public class EdgeHeartbeatPublisher {
                         appliedVersion,
                         ACTIVE_PROTOCOL,
                         opcUaProperties.getEndpointUrl(),
-                        queue.depth());
+                        buffer.bufferedCount(),
+                        buffer.maxCapacity(),
+                        buffer.utilizationPercent(),
+                        buffer.droppedCount(),
+                        buffer.lastDroppedAt());
         try {
             String json = objectMapper.writeValueAsString(payload);
             telemetryLink.publishStatus("site/" + siteId + "/edge/status", json);

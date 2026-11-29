@@ -119,6 +119,10 @@ public class EdgeStatusService {
                 health.status(),
                 commandLink.isConnected(),
                 health.bufferedCount(),
+                health.maxCapacity(),
+                health.utilizationPercent(),
+                health.droppedCount(),
+                health.lastDroppedAt(),
                 health.lastPublishAt(),
                 mqttProperties.isTls(),
                 lastError);

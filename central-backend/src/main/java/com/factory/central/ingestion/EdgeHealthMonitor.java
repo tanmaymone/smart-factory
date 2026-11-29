@@ -24,6 +24,7 @@ public class EdgeHealthMonitor {
     private final EdgeHealthCache edgeHealthCache;
     private final TelemetryStreamSink streamSink;
     private final StalenessProperties stalenessProperties;
+    private final EdgeHealthMetrics edgeHealthMetrics;
     private final Clock clock;
     private final Map<String, EdgeHealthStatus> lastEmitted = new ConcurrentHashMap<>();
 
@@ -31,10 +32,12 @@ public class EdgeHealthMonitor {
             EdgeHealthCache edgeHealthCache,
             TelemetryStreamSink streamSink,
             StalenessProperties stalenessProperties,
+            EdgeHealthMetrics edgeHealthMetrics,
             Clock clock) {
         this.edgeHealthCache = edgeHealthCache;
         this.streamSink = streamSink;
         this.stalenessProperties = stalenessProperties;
+        this.edgeHealthMetrics = edgeHealthMetrics;
         this.clock = clock;
     }
 
@@ -46,6 +49,7 @@ public class EdgeHealthMonitor {
     /** Package-visible for deterministic tests (SF-M44). */
     void sweep(Instant now) {
         for (EdgeHealthState state : edgeHealthCache.findAll()) {
+            edgeHealthMetrics.registerSite(state.siteId());
             EdgeHealthView view = EdgeHealthEvaluator.evaluateSite(state, now, stalenessProperties);
             EdgeHealthStatus previous = lastEmitted.get(state.siteId());
             if (previous != view.status()) {

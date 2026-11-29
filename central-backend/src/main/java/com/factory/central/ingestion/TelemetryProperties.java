@@ -8,6 +8,7 @@ public class TelemetryProperties {
     private int batchSize = 200;
     private long flushIntervalMs = 500;
     private int queueCapacity = 2000;
+    private double saturationWarnRatio = 0.8;
 
     public int getBatchSize() {
         return batchSize;
@@ -31,5 +32,13 @@ public class TelemetryProperties {
 
     public void setQueueCapacity(int queueCapacity) {
         this.queueCapacity = queueCapacity;
+    }
+
+    public double getSaturationWarnRatio() {
+        return saturationWarnRatio;
+    }
+
+    public void setSaturationWarnRatio(double saturationWarnRatio) {
+        this.saturationWarnRatio = saturationWarnRatio;
     }
 }

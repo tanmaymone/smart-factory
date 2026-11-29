@@ -1,0 +1,2 @@
+# Daily TimescaleDB backup at 02:30 UTC (host cron; zero idle RAM on CX23).
+30 2 * * * root POSTGRES_PASSWORD=smartfactory /opt/smart-factory/scripts/backup-timescaledb.sh >> /var/log/smart-factory-backup.log 2>&1

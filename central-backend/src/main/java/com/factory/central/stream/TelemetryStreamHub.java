@@ -66,6 +66,8 @@ public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSin
                     return t;
                 },
                 new ThreadPoolExecutor.AbortPolicy());
+        meterRegistry.gauge("stream.subscribers.active", subscribers, CopyOnWriteArrayList::size);
+        meterRegistry.gauge("stream.subscribers.max", properties, StreamProperties::getMaxSubscribers);
     }
 
     public SseEmitter subscribe(String siteId, String lineId) {
@@ -73,6 +75,9 @@ public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSin
         StreamSubscription subscription;
         synchronized (admissionLock) {
             if (subscribers.size() >= properties.getMaxSubscribers()) {
+                meterRegistry
+                        .counter("stream.subscribers.rejected", "reason", "at_capacity")
+                        .increment();
                 throw new StreamAtCapacityException(
                         "SSE subscriber limit reached (" + properties.getMaxSubscribers() + ")");
             }
@@ -95,6 +100,9 @@ public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSin
         StreamSubscription subscription;
         synchronized (admissionLock) {
             if (subscribers.size() >= properties.getMaxSubscribers()) {
+                meterRegistry
+                        .counter("stream.subscribers.rejected", "reason", "at_capacity")
+                        .increment();
                 throw new StreamAtCapacityException(
                         "SSE subscriber limit reached (" + properties.getMaxSubscribers() + ")");
             }

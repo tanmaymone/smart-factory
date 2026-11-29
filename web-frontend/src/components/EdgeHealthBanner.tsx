@@ -106,10 +106,35 @@ export function EdgeHealthBanner({
       ) : null}
       <span className="text-slate-400">
         Buffer{" "}
-        <span className="mono font-mono tabular-nums text-slate-200">
-          {edgeHealth.bufferedMessagesCount}
+        <span
+          className={cn(
+            "mono font-mono tabular-nums",
+            (edgeHealth.bufferUtilizationPercent ?? 0) >= 80
+              ? "text-amber-400"
+              : "text-slate-200",
+          )}
+        >
+          {edgeHealth.bufferMaxCapacity != null
+            ? `${edgeHealth.bufferedMessagesCount}/${edgeHealth.bufferMaxCapacity}`
+            : edgeHealth.bufferedMessagesCount}
+          {edgeHealth.bufferUtilizationPercent != null
+            ? ` (${edgeHealth.bufferUtilizationPercent}%)`
+            : ""}
         </span>
       </span>
+      {edgeHealth.bufferDroppedCount > 0 ? (
+        <Badge
+          variant="rose"
+          className={cn("font-medium font-mono tabular-nums glow-red")}
+          title={
+            edgeHealth.bufferLastDroppedAt
+              ? `Last drop ${edgeHealth.bufferLastDroppedAt}`
+              : undefined
+          }
+        >
+          Dropped {edgeHealth.bufferDroppedCount}
+        </Badge>
+      ) : null}
       <HeartbeatAge heartbeatAgeMs={edgeHealth.heartbeatAgeMs} />
     </div>
   );

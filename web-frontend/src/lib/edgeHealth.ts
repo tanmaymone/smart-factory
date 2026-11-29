@@ -45,6 +45,13 @@ export function parseEdgeHealthState(payload: unknown): EdgeHealthState | null {
     endpointUrl: readString(body.endpointUrl),
     bufferedMessagesCount:
       typeof body.bufferedMessagesCount === "number" ? body.bufferedMessagesCount : 0,
+    bufferMaxCapacity: readNumber(body.bufferMaxCapacity),
+    bufferUtilizationPercent: readNumber(body.bufferUtilizationPercent),
+    bufferDroppedCount:
+      typeof body.bufferDroppedCount === "number" && Number.isFinite(body.bufferDroppedCount)
+        ? body.bufferDroppedCount
+        : 0,
+    bufferLastDroppedAt: readString(body.bufferLastDroppedAt),
     timestamp: readString(body.timestamp),
     lastReceivedAt: readString(body.lastReceivedAt),
     heartbeatAgeMs: readNumber(body.heartbeatAgeMs),

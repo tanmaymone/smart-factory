@@ -11,4 +11,8 @@ public record EdgeHeartbeatPayload(
         Long appliedVersion,
         String activeProtocol,
         String endpointUrl,
-        int bufferedMessagesCount) {}
+        int bufferedMessagesCount,
+        int bufferMaxCapacity,
+        double bufferUtilizationPercent,
+        long bufferDroppedCount,
+        Instant bufferLastDroppedAt) {}

@@ -404,7 +404,11 @@ All edge-to-cloud and cloud-to-edge asynchronous communication uses MQTT QoS 1.
   "appliedVersion": 4,
   "activeProtocol": "OPC_UA",
   "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer",
-  "bufferedMessagesCount": 0
+  "bufferedMessagesCount": 0,
+  "bufferMaxCapacity": 10000,
+  "bufferUtilizationPercent": 0.0,
+  "bufferDroppedCount": 0,
+  "bufferLastDroppedAt": null
 }
 
 ```
@@ -511,7 +515,7 @@ Follow this exact sequence when scaffolding and implementing features:
 
 * **Step M4.4 — Heartbeat, Staleness Detection & Command Timeout Sweeper (done):** Edge `EdgeHeartbeatPublisher` → `site/{siteId}/edge/status` (§7.4: `phase`, `appliedVersion`, `bufferedMessagesCount`). Central `EdgeHealthCache` + `EdgeHealthEvaluator` + `GET /api/telemetry/edge-status` + SSE `EDGE_STATUS`; `LatestTagStateResponse`/`TAG_UPDATE` gain `ageMs`/`stale`/`staleReason` (`IDLE` never stale/offline). `CommandTimeoutSweeper` → `TIMEOUT` (Flyway V10); late ACK = 0-row update + WARN, no SSE. Edge cmds: `cleanSession=false`, `MqttDefaultFilePersistence`, `@Order(1)` config snapshot seeds `CommandDispatcher`, `command-max-age-ms`, stable `{clientId}-{siteId}-commands`. Next: `useEdgeHealth` at LiveConsole, `EdgeHealthBanner`, `TagAgeCell`, `TIMEOUT` in modal/audit. Tests `SF-M44-*` / `EDGE-M44-*` / `GW-M44-*`.
 
-* **Step M4.5 — TimescaleDB Lifecycle, Buffer Backpressure, Metrics & Backups:** Compression and retention policies on the telemetry hypertable so disk stays bounded (CX23). Prometheus/Actuator metrics; alert on edge offline, buffer depth, and ingest saturation; expose SQLite buffer overflow/drop counts (not log-only warnings); automated PostgreSQL/TimescaleDB backups. Check: retention/compression active; metrics report health/queue/buffer stats; backup/restore works on a test snapshot.
+* **Step M4.5 — TimescaleDB Lifecycle, Buffer Backpressure, Metrics & Backups (done):** Flyway V11 `telemetry_history` only: 1d chunks, compress after 7d (`segmentby` site/line/tag), retain 90d. Edge SQLite `buffer_metadata` + `BufferStats`; heartbeat §7.4 buffer fields → Central `EdgeHealthView` + SSE `EDGE_STATUS` + `EdgeHealthBanner`; local edge UI capacity/utilization/drops banner. Actuator loopback `health,info,prometheus` (Central `AccessRoute` OPEN for those paths; Caddy still blocks public `/actuator*`); Micrometer gauges (`edge.site.*`, ingest queue, SSE subscribers, MQTT link, edge buffer). `infra/monitoring/alerts.yml`; `scripts/*TimescaleDb*` + `infra/backup/` cron + runbook. `management.prometheus.metrics.export.enabled=true`; `simple` export off. Tests `SF-M45-01` / `EDGE-M45-02` / `SF-M45-03` / `OPS-M45-04`.
 
 * **Step M4.6 — Additional Drivers & Alarm Workflow Expansion (As Needed):** Concrete S7, `MODBUS_TCP`, or `BACNET_IP` adapters/gateways only for protocols a target line actually needs. Alarm acknowledgement, shelving, and external notifications only after telemetry and command reliability are proven.
 

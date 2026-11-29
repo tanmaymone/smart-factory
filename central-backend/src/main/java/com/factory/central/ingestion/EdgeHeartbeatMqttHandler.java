@@ -29,6 +29,7 @@ public class EdgeHeartbeatMqttHandler implements MqttInboundHandler {
     private final EdgeHealthCache edgeHealthCache;
     private final TelemetryStreamSink streamSink;
     private final StalenessProperties stalenessProperties;
+    private final EdgeHealthMetrics edgeHealthMetrics;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -36,11 +37,13 @@ public class EdgeHeartbeatMqttHandler implements MqttInboundHandler {
             EdgeHealthCache edgeHealthCache,
             TelemetryStreamSink streamSink,
             StalenessProperties stalenessProperties,
+            EdgeHealthMetrics edgeHealthMetrics,
             ObjectMapper objectMapper,
             Clock clock) {
         this.edgeHealthCache = edgeHealthCache;
         this.streamSink = streamSink;
         this.stalenessProperties = stalenessProperties;
+        this.edgeHealthMetrics = edgeHealthMetrics;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -81,7 +84,16 @@ public class EdgeHeartbeatMqttHandler implements MqttInboundHandler {
                             body.hasNonNull("appliedVersion") ? body.get("appliedVersion").asLong() : null,
                             text(body, "activeProtocol"),
                             text(body, "endpointUrl"),
-                            body.path("bufferedMessagesCount").asInt(0));
+                            body.path("bufferedMessagesCount").asInt(0),
+                            body.has("bufferMaxCapacity") && !body.get("bufferMaxCapacity").isNull()
+                                    ? body.get("bufferMaxCapacity").asInt()
+                                    : null,
+                            body.has("bufferUtilizationPercent") && !body.get("bufferUtilizationPercent").isNull()
+                                    ? body.get("bufferUtilizationPercent").asDouble()
+                                    : null,
+                            body.path("bufferDroppedCount").asLong(0),
+                            parseInstant(body.get("bufferLastDroppedAt")));
+            edgeHealthMetrics.registerSite(payloadSiteId);
             edgeHealthCache.put(state);
             EdgeHealthView view = EdgeHealthEvaluator.evaluateSite(state, receivedAt, stalenessProperties);
             streamSink.publishEdgeStatus(view);

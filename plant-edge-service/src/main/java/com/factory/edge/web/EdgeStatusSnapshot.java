@@ -58,6 +58,10 @@ public record EdgeStatusSnapshot(
             String telemetryStatus,
             boolean commandSubscriberConnected,
             int bufferedCount,
+            int maxCapacity,
+            double utilizationPercent,
+            long droppedCount,
+            Instant lastDroppedAt,
             Instant lastPublishAt,
             boolean tlsEnabled,
             String lastError) {}

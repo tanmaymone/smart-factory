@@ -17,6 +17,10 @@ const online: EdgeHealthState = {
   activeProtocol: "OPC_UA",
   endpointUrl: "opc.tcp://localhost",
   bufferedMessagesCount: 0,
+  bufferMaxCapacity: 10000,
+  bufferUtilizationPercent: 0,
+  bufferDroppedCount: 0,
+  bufferLastDroppedAt: null,
   timestamp: "2026-11-29T10:00:00.000Z",
   lastReceivedAt: "2026-11-29T10:00:05.000Z",
   heartbeatAgeMs: 5000,
@@ -55,6 +59,29 @@ describe("SF-M44 edge health parsing", () => {
   it("rejects malformed payloads", () => {
     expect(parseEdgeHealthState(null)).toBeNull();
     expect(parseEdgeHealthEvent("{")).toBeNull();
+  });
+
+  it("parses buffer overflow fields with legacy fallbacks", () => {
+    const parsed = parseEdgeHealthState({
+      siteId: "INDORE",
+      status: "ONLINE",
+      stale: false,
+      bufferedMessagesCount: 5,
+      bufferMaxCapacity: 5,
+      bufferUtilizationPercent: 100,
+      bufferDroppedCount: 3,
+      bufferLastDroppedAt: "2026-11-29T10:00:00Z",
+    });
+    expect(parsed?.bufferDroppedCount).toBe(3);
+    expect(parsed?.bufferUtilizationPercent).toBe(100);
+    const legacy = parseEdgeHealthState({
+      siteId: "INDORE",
+      status: "IDLE",
+      stale: false,
+      bufferedMessagesCount: 0,
+    });
+    expect(legacy?.bufferDroppedCount).toBe(0);
+    expect(legacy?.bufferMaxCapacity).toBeNull();
   });
 
   it("picks site row and merges fresher lastReceivedAt", () => {

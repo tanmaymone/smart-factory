@@ -46,7 +46,7 @@ class MqttTelemetryLinkTest {
 
         MqttTelemetryLink down = new MqttTelemetryLink(unreachableProps(), objectMapper);
         try (StoreAndForwardQueue queue = newQueue(down, db, objectMapper)) {
-            down.bindBufferedCount(queue::depth);
+            down.bindBufferStats(queue::stats);
             assertThat(down.health().status()).isEqualTo(EdgeLinkHealth.DISCONNECTED);
             assertThat(down.health().lastPublishAt()).isNull();
 
@@ -75,7 +75,7 @@ class MqttTelemetryLinkTest {
 
             MqttTelemetryLink liveLink = new MqttTelemetryLink(liveProps, objectMapper);
             try (StoreAndForwardQueue queue2 = newQueue(liveLink, db, objectMapper)) {
-                liveLink.bindBufferedCount(queue2::depth);
+                liveLink.bindBufferStats(queue2::stats);
 
                 await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
                     assertThat(liveLink.isAvailable()).isTrue();
@@ -110,7 +110,7 @@ class MqttTelemetryLinkTest {
         MqttTelemetryLink down = new MqttTelemetryLink(unreachableProps(), objectMapper);
         try (StoreAndForwardQueue queue =
                 newQueue(down, tempDir.resolve("mqtt-fail-down.db"), objectMapper)) {
-            down.bindBufferedCount(queue::depth);
+            down.bindBufferStats(queue::stats);
             queue.offer(valve(1.0));
             await().atMost(Duration.ofSeconds(2))
                     .untilAsserted(() -> assertThat(queue.depth()).isEqualTo(1));
@@ -129,7 +129,7 @@ class MqttTelemetryLinkTest {
         buffer.setMaxRecords(100);
         buffer.setDrainBatchSize(32);
         buffer.setDrainPauseMs(10);
-        return new StoreAndForwardQueue(link, buffer, objectMapper);
+        return new StoreAndForwardQueue(link, buffer, objectMapper, java.time.Clock.systemUTC());
     }
 
     private static MqttProperties unreachableProps() {

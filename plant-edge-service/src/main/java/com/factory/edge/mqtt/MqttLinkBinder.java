@@ -18,6 +18,6 @@ class MqttLinkBinder {
 
     @PostConstruct
     void bind() {
-        link.bindBufferedCount(queue::depth);
+        link.bindBufferStats(queue::stats);
     }
 }

@@ -12,6 +12,10 @@ public record EdgeHealthView(
         String activeProtocol,
         String endpointUrl,
         int bufferedMessagesCount,
+        Integer bufferMaxCapacity,
+        Double bufferUtilizationPercent,
+        long bufferDroppedCount,
+        Instant bufferLastDroppedAt,
         Instant timestamp,
         Instant lastReceivedAt,
         Long heartbeatAgeMs) {}

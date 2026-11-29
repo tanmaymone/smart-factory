@@ -2,6 +2,7 @@ package com.factory.central.command;
 
 import com.factory.central.stream.CommandStreamSink;
 import com.factory.central.stream.CommandUpdateEvent;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -20,6 +21,7 @@ public class CommandTimeoutSweeper {
     private final CommandAuditWriter auditWriter;
     private final CommandStreamSink commandStreamSink;
     private final CommandProperties commandProperties;
+    private final MeterRegistry meterRegistry;
     private final Clock clock;
 
     public CommandTimeoutSweeper(
@@ -27,11 +29,13 @@ public class CommandTimeoutSweeper {
             CommandAuditWriter auditWriter,
             CommandStreamSink commandStreamSink,
             CommandProperties commandProperties,
+            MeterRegistry meterRegistry,
             Clock clock) {
         this.auditLogRepository = auditLogRepository;
         this.auditWriter = auditWriter;
         this.commandStreamSink = commandStreamSink;
         this.commandProperties = commandProperties;
+        this.meterRegistry = meterRegistry;
         this.clock = clock;
     }
 
@@ -54,6 +58,7 @@ public class CommandTimeoutSweeper {
                             row.getCommandId(), CommandStatus.TIMEOUT, null, reason, now);
             if (updated == 1) {
                 timedOut++;
+                meterRegistry.counter("command.timeouts", "site", row.getSiteId()).increment();
                 commandStreamSink.publishCommand(new CommandUpdateEvent(
                         row.getCommandId().toString(),
                         row.getSiteId(),

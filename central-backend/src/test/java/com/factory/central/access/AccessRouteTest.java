@@ -20,6 +20,9 @@ class AccessRouteTest {
         assertThat(AccessRoute.classify("POST", "/api/telemetry/ingest")).contains(AccessAction.TELEMETRY_INGEST);
         assertThat(AccessRoute.classify("GET", "/api/stream/telemetry")).contains(AccessAction.AUTHENTICATED_READ);
         assertThat(AccessRoute.classify("GET", "/actuator/health")).contains(AccessAction.OPEN);
+        assertThat(AccessRoute.classify("GET", "/actuator/prometheus")).contains(AccessAction.OPEN);
+        assertThat(AccessRoute.classify("POST", "/actuator/prometheus")).isEmpty();
+        assertThat(AccessRoute.classify("GET", "/actuator/env")).isEmpty();
 
         assertThat(AccessRoute.classify("POST", "/api/registry/sites")).contains(AccessAction.REGISTRY_WRITE);
         assertThat(AccessRoute.classify("POST", "/api/commands")).contains(AccessAction.COMMAND_WRITE);

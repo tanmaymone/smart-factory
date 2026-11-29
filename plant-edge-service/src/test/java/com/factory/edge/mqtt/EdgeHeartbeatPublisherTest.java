@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.factory.edge.buffer.BufferStats;
 import com.factory.edge.buffer.StoreAndForwardQueue;
 import com.factory.edge.config.EdgeApplyState;
 import com.factory.edge.config.EdgeApplyView;
@@ -46,7 +47,7 @@ class EdgeHeartbeatPublisherTest {
         linkHealth.markIdle();
         EdgeApplyState applyState = new EdgeApplyState();
         applyState.set(new EdgeApplyView(5L, "hash", Instant.parse("2026-11-29T00:00:00Z"), java.util.List.of(), 0, 0));
-        when(queue.depth()).thenReturn(0);
+        when(queue.stats()).thenReturn(BufferStats.of(0, 10_000, 0L, null));
         Clock clock = Clock.fixed(Instant.parse("2026-11-29T07:31:00.000Z"), ZoneOffset.UTC);
         EdgeHeartbeatPublisher publisher =
                 new EdgeHeartbeatPublisher(
