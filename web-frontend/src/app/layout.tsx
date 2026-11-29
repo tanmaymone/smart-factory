@@ -20,8 +20,29 @@ export const metadata: Metadata = {
   title: "Smart Factory · Live Console",
   description: "Multi-site live telemetry and alarm console",
   icons: {
-    icon: "/smart-factory-logo.png",
-    apple: "/smart-factory-logo.png",
+    icon: [
+      {
+        url: "/favicon-light.png",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/favicon-dark.png",
+        media: "(prefers-color-scheme: dark)",
+      },
+      { url: "/favicon-dark.png" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+    apple: [
+      {
+        url: "/apple-touch-icon-light.png",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/apple-touch-icon-dark.png",
+        media: "(prefers-color-scheme: dark)",
+      },
+      { url: "/apple-touch-icon-dark.png" },
+    ],
   },
   openGraph: {
     images: [
@@ -39,7 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${inter.variable} ${jetbrains.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full bg-slate-950 text-slate-100">
+      <body className="min-h-full bg-background text-slate-100">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

@@ -3,9 +3,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #020617;
+  --background: #0b1120;
   --foreground: #f1f5f9;
-  --panel: #0f172a;
+  --panel: #111827;
   --border: #1e293b;
   --muted: #94a3b8;
 }
@@ -13,6 +13,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-jetbrains);
 }

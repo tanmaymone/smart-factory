@@ -186,7 +186,7 @@ smart-factory-platform/
 
 * **Communication:** Native `EventSource` (SSE) for real-time telemetry/alarm/ACK streams; standard `fetch` REST calls for historical charts, tag configuration, and governed write requests.
 
-* **M1.7/M1.8 Live Console:** Query-string site/line (`?siteId=&lineId=`, default `INDORE`/`LINE-01`); generation-scoped REST snapshot (`/api/telemetry/latest` + `/alarms`) plus same-origin fetch SSE (`/api/stream/telemetry` → backend; `TAG_UPDATE`/`ALARM_EVENT`/`COMMAND_UPDATE`); full `TagMapping` join for write affordances; connection pill includes `at-capacity`. Rewrites: `/api/telemetry/*`, `/api/registry/*`, `/api/commands` (+ path).
+* **M1.7/M1.8 Live Console:** Query-string site/line (`?siteId=&lineId=`, default `INDORE`/`LINE-01`); generation-scoped REST snapshot (`/api/telemetry/latest` + `/alarms`) plus same-origin fetch SSE (`/api/stream/telemetry` → backend; `TAG_UPDATE`/`ALARM_EVENT`/`COMMAND_UPDATE`); full `TagMapping` join for write affordances; connection pill includes `at-capacity`. Rewrites: `/api/telemetry/*`, `/api/registry/*`, `/api/commands` (+ path). **Shell nav:** collapsible left sidebar — Operations (Live, Audit, Round stub) + Configuration (Registry, Onboarding); slim top bar = site/line + stream pill + user; `?siteId=&lineId=` preserved on nav links.
 
 ## 6. Data Models & Database Schema
 
@@ -475,7 +475,7 @@ Follow this exact sequence when scaffolding and implementing features:
 
 * **Step M1.7 — Next.js Shell & Live Console (done):** `web-frontend` App Router shell; Site/Line switcher (INDORE/PUNE); generation-scoped SSE + REST snapshot; telemetry table + active alarm banner; control-plane connection health pill.
 
-* **Step M1.8 — Next.js Write Modal, Audit Logbook & Registry UI (done):** `WriteCommandModal` (frozen snapshot + live drift line, typed target readiness incl. `0`/`false`/`""`, confirm gate, `POST /api/commands`, structured `code`/`fieldErrors`); `/audit` filterable logbook (`page` reset on filter change; SSE patches visible `commandId` only); `/registry` create/edit/delete (`IDENTITY_IMMUTABLE` site/line; client+server bounds; delete confirms then `DELETE`, history/audit kept). Shared fetch SSE session (`connectTelemetryStream`: one connection, capacity backoff, pause while hidden; `at-capacity` pill). Next rewrite `/api/commands` (+ `/api/commands/:path*`). Nav Live/Audit/Registry keeps `?siteId=&lineId=`.
+* **Step M1.8 — Next.js Write Modal, Audit Logbook & Registry UI (done):** `WriteCommandModal` (frozen snapshot + live drift line, typed target readiness incl. `0`/`false`/`""`, confirm gate, `POST /api/commands`, structured `code`/`fieldErrors`); `/audit` filterable logbook (`page` reset on filter change; SSE patches visible `commandId` only); `/registry` create/edit/delete (`IDENTITY_IMMUTABLE` site/line; client+server bounds; delete confirms then `DELETE`, history/audit kept). Shared fetch SSE session (`connectTelemetryStream`: one connection, capacity backoff, pause while hidden; `at-capacity` pill). Next rewrite `/api/commands` (+ `/api/commands/:path*`). Sidebar nav (Operations + Configuration) keeps `?siteId=&lineId=`.
 
 ### Milestone 2: Plant Edge Service, Edge UI & Live PLC/OPC UA Loop
 
