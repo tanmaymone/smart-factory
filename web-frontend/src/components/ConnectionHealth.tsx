@@ -32,7 +32,10 @@ export function ConnectionHealth({ status }: { status: ConnectionStatus }) {
   return (
     <Badge
       variant={VARIANTS[status]}
-      className={cn("gap-1.5 font-medium", GLOW[status])}
+      className={cn(
+        "w-[7.75rem] shrink-0 justify-center gap-1.5 font-medium",
+        GLOW[status],
+      )}
       data-testid="connection-health"
       data-status={status}
     >

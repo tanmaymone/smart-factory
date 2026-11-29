@@ -5,6 +5,7 @@ import {
   ConsoleHeader,
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
+import { ConsolePageTitle } from "@/components/ConsolePageTitle";
 import { RegistryScopeLabelsCard } from "@/components/registry/RegistryScopeLabelsCard";
 import { RegistryTagFilters } from "@/components/registry/RegistryTagFilters";
 import { RegistryTagForm } from "@/components/registry/RegistryTagForm";
@@ -53,7 +54,6 @@ export function RegistryConsole() {
   const { state: authState } = useAuth();
   const registryWrite =
     authState.status === "authenticated" && canManageRegistry(authState.user.role);
-
   useEffect(() => {
     if (catalogLoading || catalogError || !hasValidLineSelection) return;
     const controller = new AbortController();
@@ -147,18 +147,13 @@ export function RegistryConsole() {
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeader
-        title="Tag Registry"
-        subtitle={
-          <>
-            {selection.site?.name ?? "—"} · {selection.line?.name ?? "—"}
-          </>
-        }
         catalog={catalog}
         siteId={selection.siteId}
         lineId={selection.lineId}
         onSiteChange={(siteId) => replaceSelection(siteId, selection.lineId)}
         onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
       />
+      <ConsolePageTitle>Tag Registry</ConsolePageTitle>
       <CatalogNotice
         catalogLoading={catalogLoading}
         catalogError={catalogError}
@@ -212,7 +207,8 @@ export function RegistryConsole() {
 export function RegistryConsoleFallback() {
   return (
     <div className="flex flex-col gap-4">
-      <ConsoleHeaderFallback title="Tag Registry" />
+      <ConsoleHeaderFallback />
+      <ConsolePageTitle>Tag Registry</ConsolePageTitle>
       <div className="rounded-lg border border-slate-800 bg-slate-900 px-4 py-8 text-center text-sm text-slate-400">
         Loading registry…
       </div>

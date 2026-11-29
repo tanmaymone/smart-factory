@@ -11,9 +11,8 @@ import {
   replaceSnapshot,
   type TelemetryStore,
 } from "@/lib/telemetryState";
-import { useAuth } from "@/components/AuthProvider";
 import { mergeEdgeHealth } from "@/lib/edgeHealth";
-import { connectTelemetryStream } from "@/lib/streamSession";
+import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
 import type {
   CommandUpdateEvent,
   ConnectionStatus,
@@ -69,13 +68,10 @@ export function useTelemetryStream(
   );
   const connectionRef = useRef(0);
   const snapshotRef = useRef(0);
-  const { refresh } = useAuth();
-
   useEffect(() => {
     const connectionId = nextConnectionId();
     connectionRef.current = connectionId;
     setGeneration(connectionId);
-    setStatus("connecting");
     setStore(emptyStore(siteId, lineId));
     setRegistry([]);
     setLastCommandEvent(null);
@@ -116,8 +112,70 @@ export function useTelemetryStream(
       });
     };
 
-    let session: ReturnType<typeof connectTelemetryStream> | null = null;
     let cancelled = false;
+
+    const unsubscribe = subscribeTelemetryStream({
+      onStatus: (next) => {
+        if (!isActiveConnection()) {
+          return;
+        }
+        setStatus(next);
+        if (next === "live") {
+          void loadSnapshot(controller.signal).catch((error: unknown) => {
+            if (controller.signal.aborted || !isActiveConnection()) {
+              return;
+            }
+            console.warn("snapshot refetch failed", error);
+          });
+        }
+      },
+      onTag: (data) => {
+        if (!isActiveConnection()) {
+          return;
+        }
+        try {
+          const sample = JSON.parse(data) as LatestTagState;
+          if (sample.siteId !== siteId || sample.lineId !== lineId) {
+            return;
+          }
+          setStore((prev) => applyTagUpdate(prev, sample));
+        } catch {
+          // ignore
+        }
+      },
+      onAlarm: (data) => {
+        if (!isActiveConnection()) {
+          return;
+        }
+        try {
+          const sample = JSON.parse(data) as LatestTagState;
+          if (sample.siteId !== siteId || sample.lineId !== lineId) {
+            return;
+          }
+          setStore((prev) => applyAlarmUpdate(prev, sample));
+        } catch {
+          // ignore
+        }
+      },
+      onCommand: (event) => {
+        if (!isActiveConnection()) {
+          return;
+        }
+        if (!isCommandStatus(event.status)) {
+          return;
+        }
+        setLastCommandEvent(event);
+      },
+      onEdgeStatus: (state) => {
+        if (!isActiveConnection()) {
+          return;
+        }
+        if (state.siteId !== siteId) {
+          return;
+        }
+        setLiveEdgeHealth((prev) => mergeEdgeHealth(prev, state));
+      },
+    });
 
     void (async () => {
       try {
@@ -131,78 +189,12 @@ export function useTelemetryStream(
       if (cancelled || !isActiveConnection() || controller.signal.aborted) {
         return;
       }
-
-      session = connectTelemetryStream(siteId, lineId, {
-        onUnauthorized: () => {
-          void refresh();
-        },
-        onStatus: (next) => {
-          if (!isActiveConnection()) {
-            return;
-          }
-          setStatus(next);
-          if (next === "live") {
-            void loadSnapshot(controller.signal).catch((error: unknown) => {
-              if (controller.signal.aborted || !isActiveConnection()) {
-                return;
-              }
-              console.warn("snapshot refetch failed", error);
-            });
-          }
-        },
-        onTag: (data) => {
-          if (!isActiveConnection()) {
-            return;
-          }
-          try {
-            const sample = JSON.parse(data) as LatestTagState;
-            if (sample.siteId !== siteId || sample.lineId !== lineId) {
-              return;
-            }
-            setStore((prev) => applyTagUpdate(prev, sample));
-          } catch {
-            // ignore
-          }
-        },
-        onAlarm: (data) => {
-          if (!isActiveConnection()) {
-            return;
-          }
-          try {
-            const sample = JSON.parse(data) as LatestTagState;
-            if (sample.siteId !== siteId || sample.lineId !== lineId) {
-              return;
-            }
-            setStore((prev) => applyAlarmUpdate(prev, sample));
-          } catch {
-            // ignore
-          }
-        },
-        onCommand: (event) => {
-          if (!isActiveConnection()) {
-            return;
-          }
-          if (!isCommandStatus(event.status)) {
-            return;
-          }
-          setLastCommandEvent(event);
-        },
-        onEdgeStatus: (state) => {
-          if (!isActiveConnection()) {
-            return;
-          }
-          if (state.siteId !== siteId) {
-            return;
-          }
-          setLiveEdgeHealth((prev) => mergeEdgeHealth(prev, state));
-        },
-      });
     })();
 
     return () => {
       cancelled = true;
       controller.abort();
-      session?.abort();
+      unsubscribe();
     };
   }, [siteId, lineId]);
 

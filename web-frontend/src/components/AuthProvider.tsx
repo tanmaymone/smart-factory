@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -37,7 +38,6 @@ export function useAuth(): AuthContextValue {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: "loading", user: null });
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const router = useRouter();
 
   const refresh = useCallback(async () => {
@@ -59,6 +59,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  const value = useMemo(
+    () => ({
+      state,
+      refresh,
+      signOut,
+    }),
+    [state, refresh, signOut],
+  );
+
+  let body: ReactNode = children;
+  if (state.status === "loading" && pathname !== "/login") {
+    body = <ViewLoadingShell message="Checking session…" />;
+  } else if (state.status === "anonymous" && pathname !== "/login") {
+    body = <ViewLoadingShell message="Redirecting to sign in…" />;
+  }
+
+  return (
+    <AuthContext.Provider value={value}>
+      <Suspense fallback={null}>
+        <AuthSearchParamsEffects state={state} pathname={pathname} />
+      </Suspense>
+      {body}
+    </AuthContext.Provider>
+  );
+}
+
+function AuthSearchParamsEffects({
+  state,
+  pathname,
+}: {
+  state: AuthState;
+  pathname: string;
+}) {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
   useEffect(() => {
     if (state.status === "loading") {
       return;
@@ -76,26 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [state.status, pathname, router, searchParams]);
 
-  const value = useMemo(
-    () => ({
-      state,
-      refresh,
-      signOut,
-    }),
-    [state, refresh, signOut],
-  );
-
-  if (state.status === "loading" && pathname !== "/login") {
-    return (
-      <ViewLoadingShell message="Checking session…" />
-    );
-  }
-
-  if (state.status === "anonymous" && pathname !== "/login") {
-    return <ViewLoadingShell message="Redirecting to sign in…" />;
-  }
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return null;
 }
 
 function ViewLoadingShell({ message }: { message: string }) {

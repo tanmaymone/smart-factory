@@ -7,6 +7,7 @@ import {
   ConsoleHeader,
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
+import { ConsolePageTitle } from "@/components/ConsolePageTitle";
 import { Button } from "@/components/ui/button";
 import {
   fetchCommandAudit,
@@ -18,8 +19,8 @@ import { CatalogNotice } from "@/components/CatalogNotice";
 import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
 import { resolveEntityLabels } from "@/lib/entityLabels";
 import { consoleMountState } from "@/lib/catalogSelection";
-import { connectTelemetryStream } from "@/lib/streamSession";
-import type { CommandAuditResponse, ConnectionStatus } from "@/lib/types";
+import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
+import type { CommandAuditResponse } from "@/lib/types";
 
 const PAGE_SIZE = 50;
 
@@ -40,8 +41,6 @@ export function AuditConsole() {
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const entityLabels = resolveEntityLabels(selection.site);
-  const [streamStatus, setStreamStatus] =
-    useState<ConnectionStatus>("connecting");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -81,22 +80,14 @@ export function AuditConsole() {
 
   useEffect(() => {
     if (catalogLoading || catalogError || !hasValidLineSelection) return;
-    const session = connectTelemetryStream(
-      selection.siteId,
-      selection.lineId,
-      {
-        onStatus: setStreamStatus,
-        onCommand: (event) => {
-          if (!isCommandStatus(event.status)) {
-            return;
-          }
-          setRows((prev) =>
-            patchAuditRow(prev, event, statusFilter || null),
-          );
-        },
+    return subscribeTelemetryStream({
+      onCommand: (event) => {
+        if (!isCommandStatus(event.status)) {
+          return;
+        }
+        setRows((prev) => patchAuditRow(prev, event, statusFilter || null));
       },
-    );
-    return () => session.abort();
+    });
   }, [selection.siteId, selection.lineId, statusFilter, catalogLoading, catalogError, hasValidLineSelection]);
 
   const applyFilter = (nextTag: string, nextStatus: string) => {
@@ -124,13 +115,6 @@ export function AuditConsole() {
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeader
-        title="Command Audit Logbook"
-        subtitle={
-          <>
-            {selection.site?.name ?? "—"} · {selection.line?.name ?? "—"}
-            {loading ? " · Loading…" : null}
-          </>
-        }
         catalog={catalog}
         siteId={selection.siteId}
         lineId={selection.lineId}
@@ -142,8 +126,10 @@ export function AuditConsole() {
           setPage(0);
           replaceSelection(selection.siteId, lineId);
         }}
-        status={streamStatus}
       />
+      <ConsolePageTitle aside={loading ? "Loading…" : undefined}>
+        Command Audit Logbook
+      </ConsolePageTitle>
       <CatalogNotice
         catalogLoading={catalogLoading}
         catalogError={catalogError}
@@ -199,7 +185,8 @@ export function AuditConsole() {
 export function AuditConsoleFallback() {
   return (
     <div className="flex flex-col gap-4">
-      <ConsoleHeaderFallback title="Command Audit Logbook" />
+      <ConsoleHeaderFallback />
+      <ConsolePageTitle>Command Audit Logbook</ConsolePageTitle>
       <div className="rounded-lg border border-slate-800 bg-slate-900 px-4 py-8 text-center text-sm text-slate-400">
         Loading audit log…
       </div>

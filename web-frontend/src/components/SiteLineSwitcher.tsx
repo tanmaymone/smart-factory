@@ -10,6 +10,9 @@ import {
 import { resolveEntityLabels } from "@/lib/entityLabels";
 import type { SiteInfo } from "@/lib/sites";
 
+const COMPACT_TRIGGER =
+  "h-8 w-auto max-w-[9.5rem] border-0 bg-transparent px-2 text-xs font-medium shadow-none focus:ring-0";
+
 type Props = {
   catalog: SiteInfo[];
   siteId: string;
@@ -33,46 +36,40 @@ export function SiteLineSwitcher({
   const lineValue = lines.some((entry) => entry.id === lineId) ? lineId : undefined;
 
   return (
-    <div className="flex flex-wrap items-end gap-3">
-      <label className="flex min-w-[10rem] flex-col gap-1">
-        <span className="text-xs uppercase tracking-wide text-slate-400">{labels.siteLabel}</span>
-        <Select
-          value={siteValue}
-          onValueChange={onSiteChange}
-          disabled={catalogEmpty}
-        >
-          <SelectTrigger aria-label={labels.siteLabel} className="w-[12rem]">
-            <SelectValue placeholder={catalogEmpty ? "No sites yet" : labels.siteLabel} />
-          </SelectTrigger>
-          <SelectContent>
-            {catalog.map((entry) => (
-              <SelectItem key={entry.id} value={entry.id}>
-                {entry.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </label>
-
-      <label className="flex min-w-[10rem] flex-col gap-1">
-        <span className="text-xs uppercase tracking-wide text-slate-400">{labels.lineLabel}</span>
-        <Select
-          value={lineValue}
-          onValueChange={onLineChange}
-          disabled={catalogEmpty || lines.length === 0}
-        >
-          <SelectTrigger aria-label={labels.lineLabel} className="w-[12rem]">
-            <SelectValue placeholder={lines.length === 0 ? "No lines" : labels.lineLabel} />
-          </SelectTrigger>
-          <SelectContent>
-            {lines.map((entry) => (
-              <SelectItem key={entry.id} value={entry.id}>
-                {entry.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </label>
+    <div className="flex shrink-0 items-center rounded-lg border border-slate-800 bg-slate-900/80 px-1 py-0.5">
+      <Select
+        value={siteValue}
+        onValueChange={onSiteChange}
+        disabled={catalogEmpty}
+      >
+        <SelectTrigger aria-label={labels.siteLabel} className={COMPACT_TRIGGER}>
+          <SelectValue placeholder={catalogEmpty ? "No sites" : "Site"} />
+        </SelectTrigger>
+        <SelectContent>
+          {catalog.map((entry) => (
+            <SelectItem key={entry.id} value={entry.id}>
+              {entry.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <span className="px-0.5 text-slate-600">/</span>
+      <Select
+        value={lineValue}
+        onValueChange={onLineChange}
+        disabled={catalogEmpty || lines.length === 0}
+      >
+        <SelectTrigger aria-label={labels.lineLabel} className={COMPACT_TRIGGER}>
+          <SelectValue placeholder={lines.length === 0 ? "No lines" : "Line"} />
+        </SelectTrigger>
+        <SelectContent>
+          {lines.map((entry) => (
+            <SelectItem key={entry.id} value={entry.id}>
+              {entry.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

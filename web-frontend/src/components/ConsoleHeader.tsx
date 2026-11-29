@@ -1,16 +1,15 @@
 "use client";
 
-import type { ReactNode } from "react";
-import Image from "next/image";
+import { BrandLogo } from "@/components/BrandLogo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ConnectionHealth } from "@/components/ConnectionHealth";
 import { SiteLineSwitcher } from "@/components/SiteLineSwitcher";
+import { UserAccountMenu } from "@/components/UserAccountMenu";
 import type { SiteInfo } from "@/lib/sites";
 import type { ConnectionStatus } from "@/lib/types";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/AuthProvider";
+import { useConsoleStreamStatus } from "@/components/TelemetryStreamProvider";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -20,120 +19,133 @@ const NAV = [
   { href: "/onboarding", label: "Onboarding" },
 ] as const;
 
-function BrandCluster({
-  title,
-  subtitle,
-}: {
-  title: string;
-  subtitle: ReactNode;
-}) {
-  return (
-    <div className="flex shrink-0 items-center gap-3">
-      <Image
-        src="/smart-factory-logo.png"
-        alt="Smart Factory"
-        width={40}
-        height={40}
-        priority
-        className="h-10 w-10 shrink-0 object-contain"
-      />
-      <div>
-        <p className="text-xs uppercase tracking-[0.2em] text-slate-400">
-          Smart Factory
-        </p>
-        <h1 className="text-lg font-semibold text-slate-100">{title}</h1>
-        <p className="text-sm text-slate-400">{subtitle}</p>
-      </div>
-    </div>
-  );
-}
-
-export function ConsoleHeader({
-  title,
-  subtitle,
+function ConsoleHeaderBar({
   catalog,
   siteId,
   lineId,
   onSiteChange,
   onLineChange,
-  status,
+  streamStatus,
+  disableScope,
 }: {
-  title: string;
-  subtitle: ReactNode;
   catalog: SiteInfo[];
   siteId: string;
   lineId: string;
   onSiteChange: (siteId: string) => void;
   onLineChange: (lineId: string) => void;
-  status?: ConnectionStatus;
+  streamStatus: ConnectionStatus;
+  disableScope?: boolean;
 }) {
   const pathname = usePathname();
   const { state: authState, signOut } = useAuth();
   const qs = `?siteId=${encodeURIComponent(siteId)}&lineId=${encodeURIComponent(lineId)}`;
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-800 bg-slate-900/90 px-4 py-3">
-      <BrandCluster title={title} subtitle={subtitle} />
-      <div className="flex flex-wrap items-center gap-4">
-        <nav className="flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/60 p-1">
-          {NAV.map((item) => {
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={`${item.href}${qs}`}
-                className={cn(
-                  "rounded px-2.5 py-1 text-xs font-medium uppercase tracking-wide",
-                  active
-                    ? "bg-slate-800 text-cyan-400"
-                    : "text-slate-400 hover:text-slate-100",
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-        <SiteLineSwitcher
-          catalog={catalog}
-          siteId={siteId}
-          lineId={lineId}
-          onSiteChange={onSiteChange}
-          onLineChange={onLineChange}
-        />
-        {status ? <ConnectionHealth status={status} /> : null}
-        {authState.status === "authenticated" ? (
-          <div className="flex items-center gap-2">
-            <div className="hidden text-right sm:block">
-              <p className="text-xs text-slate-300">{authState.user.displayName}</p>
-              <Badge variant="slate" className="mt-0.5 font-mono text-[10px] uppercase">
-                {authState.user.role}
-              </Badge>
-            </div>
-            <Button size="sm" variant="secondary" onClick={() => void signOut()}>
-              Sign out
-            </Button>
-          </div>
-        ) : null}
+    <header className="h-14 shrink-0 rounded-lg border border-slate-800 bg-slate-900/90 px-4 backdrop-blur">
+      <div className="flex h-full items-center justify-between gap-4 overflow-x-auto">
+        <div className="flex shrink-0 items-center gap-6">
+          <Link
+            href={`/${qs}`}
+            className="flex items-center gap-2.5 whitespace-nowrap"
+          >
+            <BrandLogo priority className="h-6 w-6" />
+            <span className="text-sm font-semibold tracking-wide text-slate-100">
+              SMART FACTORY
+            </span>
+          </Link>
+          <nav className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/60 p-1">
+            {NAV.map((item) => {
+              const active =
+                item.href === "/"
+                  ? pathname === "/"
+                  : pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={`${item.href}${qs}`}
+                  className={cn(
+                    "rounded-md px-3 py-1 text-xs font-medium uppercase tracking-wide whitespace-nowrap transition-colors",
+                    active
+                      ? "bg-slate-800 text-cyan-400"
+                      : "text-slate-400 hover:text-slate-200",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3">
+          {disableScope ? (
+            <div
+              aria-hidden
+              className="h-9 w-[17rem] shrink-0 rounded-lg border border-slate-800/60 bg-slate-900/40"
+            />
+          ) : (
+            <SiteLineSwitcher
+              catalog={catalog}
+              siteId={siteId}
+              lineId={lineId}
+              onSiteChange={onSiteChange}
+              onLineChange={onLineChange}
+            />
+          )}
+          <ConnectionHealth status={streamStatus} />
+          {authState.status === "authenticated" ? (
+            <UserAccountMenu
+              displayName={authState.user.displayName}
+              role={authState.user.role}
+              onSignOut={signOut}
+            />
+          ) : null}
+        </div>
       </div>
     </header>
   );
 }
 
+export function ConsoleHeader({
+  catalog,
+  siteId,
+  lineId,
+  onSiteChange,
+  onLineChange,
+}: {
+  catalog: SiteInfo[];
+  siteId: string;
+  lineId: string;
+  onSiteChange: (siteId: string) => void;
+  onLineChange: (lineId: string) => void;
+}) {
+  const streamStatus = useConsoleStreamStatus();
+  return (
+    <ConsoleHeaderBar
+      catalog={catalog}
+      siteId={siteId}
+      lineId={lineId}
+      onSiteChange={onSiteChange}
+      onLineChange={onLineChange}
+      streamStatus={streamStatus}
+    />
+  );
+}
+
 export function ConsoleHeaderFallback({
-  title,
   status = "connecting",
 }: {
-  title: string;
   status?: ConnectionStatus;
 }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-800 bg-slate-900/90 px-4 py-3">
-      <BrandCluster title={title} subtitle="Loading selection…" />
-      <ConnectionHealth status={status} />
-    </header>
+    <ConsoleHeaderBar
+      catalog={[]}
+      siteId=""
+      lineId=""
+      onSiteChange={() => {}}
+      onLineChange={() => {}}
+      streamStatus={status}
+      disableScope
+    />
   );
 }

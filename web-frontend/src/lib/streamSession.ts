@@ -120,6 +120,7 @@ export function connectTelemetryStream(
 ): StreamSession {
   let aborted = false;
   let attempt = 0;
+  let wasLive = false;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let controller: AbortController | null = null;
 
@@ -156,7 +157,9 @@ export function connectTelemetryStream(
       controller.abort();
     }
     controller = new AbortController();
-    handlers.onStatus(attempt === 0 ? "connecting" : "reconnecting");
+    if (!wasLive) {
+      handlers.onStatus(attempt === 0 ? "connecting" : "reconnecting");
+    }
 
     const params = new URLSearchParams({ siteId, lineId });
     try {
@@ -187,6 +190,7 @@ export function connectTelemetryStream(
       }
 
       attempt = 0;
+      wasLive = true;
       handlers.onStatus("live");
 
       const reader = response.body.getReader();
@@ -227,7 +231,6 @@ export function connectTelemetryStream(
         controller.abort();
         controller = null;
       }
-      handlers.onStatus("disconnected");
       return;
     }
     attempt = 0;

@@ -9,6 +9,7 @@ import {
   ConsoleHeader,
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
+import { ConsolePageTitle } from "@/components/ConsolePageTitle";
 import { TelemetryTable } from "@/components/TelemetryTable";
 import { WriteCommandModal } from "@/components/WriteCommandModal";
 import { useEdgeHealth } from "@/hooks/useEdgeHealth";
@@ -42,22 +43,18 @@ export function LiveConsole() {
     setLiveEdgeHealth(state);
   }, []);
   const edgeHealth = useEdgeHealth(selection.siteId, liveEdgeHealth);
+  const stream = useTelemetryStream(selection.siteId, selection.lineId);
 
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeader
-        title="Live Telemetry & Alarm Console"
-        subtitle={
-          <>
-            {selection.site?.name ?? "—"} · {selection.line?.name ?? "—"}
-          </>
-        }
         catalog={catalog}
         siteId={selection.siteId}
         lineId={selection.lineId}
         onSiteChange={(siteId) => replaceSelection(siteId, selection.lineId)}
         onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
       />
+      <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
       <CatalogNotice
         catalogLoading={catalogLoading}
         catalogError={catalogError}
@@ -83,6 +80,7 @@ export function LiveConsole() {
           siteLifecycle={site.lifecycle}
           lineLifecycle={line.lifecycle}
           edgeHealth={edgeHealth}
+          stream={stream}
           onLiveEdgeHealth={onLiveEdgeHealth}
         />
       ) : null}
@@ -96,6 +94,7 @@ function LiveConsoleBody({
   siteLifecycle,
   lineLifecycle,
   edgeHealth,
+  stream,
   onLiveEdgeHealth,
 }: {
   siteId: string;
@@ -103,11 +102,11 @@ function LiveConsoleBody({
   siteLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE";
   lineLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE";
   edgeHealth: EdgeHealthState | null;
+  stream: ReturnType<typeof useTelemetryStream>;
   onLiveEdgeHealth: (state: EdgeHealthState | null) => void;
 }) {
   const [writeRow, setWriteRow] = useState<TelemetryRow | null>(null);
   const { state: authState } = useAuth();
-  const stream = useTelemetryStream(siteId, lineId);
 
   useEffect(() => {
     onLiveEdgeHealth(stream.liveEdgeHealth);
@@ -155,7 +154,8 @@ function LiveConsoleBody({
 export function LiveConsoleFallback() {
   return (
     <div className="flex flex-col gap-4">
-      <ConsoleHeaderFallback title="Live Telemetry & Alarm Console" />
+      <ConsoleHeaderFallback />
+      <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
       <div className="rounded-lg border border-slate-800 bg-slate-900 px-4 py-8 text-center text-sm text-slate-400">
         Connecting to control plane…
       </div>
