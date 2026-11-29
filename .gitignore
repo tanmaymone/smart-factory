@@ -13,6 +13,9 @@ target/
 .env.*.local
 !.env.example
 
+# Cursor local prompts (not shared)
+.cursor/prompts.txt
+
 # OS / editor / logs
 .DS_Store
 Thumbs.db
