@@ -1,5 +1,6 @@
 package com.factory.central.stream;
 
+import com.factory.central.cache.EdgeHealthView;
 import com.factory.central.cache.LatestTagState;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -13,6 +14,7 @@ final class StreamSubscription {
     private final AtomicReference<LatestTagState> pendingTag = new AtomicReference<>();
     private final AtomicReference<LatestTagState> pendingAlarm = new AtomicReference<>();
     private final AtomicReference<CommandUpdateEvent> pendingCommand = new AtomicReference<>();
+    private final AtomicReference<EdgeHealthView> pendingEdge = new AtomicReference<>();
     private final AtomicBoolean heartbeatRequested = new AtomicBoolean(false);
     private final AtomicBoolean snapshotRequested = new AtomicBoolean(false);
     private final AtomicBoolean removed = new AtomicBoolean(false);
@@ -43,6 +45,10 @@ final class StreamSubscription {
         return lineId == null || lineId.equals(eventLineId);
     }
 
+    boolean matchesSite(String eventSiteId) {
+        return siteId == null || siteId.equals(eventSiteId);
+    }
+
     void setPendingTag(LatestTagState state) {
         pendingTag.set(state);
     }
@@ -53,6 +59,10 @@ final class StreamSubscription {
 
     void setPendingCommand(CommandUpdateEvent event) {
         pendingCommand.set(event);
+    }
+
+    void setPendingEdge(EdgeHealthView view) {
+        pendingEdge.set(view);
     }
 
     void requestHeartbeat() {
@@ -75,6 +85,10 @@ final class StreamSubscription {
         return pendingCommand.getAndSet(null);
     }
 
+    EdgeHealthView takePendingEdge() {
+        return pendingEdge.getAndSet(null);
+    }
+
     boolean takeHeartbeat() {
         return heartbeatRequested.getAndSet(false);
     }
@@ -87,6 +101,7 @@ final class StreamSubscription {
         return pendingTag.get() != null
                 || pendingAlarm.get() != null
                 || pendingCommand.get() != null
+                || pendingEdge.get() != null
                 || heartbeatRequested.get()
                 || snapshotRequested.get();
     }

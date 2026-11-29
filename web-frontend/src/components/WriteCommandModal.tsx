@@ -94,7 +94,8 @@ export function WriteCommandModal({
     if (
       lastCommandEvent.status === "FAILED_EDGE" ||
       lastCommandEvent.status === "REJECTED_VALIDATION" ||
-      lastCommandEvent.status === "REJECTED_INTERLOCK"
+      lastCommandEvent.status === "REJECTED_INTERLOCK" ||
+      lastCommandEvent.status === "TIMEOUT"
     ) {
       setError({
         code: lastCommandEvent.status,

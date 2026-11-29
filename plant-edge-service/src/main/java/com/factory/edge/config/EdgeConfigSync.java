@@ -1,5 +1,7 @@
 package com.factory.edge.config;
 
+import com.factory.edge.command.CommandDispatcher;
+import com.factory.edge.opcua.DesiredTagClassifier;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
@@ -15,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
@@ -31,6 +34,7 @@ public class EdgeConfigSync {
     private final EdgeConfigSnapshotStore snapshotStore;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<EdgeConfigReconcileHook> reconcileHook;
+    private final ObjectProvider<CommandDispatcher> commandDispatcher;
     private final AtomicReference<EdgeManifest> desired = new AtomicReference<>();
     private final AtomicReference<EdgeSyncView> syncView = new AtomicReference<>(EdgeSyncView.empty());
     private final AtomicBoolean started = new AtomicBoolean();
@@ -46,12 +50,14 @@ public class EdgeConfigSync {
             EdgeConfigClient client,
             EdgeConfigSnapshotStore snapshotStore,
             ObjectMapper objectMapper,
-            ObjectProvider<EdgeConfigReconcileHook> reconcileHook) {
+            ObjectProvider<EdgeConfigReconcileHook> reconcileHook,
+            ObjectProvider<CommandDispatcher> commandDispatcher) {
         this.properties = properties;
         this.client = client;
         this.snapshotStore = snapshotStore;
         this.objectMapper = objectMapper;
         this.reconcileHook = reconcileHook;
+        this.commandDispatcher = commandDispatcher;
     }
 
     public AtomicReference<EdgeManifest> desiredRef() {
@@ -67,6 +73,7 @@ public class EdgeConfigSync {
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @Order(1)
     public void onReady() {
         if (!properties.isConfigSyncEnabled()) {
             syncView.set(EdgeSyncView.empty().withSource(EdgeSyncView.SOURCE_STATIC_YAML));
@@ -76,7 +83,8 @@ public class EdgeConfigSync {
         if (!started.compareAndSet(false, true)) {
             return;
         }
-        poller.execute(this::bootstrap);
+        bootstrapSnapshotSync();
+        poller.execute(this::bootstrapAfterSnapshot);
         poller.scheduleWithFixedDelay(
                 this::syncOnceSafe,
                 properties.getConfigPollMs(),
@@ -89,8 +97,8 @@ public class EdgeConfigSync {
         poller.shutdownNow();
     }
 
-    /** Package-visible for tests — does not block Spring start. */
-    void bootstrap() {
+    /** Synchronous local snapshot load so command MQTT can subscribe with a populated tag index. */
+    private void bootstrapSnapshotSync() {
         Optional<EdgeConfigSnapshotStore.LoadedSnapshot> loaded = snapshotStore.read();
         if (loaded.isPresent()) {
             EdgeManifest manifest = loaded.get().manifest();
@@ -103,8 +111,18 @@ public class EdgeConfigSync {
                     savedAt,
                     Instant.now(),
                     null));
+            seedCommandDispatcher(manifest);
             requestReconcile();
         }
+    }
+
+    /** Package-visible for tests — does not block Spring start. */
+    void bootstrap() {
+        bootstrapSnapshotSync();
+        bootstrapAfterSnapshot();
+    }
+
+    private void bootstrapAfterSnapshot() {
         syncOnce();
     }
 
@@ -169,6 +187,7 @@ public class EdgeConfigSync {
             }
             snapshotStore.write(parsed);
             desired.set(parsed);
+            seedCommandDispatcher(parsed);
             syncView.set(new EdgeSyncView(
                     parsed.version(),
                     parsed.contentHash(),
@@ -188,5 +207,13 @@ public class EdgeConfigSync {
         if (hook != null) {
             hook.requestReconcile();
         }
+    }
+
+    private void seedCommandDispatcher(EdgeManifest manifest) {
+        CommandDispatcher dispatcher = commandDispatcher.getIfAvailable();
+        if (dispatcher == null || manifest == null) {
+            return;
+        }
+        dispatcher.replaceConfiguredTags(DesiredTagClassifier.classify(manifest.tags()).accepted());
     }
 }

@@ -3,6 +3,7 @@ package com.factory.central.stream;
 import com.factory.central.cache.AlarmDirection;
 import com.factory.central.cache.AlarmSeverity;
 import com.factory.central.cache.LatestTagState;
+import com.factory.central.cache.TagFreshness;
 import java.time.Instant;
 
 /** SSE {@code TAG_UPDATE} / {@code ALARM_EVENT} JSON shape (mirrors REST latest-tag fields). */
@@ -19,9 +20,19 @@ record StreamTagStatePayload(
         Object alarmValue,
         Instant alarmTimestamp,
         String observedDataType,
-        Boolean nodeWritable) {
+        Boolean nodeWritable,
+        Long ageMs,
+        boolean stale,
+        String staleReason) {
 
     static StreamTagStatePayload from(LatestTagState state) {
+        return from(state, null);
+    }
+
+    static StreamTagStatePayload from(LatestTagState state, TagFreshness freshness) {
+        Long ageMs = freshness == null ? null : freshness.ageMs();
+        boolean stale = freshness != null && freshness.stale();
+        String staleReason = freshness == null ? null : freshness.staleReason();
         return new StreamTagStatePayload(
                 state.siteId(),
                 state.lineId(),
@@ -35,6 +46,9 @@ record StreamTagStatePayload(
                 state.alarmValue(),
                 state.alarmTimestamp(),
                 state.observedDataType(),
-                state.nodeWritable());
+                state.nodeWritable(),
+                ageMs,
+                stale,
+                staleReason);
     }
 }

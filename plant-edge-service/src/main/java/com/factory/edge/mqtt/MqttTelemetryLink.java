@@ -37,6 +37,7 @@ public class MqttTelemetryLink implements TelemetryLink, MqttCallbackExtended {
     private final AtomicReference<String> lastError = new AtomicReference<>();
     private final AtomicReference<Instant> lastPublishAt = new AtomicReference<>();
     private final AtomicReference<Runnable> recovery = new AtomicReference<>(() -> {});
+    private final AtomicReference<Runnable> onConnectHeartbeat = new AtomicReference<>(() -> {});
     private final AtomicReference<IntSupplier> bufferedCount = new AtomicReference<>(() -> 0);
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -63,6 +64,32 @@ public class MqttTelemetryLink implements TelemetryLink, MqttCallbackExtended {
     /** Optional live queue depth for {@link #health()}. */
     public void bindBufferedCount(IntSupplier depth) {
         bufferedCount.set(depth == null ? () -> 0 : depth);
+    }
+
+    /**
+     * Invoked from {@link #connectComplete}; callers must offload blocking I/O off the Paho
+     * CommsCallback thread.
+     */
+    public void bindHeartbeatOnConnect(Runnable onConnect) {
+        onConnectHeartbeat.set(onConnect == null ? () -> {} : onConnect);
+    }
+
+    /** QoS 1 edge heartbeat publish; never written to the SQLite telemetry buffer. */
+    public void publishStatus(String topic, String payload) throws LinkUnavailableException {
+        if (!isAvailable()) {
+            throw new LinkUnavailableException("MQTT client is not connected");
+        }
+        try {
+            MqttMessage message = new MqttMessage(payload.getBytes(StandardCharsets.UTF_8));
+            message.setQos(properties.getQos());
+            message.setRetained(false);
+            client.publish(topic, message);
+            log.debug("EDGE MQTT published status topic={} bytes={}", topic, payload.length());
+        } catch (MqttException e) {
+            connected.set(false);
+            lastError.set(MqttClientOptionsFactory.describeConnectFailure(e));
+            throw new LinkUnavailableException("MQTT status publish failed: " + e.getMessage(), e);
+        }
     }
 
     public EdgeLinkHealth health() {
@@ -109,6 +136,7 @@ public class MqttTelemetryLink implements TelemetryLink, MqttCallbackExtended {
         lastError.set(null);
         log.info("EDGE MQTT connectComplete reconnect={} uri={}", reconnect, serverURI);
         recovery.get().run();
+        onConnectHeartbeat.get().run();
     }
 
     @Override

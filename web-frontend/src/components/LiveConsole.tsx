@@ -1,22 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlarmBanner } from "@/components/AlarmBanner";
 import { CatalogNotice } from "@/components/CatalogNotice";
+import { EdgeHealthBanner } from "@/components/EdgeHealthBanner";
 import {
   ConsoleHeader,
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { TelemetryTable } from "@/components/TelemetryTable";
 import { WriteCommandModal } from "@/components/WriteCommandModal";
+import { useEdgeHealth } from "@/hooks/useEdgeHealth";
 import { useTelemetryStream } from "@/hooks/useTelemetryStream";
 import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
 import { useAuth } from "@/components/AuthProvider";
 import { canWriteCommands } from "@/lib/authPolicy";
 import { consoleMountState } from "@/lib/catalogSelection";
 import { isRegistryLive } from "@/lib/registryLiveness";
-import type { TelemetryRow } from "@/lib/types";
+import type { EdgeHealthState, TelemetryRow } from "@/lib/types";
 
 export function LiveConsole() {
   const {
@@ -33,6 +35,13 @@ export function LiveConsole() {
   const site = sites.find((entry) => entry.id === selection.siteId);
   const line = site?.lines.find((entry) => entry.id === selection.lineId);
   const parentsActive = site?.lifecycle === "ACTIVE" && line?.lifecycle === "ACTIVE";
+  const [liveEdgeHealth, setLiveEdgeHealth] = useState<EdgeHealthState | null>(
+    null,
+  );
+  const onLiveEdgeHealth = useCallback((state: EdgeHealthState | null) => {
+    setLiveEdgeHealth(state);
+  }, []);
+  const edgeHealth = useEdgeHealth(selection.siteId, liveEdgeHealth);
 
   return (
     <div className="flex flex-col gap-4">
@@ -56,6 +65,9 @@ export function LiveConsole() {
         siteId={selection.siteId}
         onRetry={() => void refreshCatalog()}
       />
+      {hasValidLineSelection && selection.siteId ? (
+        <EdgeHealthBanner edgeHealth={edgeHealth} />
+      ) : null}
       {mount === "body" && !parentsActive ? (
         <p className="rounded-lg border border-slate-800 bg-slate-900 px-4 py-6 text-sm text-slate-300">
           Pending Activation.
@@ -70,6 +82,8 @@ export function LiveConsole() {
           lineId={selection.lineId}
           siteLifecycle={site.lifecycle}
           lineLifecycle={line.lifecycle}
+          edgeHealth={edgeHealth}
+          onLiveEdgeHealth={onLiveEdgeHealth}
         />
       ) : null}
     </div>
@@ -81,15 +95,24 @@ function LiveConsoleBody({
   lineId,
   siteLifecycle,
   lineLifecycle,
+  edgeHealth,
+  onLiveEdgeHealth,
 }: {
   siteId: string;
   lineId: string;
   siteLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE";
   lineLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE";
+  edgeHealth: EdgeHealthState | null;
+  onLiveEdgeHealth: (state: EdgeHealthState | null) => void;
 }) {
   const [writeRow, setWriteRow] = useState<TelemetryRow | null>(null);
   const { state: authState } = useAuth();
   const stream = useTelemetryStream(siteId, lineId);
+
+  useEffect(() => {
+    onLiveEdgeHealth(stream.liveEdgeHealth);
+    return () => onLiveEdgeHealth(null);
+  }, [stream.liveEdgeHealth, onLiveEdgeHealth]);
   const writesAllowed =
     authState.status === "authenticated" && canWriteCommands(authState.user.role);
   const rows = useMemo(
@@ -110,6 +133,7 @@ function LiveConsoleBody({
         rows={rows}
         siteLifecycle={siteLifecycle}
         lineLifecycle={lineLifecycle}
+        edgeHealth={edgeHealth}
         isWriteEnabled={(row) =>
           writesAllowed &&
           isRegistryLive({ siteLifecycle, lineLifecycle, tagLifecycle: row.lifecycle })}

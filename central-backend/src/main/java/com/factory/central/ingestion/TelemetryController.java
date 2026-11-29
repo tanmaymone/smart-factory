@@ -1,7 +1,6 @@
 package com.factory.central.ingestion;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.factory.central.cache.LatestTagState;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -45,9 +44,7 @@ public class TelemetryController {
             @RequestParam(required = false) String siteId,
             @RequestParam(required = false) String lineId,
             @RequestParam(required = false) String tagCode) {
-        return queryService.latest(siteId, lineId, tagCode).stream()
-                .map(LatestTagStateResponse::from)
-                .toList();
+        return queryService.latestResponses(siteId, lineId, tagCode);
     }
 
     @GetMapping("/history")
@@ -66,8 +63,12 @@ public class TelemetryController {
     @GetMapping("/alarms")
     public List<LatestTagStateResponse> alarms(
             @RequestParam(required = false) String siteId, @RequestParam(required = false) String lineId) {
-        List<LatestTagState> alarms = queryService.alarms(siteId, lineId);
-        return alarms.stream().map(LatestTagStateResponse::from).toList();
+        return queryService.alarmResponses(siteId, lineId);
+    }
+
+    @GetMapping("/edge-status")
+    public List<EdgeHealthResponse> edgeStatus(@RequestParam(required = false) String siteId) {
+        return queryService.edgeStatus(siteId);
     }
 
     static String resolveRejectedCode(List<IngestReadingError> errors) {

@@ -1,9 +1,11 @@
-import type { CommandUpdateEvent, ConnectionStatus } from "@/lib/types";
+import { parseEdgeHealthEvent } from "@/lib/edgeHealth";
+import type { CommandUpdateEvent, ConnectionStatus, EdgeHealthState } from "@/lib/types";
 
 export type StreamEventName =
   | "TAG_UPDATE"
   | "ALARM_EVENT"
   | "COMMAND_UPDATE"
+  | "EDGE_STATUS"
   | "connected"
   | "ping";
 
@@ -12,6 +14,7 @@ export type StreamHandlers = {
   onTag?: (data: string) => void;
   onAlarm?: (data: string) => void;
   onCommand?: (event: CommandUpdateEvent) => void;
+  onEdgeStatus?: (state: EdgeHealthState) => void;
   onUnauthorized?: () => void;
 };
 
@@ -95,6 +98,13 @@ function dispatchFrame(
       handlers.onCommand?.(parsed);
     } catch {
       // ignore malformed
+    }
+    return;
+  }
+  if (eventName === "EDGE_STATUS") {
+    const parsed = parseEdgeHealthEvent(data);
+    if (parsed) {
+      handlers.onEdgeStatus?.(parsed);
     }
   }
 }

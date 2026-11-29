@@ -28,10 +28,14 @@ public final class MqttClientOptionsFactory {
     }
 
     public MqttConnectOptions connectOptions() {
+        return connectOptions(true);
+    }
+
+    public MqttConnectOptions connectOptions(boolean cleanSession) {
         MqttConnectOptions options = new MqttConnectOptions();
         options.setServerURIs(new String[] {properties.normalizedBrokerUrl()});
         options.setAutomaticReconnect(true);
-        options.setCleanSession(true);
+        options.setCleanSession(cleanSession);
         options.setConnectionTimeout(10);
         options.setMaxReconnectDelay((int) Math.min(Integer.MAX_VALUE, properties.getReconnectMaxMs()));
 

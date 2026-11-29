@@ -17,9 +17,18 @@ public class EdgeConfigProperties {
     private String snapshotPath = "./data/edge-config.json";
     private String centralCaCertPath = "";
     private String configAuthToken = "";
+    private boolean heartbeatEnabled = true;
+    private long heartbeatIntervalMs = 10_000L;
+    private long commandMaxAgeMs = 30_000L;
 
     @PostConstruct
     void validate() {
+        if (heartbeatEnabled && heartbeatIntervalMs < 1_000L) {
+            throw new IllegalStateException("app.edge.heartbeat-interval-ms must be >= 1000 when heartbeat-enabled=true");
+        }
+        if (commandMaxAgeMs < 0) {
+            throw new IllegalStateException("app.edge.command-max-age-ms must be >= 0");
+        }
         if (!configSyncEnabled) {
             return;
         }
@@ -117,5 +126,29 @@ public class EdgeConfigProperties {
 
     public void setConfigAuthToken(String configAuthToken) {
         this.configAuthToken = configAuthToken;
+    }
+
+    public boolean isHeartbeatEnabled() {
+        return heartbeatEnabled;
+    }
+
+    public void setHeartbeatEnabled(boolean heartbeatEnabled) {
+        this.heartbeatEnabled = heartbeatEnabled;
+    }
+
+    public long getHeartbeatIntervalMs() {
+        return heartbeatIntervalMs;
+    }
+
+    public void setHeartbeatIntervalMs(long heartbeatIntervalMs) {
+        this.heartbeatIntervalMs = heartbeatIntervalMs;
+    }
+
+    public long getCommandMaxAgeMs() {
+        return commandMaxAgeMs;
+    }
+
+    public void setCommandMaxAgeMs(long commandMaxAgeMs) {
+        this.commandMaxAgeMs = commandMaxAgeMs;
     }
 }

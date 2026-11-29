@@ -10,9 +10,12 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.factory.central.cache.InMemoryEdgeHealthCache;
 import com.factory.central.cache.InMemoryLatestTagCache;
+import com.factory.central.cache.StalenessProperties;
 import com.factory.central.registry.RegistryLivenessService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -35,7 +38,13 @@ class StreamControllerTest {
         RegistryLivenessService liveness = mock(RegistryLivenessService.class);
         when(liveness.filterLive(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
         hub = new TelemetryStreamHub(
-                properties, new InMemoryLatestTagCache(), liveness, new SimpleMeterRegistry());
+                properties,
+                new InMemoryLatestTagCache(),
+                new InMemoryEdgeHealthCache(),
+                new StalenessProperties(),
+                Clock.systemUTC(),
+                liveness,
+                new SimpleMeterRegistry());
         mockMvc = MockMvcBuilders.standaloneSetup(new StreamController(hub))
                 .setControllerAdvice(new StreamExceptionHandler(new com.fasterxml.jackson.databind.ObjectMapper()))
                 .build();

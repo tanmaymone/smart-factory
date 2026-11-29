@@ -82,7 +82,22 @@ public class CommandAckService {
         String applied = appliedValue == null ? null : String.valueOf(appliedValue);
         int updated = auditWriter.transitionFromDispatched(commandId, next, applied, rejectionReason, ackedAt);
         if (updated != 1) {
-            log.info("ACK ignored for commandId={} status={} (no transition)", commandId, next);
+            CommandStatus current = auditLogRepository.findByCommandId(commandId)
+                    .map(CommandAuditLog::getStatus)
+                    .orElse(null);
+            if (current == CommandStatus.TIMEOUT) {
+                log.warn(
+                        "Late ACK ignored after timeout commandId={} arrivedStatus={} currentStatus=TIMEOUT appliedValue={}",
+                        commandId,
+                        next,
+                        applied);
+            } else {
+                log.info(
+                        "ACK ignored for commandId={} arrivedStatus={} currentStatus={} (no transition)",
+                        commandId,
+                        next,
+                        current);
+            }
             return;
         }
         CommandAuditLog row = auditWriter.require(commandId);

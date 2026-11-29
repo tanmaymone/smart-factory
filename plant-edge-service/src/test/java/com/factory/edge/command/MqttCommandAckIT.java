@@ -12,7 +12,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -74,7 +77,14 @@ class MqttCommandAckIT {
                 mqtt.setClientId("edge-cmd-it-" + UUID.randomUUID());
                 mqtt.setReconnectInitialMs(200);
                 mqtt.setReconnectMaxMs(500);
-                link = new MqttCommandLink(mqtt, edgeConfig, dispatcher, history, objectMapper);
+                link = new MqttCommandLink(
+                        mqtt,
+                        edgeConfig,
+                        dispatcher,
+                        history,
+                        objectMapper,
+                        Clock.systemUTC(),
+                        false);
 
                 CopyOnWriteArrayList<JsonNode> acks = new CopyOnWriteArrayList<>();
                 subscriber = new MqttClient(broker, "ack-sub-" + UUID.randomUUID());

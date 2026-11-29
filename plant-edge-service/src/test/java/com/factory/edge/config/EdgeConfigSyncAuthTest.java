@@ -69,7 +69,7 @@ class EdgeConfigSyncAuthTest {
 
             EdgeConfigClient client = new EdgeConfigClient(properties, RestClient.builder().build());
             EdgeConfigSync sync =
-                    new EdgeConfigSync(properties, client, store, mapper, emptyHookProvider());
+                    new EdgeConfigSync(properties, client, store, mapper, emptyHookProvider(), emptyDispatcherProvider());
 
             sync.bootstrap();
             assertThat(sync.desiredOrNull()).isNotNull();
@@ -136,6 +136,35 @@ class EdgeConfigSyncAuthTest {
             @Override
             public java.util.stream.Stream<EdgeConfigReconcileHook> stream() {
                 return List.<EdgeConfigReconcileHook>of().stream();
+            }
+        };
+    }
+
+    private ObjectProvider<com.factory.edge.command.CommandDispatcher> emptyDispatcherProvider() {
+        return new ObjectProvider<>() {
+            @Override
+            public com.factory.edge.command.CommandDispatcher getObject() {
+                return null;
+            }
+
+            @Override
+            public com.factory.edge.command.CommandDispatcher getObject(Object... args) {
+                return null;
+            }
+
+            @Override
+            public com.factory.edge.command.CommandDispatcher getIfAvailable() {
+                return null;
+            }
+
+            @Override
+            public com.factory.edge.command.CommandDispatcher getIfUnique() {
+                return null;
+            }
+
+            @Override
+            public java.util.stream.Stream<com.factory.edge.command.CommandDispatcher> stream() {
+                return java.util.stream.Stream.empty();
             }
         };
     }

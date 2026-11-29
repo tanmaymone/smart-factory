@@ -15,6 +15,7 @@ public class MqttProperties {
     private long reconnectMaxMs = 30000;
     private String username = "";
     private String password = "";
+    private String commandPersistenceDir = "";
     private Tls tls = new Tls();
 
     @PostConstruct
@@ -108,6 +109,15 @@ public class MqttProperties {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    /** File persistence for the command MQTT client; blank keeps MemoryPersistence in unit tests. */
+    public String getCommandPersistenceDir() {
+        return commandPersistenceDir == null ? "" : commandPersistenceDir.trim();
+    }
+
+    public void setCommandPersistenceDir(String commandPersistenceDir) {
+        this.commandPersistenceDir = commandPersistenceDir;
     }
 
     public Tls getTls() {

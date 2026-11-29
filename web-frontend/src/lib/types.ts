@@ -59,6 +59,9 @@ export type LatestTagState = {
   alarmTimestamp: string | null;
   observedDataType?: string | null;
   nodeWritable?: boolean | null;
+  ageMs?: number | null;
+  stale?: boolean;
+  staleReason?: StaleReason | null;
 };
 
 export type TagMapping = {
@@ -211,6 +214,44 @@ export type ConnectionStatus =
   | "disconnected"
   | "at-capacity";
 
+export type EdgeHealthStatus =
+  | "ONLINE"
+  | "IDLE"
+  | "BACKOFF"
+  | "SECURITY_REJECTED"
+  | "OFFLINE"
+  | "UNKNOWN";
+
+export const EDGE_HEALTH_STATUSES: readonly EdgeHealthStatus[] = [
+  "ONLINE",
+  "IDLE",
+  "BACKOFF",
+  "SECURITY_REJECTED",
+  "OFFLINE",
+  "UNKNOWN",
+] as const;
+
+export type StaleReason =
+  | "EDGE_OFFLINE"
+  | "EDGE_BACKOFF"
+  | "EDGE_SECURITY_REJECTED"
+  | "TAG_EXPIRED";
+
+export type EdgeHealthState = {
+  siteId: string;
+  status: EdgeHealthStatus;
+  stale: boolean;
+  phase: string | null;
+  plcConnected: boolean;
+  appliedVersion: number | null;
+  activeProtocol: string | null;
+  endpointUrl: string | null;
+  bufferedMessagesCount: number;
+  timestamp: string | null;
+  lastReceivedAt: string | null;
+  heartbeatAgeMs: number | null;
+};
+
 export type TelemetryRow = {
   tagId: string | null;
   tagCode: string;
@@ -234,6 +275,9 @@ export type TelemetryRow = {
   nodeWritable: boolean | null;
   hasSample: boolean;
   lifecycle?: RegistryLifecycle;
+  ageMs?: number | null;
+  stale?: boolean;
+  staleReason?: StaleReason | null;
 };
 
 export type CommandRequest = {

@@ -45,6 +45,9 @@ app:
   edge:
     # OPC UA hot-reload owns the tag list. Set false only to fall back to an explicit YAML list.
     config-sync-enabled: ${EDGE_CONFIG_SYNC_ENABLED:true}
+    heartbeat-enabled: ${EDGE_HEARTBEAT_ENABLED:true}
+    heartbeat-interval-ms: ${EDGE_HEARTBEAT_INTERVAL_MS:10000}
+    command-max-age-ms: ${EDGE_COMMAND_MAX_AGE_MS:30000}
     site-id: ${EDGE_SITE_ID:INDORE}
     central-base-url: ${CENTRAL_BASE_URL:http://localhost:8080}
     config-poll-ms: ${EDGE_CONFIG_POLL_MS:15000}
@@ -64,6 +67,7 @@ app:
       verify-hostname: ${MQTT_TLS_VERIFY_HOSTNAME:true}
     reconnect-initial-ms: 1000
     reconnect-max-ms: 30000
+    command-persistence-dir: ${EDGE_MQTT_COMMAND_PERSISTENCE_DIR:./data/mqtt-command-store}
 
 logging:
   level:

@@ -1,8 +1,12 @@
 package com.factory.central.stream;
 
+import com.factory.central.cache.EdgeHealthCache;
+import com.factory.central.cache.EdgeHealthView;
 import com.factory.central.cache.LatestTagCache;
 import com.factory.central.cache.LatestTagState;
+import com.factory.central.cache.StalenessProperties;
 import com.factory.central.cache.TelemetryStreamSink;
+import java.time.Clock;
 import com.factory.central.registry.RegistryLivenessService;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
@@ -22,6 +26,7 @@ public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSin
     static final String EVENT_TAG_UPDATE = "TAG_UPDATE";
     static final String EVENT_ALARM = "ALARM_EVENT";
     static final String EVENT_COMMAND = "COMMAND_UPDATE";
+    static final String EVENT_EDGE_STATUS = "EDGE_STATUS";
 
     private final StreamProperties properties;
     private final MeterRegistry meterRegistry;
@@ -34,11 +39,21 @@ public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSin
     public TelemetryStreamHub(
             StreamProperties properties,
             LatestTagCache latestTagCache,
+            EdgeHealthCache edgeHealthCache,
+            StalenessProperties stalenessProperties,
+            Clock clock,
             RegistryLivenessService livenessService,
             MeterRegistry meterRegistry) {
         this.properties = properties;
         this.meterRegistry = meterRegistry;
-        this.dispatch = new StreamDispatch(latestTagCache, livenessService, eventIds, this::remove);
+        this.dispatch = new StreamDispatch(
+                latestTagCache,
+                edgeHealthCache,
+                stalenessProperties,
+                clock,
+                livenessService,
+                eventIds,
+                this::remove);
         this.dispatcher = new ThreadPoolExecutor(
                 properties.getDispatchPoolSize(),
                 properties.getDispatchPoolSize(),
@@ -108,6 +123,12 @@ public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSin
     }
 
     @Override
+    public void publishEdgeStatus(EdgeHealthView view) {
+        Objects.requireNonNull(view, "view");
+        fanOutSite(view.siteId(), sub -> sub.setPendingEdge(view));
+    }
+
+    @Override
     public void publishCommand(CommandUpdateEvent event) {
         if (event == null) {
             throw new IllegalArgumentException("command event must not be null");
@@ -147,6 +168,16 @@ public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSin
     private void fanOut(String siteId, String lineId, java.util.function.Consumer<StreamSubscription> pending) {
         for (StreamSubscription sub : subscribers) {
             if (sub.isRemoved() || !sub.matches(siteId, lineId)) {
+                continue;
+            }
+            pending.accept(sub);
+            scheduleFlush(sub);
+        }
+    }
+
+    private void fanOutSite(String siteId, java.util.function.Consumer<StreamSubscription> pending) {
+        for (StreamSubscription sub : subscribers) {
+            if (sub.isRemoved() || !sub.matchesSite(siteId)) {
                 continue;
             }
             pending.accept(sub);

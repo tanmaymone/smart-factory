@@ -192,6 +192,9 @@ function toRow(
     nodeWritable: sample?.nodeWritable ?? null,
     hasSample: hasSampleValue(value),
     lifecycle: tag?.lifecycle,
+    ageMs: sample?.ageMs ?? null,
+    stale: sample?.stale ?? false,
+    staleReason: sample?.staleReason ?? null,
   };
 }
 

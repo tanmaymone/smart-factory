@@ -138,7 +138,9 @@ export function patchAuditRow(
     rejectionReason: event.errorMessage ?? rows[index].rejectionReason,
     appliedValue: applied ?? rows[index].appliedValue,
     ackedAt:
-      event.status === "ACKED" || event.status === "FAILED_EDGE"
+      event.status === "ACKED" ||
+      event.status === "FAILED_EDGE" ||
+      event.status === "TIMEOUT"
         ? (event.executedAt ?? rows[index].ackedAt)
         : rows[index].ackedAt,
   };

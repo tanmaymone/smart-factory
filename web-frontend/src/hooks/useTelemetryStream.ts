@@ -12,10 +12,12 @@ import {
   type TelemetryStore,
 } from "@/lib/telemetryState";
 import { useAuth } from "@/components/AuthProvider";
+import { mergeEdgeHealth } from "@/lib/edgeHealth";
 import { connectTelemetryStream } from "@/lib/streamSession";
 import type {
   CommandUpdateEvent,
   ConnectionStatus,
+  EdgeHealthState,
   LatestTagState,
   TagMapping,
   TelemetryRow,
@@ -49,6 +51,7 @@ export type TelemetryStreamResult = {
   alarms: LatestTagState[];
   generation: number;
   lastCommandEvent: CommandUpdateEvent | null;
+  liveEdgeHealth: EdgeHealthState | null;
 };
 
 export function useTelemetryStream(
@@ -61,6 +64,9 @@ export function useTelemetryStream(
   const [generation, setGeneration] = useState(0);
   const [lastCommandEvent, setLastCommandEvent] =
     useState<CommandUpdateEvent | null>(null);
+  const [liveEdgeHealth, setLiveEdgeHealth] = useState<EdgeHealthState | null>(
+    null,
+  );
   const connectionRef = useRef(0);
   const snapshotRef = useRef(0);
   const { refresh } = useAuth();
@@ -73,6 +79,7 @@ export function useTelemetryStream(
     setStore(emptyStore(siteId, lineId));
     setRegistry([]);
     setLastCommandEvent(null);
+    setLiveEdgeHealth(null);
 
     const controller = new AbortController();
     const isActiveConnection = () => connectionRef.current === connectionId;
@@ -180,6 +187,15 @@ export function useTelemetryStream(
           }
           setLastCommandEvent(event);
         },
+        onEdgeStatus: (state) => {
+          if (!isActiveConnection()) {
+            return;
+          }
+          if (state.siteId !== siteId) {
+            return;
+          }
+          setLiveEdgeHealth((prev) => mergeEdgeHealth(prev, state));
+        },
       });
     })();
 
@@ -197,5 +213,6 @@ export function useTelemetryStream(
     alarms: activeAlarms(store),
     generation,
     lastCommandEvent,
+    liveEdgeHealth,
   };
 }

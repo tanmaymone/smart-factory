@@ -11,10 +11,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TagAgeCell } from "@/components/TagAgeCell";
 import { TelemetryQualityBadge } from "@/components/TelemetryQualityBadge";
 import { TelemetryValueCell } from "@/components/TelemetryValueCell";
-import { formatDeadband, formatTimestamp } from "@/lib/format";
-import type { RegistryLifecycle, TelemetryRow } from "@/lib/types";
+import { formatDeadband } from "@/lib/format";
+import type { EdgeHealthState, RegistryLifecycle, TelemetryRow } from "@/lib/types";
 
 function severityVariant(severity: string): "emerald" | "amber" | "rose" | "slate" {
   if (severity === "CRITICAL") return "rose";
@@ -28,12 +29,14 @@ export function TelemetryTable({
   onWrite,
   siteLifecycle,
   lineLifecycle,
+  edgeHealth,
   isWriteEnabled,
 }: {
   rows: TelemetryRow[];
   onWrite?: (row: TelemetryRow) => void;
   siteLifecycle?: RegistryLifecycle;
   lineLifecycle?: RegistryLifecycle;
+  edgeHealth?: EdgeHealthState | null;
   isWriteEnabled?: (row: TelemetryRow) => boolean;
 }) {
   return (
@@ -81,14 +84,15 @@ export function TelemetryTable({
                       hasSample={row.hasSample}
                     />
                   </TableCell>
-                  <TableCell className="mono font-mono tabular-nums text-slate-300">
-                    {formatTimestamp(row.timestamp)}
+                  <TableCell>
+                    <TagAgeCell timestamp={row.timestamp} ageMs={row.ageMs} />
                   </TableCell>
                   <TableCell>
                     <TelemetryQualityBadge
                       row={row}
                       siteLifecycle={siteLifecycle}
                       lineLifecycle={lineLifecycle}
+                      edgeHealth={edgeHealth}
                     />
                   </TableCell>
                   <TableCell className="mono font-mono tabular-nums text-slate-300">

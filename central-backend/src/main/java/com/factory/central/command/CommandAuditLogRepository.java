@@ -48,4 +48,12 @@ public interface CommandAuditLogRepository extends JpaRepository<CommandAuditLog
             @Param("tagCode") String tagCode,
             @Param("status") CommandStatus status,
             Pageable pageable);
+
+    @Query("""
+            SELECT c FROM CommandAuditLog c
+            WHERE c.status = com.factory.central.command.CommandStatus.VALIDATED_DISPATCHED
+              AND c.createdAt <= :cutoff
+            ORDER BY c.createdAt ASC
+            """)
+    List<CommandAuditLog> findExpiredDispatched(@Param("cutoff") Instant cutoff, Pageable pageable);
 }

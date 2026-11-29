@@ -138,7 +138,8 @@ class EdgeConfigSyncTest {
                         client,
                         new EdgeConfigSnapshotStore(properties, mapper),
                         mapper,
-                        hookProvider());
+                        hookProvider(),
+                        emptyDispatcherProvider());
 
         sync.onReady();
         sync.syncOnce();
@@ -156,7 +157,7 @@ class EdgeConfigSyncTest {
         return new Fixture(
                 client,
                 store,
-                new EdgeConfigSync(properties, client, store, mapper, hookProvider()));
+                new EdgeConfigSync(properties, client, store, mapper, hookProvider(), emptyDispatcherProvider()));
     }
 
     private EdgeConfigProperties properties(String siteId) {
@@ -234,6 +235,35 @@ class EdgeConfigSyncTest {
             @Override
             public java.util.stream.Stream<EdgeConfigReconcileHook> stream() {
                 return List.of(hook).stream();
+            }
+        };
+    }
+
+    private ObjectProvider<com.factory.edge.command.CommandDispatcher> emptyDispatcherProvider() {
+        return new ObjectProvider<>() {
+            @Override
+            public com.factory.edge.command.CommandDispatcher getObject() {
+                return null;
+            }
+
+            @Override
+            public com.factory.edge.command.CommandDispatcher getObject(Object... args) {
+                return null;
+            }
+
+            @Override
+            public com.factory.edge.command.CommandDispatcher getIfAvailable() {
+                return null;
+            }
+
+            @Override
+            public com.factory.edge.command.CommandDispatcher getIfUnique() {
+                return null;
+            }
+
+            @Override
+            public java.util.stream.Stream<com.factory.edge.command.CommandDispatcher> stream() {
+                return java.util.stream.Stream.empty();
             }
         };
     }

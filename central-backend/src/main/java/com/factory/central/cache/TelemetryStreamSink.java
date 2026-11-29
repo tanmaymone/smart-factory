@@ -9,4 +9,6 @@ public interface TelemetryStreamSink {
     void publishTag(LatestTagState state);
 
     void publishAlarm(LatestTagState state);
+
+    void publishEdgeStatus(EdgeHealthView view);
 }

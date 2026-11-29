@@ -1,6 +1,7 @@
 package com.factory.central.cache;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -10,8 +11,19 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 @Configuration
-@EnableConfigurationProperties(CacheProperties.class)
+@EnableConfigurationProperties({CacheProperties.class, StalenessProperties.class})
 public class CacheConfiguration {
+
+    @Bean
+    Clock utcClock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "app.cache", name = "mode", havingValue = "memory", matchIfMissing = true)
+    EdgeHealthCache inMemoryEdgeHealthCache() {
+        return new InMemoryEdgeHealthCache();
+    }
 
     @Bean
     @ConditionalOnProperty(prefix = "app.cache", name = "mode", havingValue = "memory", matchIfMissing = true)
@@ -37,5 +49,11 @@ public class CacheConfiguration {
     @ConditionalOnProperty(prefix = "app.cache", name = "mode", havingValue = "redis")
     LatestTagCache redisLatestTagCache(StringRedisTemplate stringRedisTemplate, ObjectMapper objectMapper) {
         return new RedisLatestTagCache(stringRedisTemplate, objectMapper);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "app.cache", name = "mode", havingValue = "redis")
+    EdgeHealthCache redisEdgeHealthCache(StringRedisTemplate stringRedisTemplate, ObjectMapper objectMapper) {
+        return new RedisEdgeHealthCache(stringRedisTemplate, objectMapper);
     }
 }

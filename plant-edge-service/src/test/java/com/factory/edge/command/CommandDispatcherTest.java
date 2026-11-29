@@ -230,6 +230,49 @@ class CommandDispatcherTest {
     }
 
     @Test
+    @Tag("EDGE-M44")
+    void expiredIssuedAtRejectsBeforePlcWrite() throws Exception {
+        EdgeConfigProperties edgeConfig = new EdgeConfigProperties();
+        edgeConfig.setCommandMaxAgeMs(30_000);
+
+        CommandDispatcher aged =
+                new CommandDispatcher(
+                        new OpcUaProperties(),
+                        edgeConfig,
+                        writer,
+                        history,
+                        mapper,
+                        Clock.fixed(NOW, ZoneOffset.UTC));
+        aged.bindAckSink(
+                (topic, payload) -> {
+                    published.add(topic + "|" + payload);
+                    return true;
+                });
+        OpcUaProperties.TagConfig tag = new OpcUaProperties.TagConfig();
+        tag.setSiteId("INDORE");
+        tag.setLineId("LINE-01");
+        tag.setTagCode("VALVE_101_POS");
+        tag.setNodeId("nsu=http://www.prosysopc.com/OPCUA/SimulationNodes/;i=1001");
+        aged.replaceConfiguredTags(List.of(tag));
+
+        ObjectNode expired =
+                command(
+                        "exp1",
+                        "VALVE_101_POS",
+                        "nsu=http://www.prosysopc.com/OPCUA/SimulationNodes/;i=1001",
+                        "OPC_UA");
+        expired.put("issuedAt", NOW.minusSeconds(35).toString());
+
+        aged.handle(topic(), bytes(expired));
+
+        verify(writer, never()).write(any(), any(), any(), any(), any(), any(), any(), any());
+        assertThat(published).hasSize(1);
+        assertThat(published.get(0))
+                .contains("\"status\":\"REJECTED\"")
+                .contains("Command expired before edge execution");
+    }
+
+    @Test
     void syncModeDropsCrossSiteCommandsWithoutAck() throws Exception {
         EdgeConfigProperties edgeConfig = new EdgeConfigProperties();
         edgeConfig.setConfigSyncEnabled(true);

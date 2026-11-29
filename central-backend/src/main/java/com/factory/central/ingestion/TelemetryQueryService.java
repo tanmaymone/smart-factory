@@ -1,7 +1,13 @@
 package com.factory.central.ingestion;
 
+import com.factory.central.cache.EdgeHealthCache;
+import com.factory.central.cache.EdgeHealthEvaluator;
+import com.factory.central.cache.EdgeHealthState;
+import com.factory.central.cache.EdgeHealthView;
 import com.factory.central.cache.LatestTagCache;
 import com.factory.central.cache.LatestTagState;
+import com.factory.central.cache.StalenessProperties;
+import com.factory.central.cache.TagFreshness;
 import com.factory.central.registry.RegistryLivenessService;
 import java.time.Clock;
 import java.time.Duration;
@@ -18,27 +24,65 @@ public class TelemetryQueryService {
     private static final int MAX_LIMIT = 1000;
 
     private final LatestTagCache latestTagCache;
+    private final EdgeHealthCache edgeHealthCache;
+    private final StalenessProperties stalenessProperties;
     private final RegistryLivenessService livenessService;
     private final TelemetryHistoryRepository historyRepository;
     private final Clock clock;
 
     public TelemetryQueryService(
             LatestTagCache latestTagCache,
+            EdgeHealthCache edgeHealthCache,
+            StalenessProperties stalenessProperties,
             RegistryLivenessService livenessService,
             TelemetryHistoryRepository historyRepository,
             Clock clock) {
         this.latestTagCache = latestTagCache;
+        this.edgeHealthCache = edgeHealthCache;
+        this.stalenessProperties = stalenessProperties;
         this.livenessService = livenessService;
         this.historyRepository = historyRepository;
         this.clock = clock;
     }
 
-    public List<LatestTagState> latest(String siteId, String lineId, String tagCode) {
-        return livenessService.filterLive(latestTagCache.find(siteId, lineId, tagCode));
+    public List<LatestTagStateResponse> latestResponses(String siteId, String lineId, String tagCode) {
+        Instant now = clock.instant();
+        return livenessService.filterLive(latestTagCache.find(siteId, lineId, tagCode)).stream()
+                .map(state -> LatestTagStateResponse.from(state, freshnessFor(state, now)))
+                .toList();
     }
 
-    public List<LatestTagState> alarms(String siteId, String lineId) {
-        return livenessService.filterLive(latestTagCache.findAlarms(siteId, lineId));
+    public List<LatestTagStateResponse> alarmResponses(String siteId, String lineId) {
+        Instant now = clock.instant();
+        return livenessService.filterLive(latestTagCache.findAlarms(siteId, lineId)).stream()
+                .map(state -> LatestTagStateResponse.from(state, freshnessFor(state, now)))
+                .toList();
+    }
+
+    public List<EdgeHealthResponse> edgeStatus(String siteId) {
+        Instant now = clock.instant();
+        if (siteId != null && !siteId.isBlank()) {
+            return edgeHealthCache
+                    .get(siteId.trim())
+                    .map(state -> List.of(EdgeHealthResponse.from(siteView(state, now))))
+                    .orElseGet(() -> List.of(EdgeHealthResponse.from(EdgeHealthEvaluator.unknownView(siteId, now))));
+        }
+        return edgeHealthCache.findAll().stream()
+                .map(state -> EdgeHealthResponse.from(siteView(state, now)))
+                .toList();
+    }
+
+    private EdgeHealthView siteView(EdgeHealthState state, Instant now) {
+        return EdgeHealthEvaluator.evaluateSite(state, now, stalenessProperties);
+    }
+
+    private TagFreshness freshnessFor(LatestTagState state, Instant now) {
+        EdgeHealthView site =
+                edgeHealthCache
+                        .get(state.siteId())
+                        .map(s -> EdgeHealthEvaluator.evaluateSite(s, now, stalenessProperties))
+                        .orElse(EdgeHealthEvaluator.unknownView(state.siteId(), now));
+        return EdgeHealthEvaluator.evaluateTag(state, site, now, stalenessProperties);
     }
 
     public List<TelemetryHistoryRow> history(

@@ -15,11 +15,14 @@ import org.eclipse.paho.client.mqttv3.MqttException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * Edge command intake: queue + single writer thread over {@link MqttCommandClient}. cleanSession
- * resubscribe lives in the client.
+ * Edge command intake: queue + single writer thread over {@link MqttCommandClient}. Durable
+ * subscription ({@code cleanSession=false}) starts after config snapshot bootstrap (order 2).
  */
 @Component
 public class MqttCommandLink {
@@ -36,6 +39,7 @@ public class MqttCommandLink {
     private final BlockingQueue<QueuedCommand> queue = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final AtomicBoolean mqttStarted = new AtomicBoolean();
     private final Thread workerThread;
 
     @Autowired
@@ -44,30 +48,55 @@ public class MqttCommandLink {
             EdgeConfigProperties edgeConfig,
             CommandDispatcher dispatcher,
             EdgeCommandHistory history,
-            ObjectMapper objectMapper)
+            ObjectMapper objectMapper,
+            Clock clock)
             throws MqttException {
-        this(properties, edgeConfig, dispatcher, history, objectMapper, Clock.systemUTC());
+        this(properties, edgeConfig, dispatcher, history, objectMapper, clock, true);
     }
 
+    /**
+     * @param deferMqttStart when {@code false}, connects immediately (unit/integration tests).
+     */
     MqttCommandLink(
             MqttProperties properties,
             EdgeConfigProperties edgeConfig,
             CommandDispatcher dispatcher,
             EdgeCommandHistory history,
             ObjectMapper objectMapper,
-            Clock clock)
+            Clock clock,
+            boolean deferMqttStart)
             throws MqttException {
         this.dispatcher = dispatcher;
         this.history = history;
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.ackMapper = new CommandAckMapper(objectMapper);
-        this.client = new MqttCommandClient(properties, commandFilter(edgeConfig));
+        String clientId = MqttCommandClient.commandClientId(properties, edgeConfig);
+        this.client =
+                new MqttCommandClient(
+                        properties,
+                        clientId,
+                        commandFilter(edgeConfig),
+                        MqttCommandClient.commandPersistence(properties));
         this.dispatcher.bindAckSink(client::publish);
         this.workerThread = new Thread(this::workerLoop, "edge-command");
         this.workerThread.setDaemon(true);
-        this.client.start(reconnect -> dispatcher.republishUnpublished(), this::enqueue);
         this.workerThread.start();
+        if (!deferMqttStart) {
+            startMqttClient();
+        }
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    @Order(2)
+    void onApplicationReady() {
+        startMqttClient();
+    }
+
+    private void startMqttClient() {
+        if (mqttStarted.compareAndSet(false, true)) {
+            client.start(reconnect -> dispatcher.republishUnpublished(), this::enqueue);
+        }
     }
 
     public boolean isConnected() {

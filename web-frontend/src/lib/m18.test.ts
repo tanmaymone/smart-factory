@@ -233,6 +233,42 @@ describe("SF-M18 audit query and patches", () => {
     const dropped = patchAuditRow(rows, ack, "VALIDATED_DISPATCHED");
     expect(dropped.map((row) => row.commandId)).toEqual(["c2"]);
   });
+
+  it("patches TIMEOUT with ackedAt and rejection reason from the stream event", () => {
+    const rows: CommandAuditResponse[] = [
+      {
+        commandId: "c-timeout",
+        siteId: "INDORE",
+        lineId: "LINE-01",
+        tagCode: "VALVE_101_POS",
+        requestedValue: "50",
+        previousValue: "45",
+        requestedBy: "op",
+        reason: "trim",
+        status: "VALIDATED_DISPATCHED",
+        rejectionReason: null,
+        appliedValue: null,
+        createdAt: "2026-11-20T10:00:00.000Z",
+        ackedAt: null,
+      },
+    ];
+    const timeout: CommandUpdateEvent = {
+      commandId: "c-timeout",
+      siteId: "INDORE",
+      lineId: "LINE-01",
+      tagCode: "VALVE_101_POS",
+      status: "TIMEOUT",
+      appliedValue: null,
+      errorMessage: "Command timed out after 30000ms without edge ACK",
+      executedAt: "2026-11-20T10:00:30.000Z",
+    };
+    const patched = patchAuditRow(rows, timeout, null);
+    expect(patched[0].status).toBe("TIMEOUT");
+    expect(patched[0].ackedAt).toBe("2026-11-20T10:00:30.000Z");
+    expect(patched[0].rejectionReason).toBe(
+      "Command timed out after 30000ms without edge ACK",
+    );
+  });
 });
 
 describe("SF-M18 stream backoff and capacity", () => {

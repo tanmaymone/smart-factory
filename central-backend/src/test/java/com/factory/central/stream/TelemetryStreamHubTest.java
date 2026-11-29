@@ -10,8 +10,11 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.factory.central.cache.InMemoryEdgeHealthCache;
 import com.factory.central.cache.InMemoryLatestTagCache;
 import com.factory.central.cache.LatestTagState;
+import com.factory.central.cache.StalenessProperties;
+import java.time.Clock;
 import com.factory.central.registry.RegistryLivenessService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -47,7 +50,19 @@ class TelemetryStreamHubTest {
         properties.setDispatchPoolSize(2);
         properties.setDispatchQueueCapacity(64);
         properties.setMaxSubscribers(32);
-        hub = new TelemetryStreamHub(properties, cache, passthroughLiveness(), meters);
+        hub = newHub();
+    }
+
+    private TelemetryStreamHub newHub() {
+        StalenessProperties staleness = new StalenessProperties();
+        return new TelemetryStreamHub(
+                properties,
+                cache,
+                new InMemoryEdgeHealthCache(),
+                staleness,
+                Clock.systemUTC(),
+                passthroughLiveness(),
+                meters);
     }
 
     private static RegistryLivenessService passthroughLiveness() {
@@ -149,7 +164,7 @@ class TelemetryStreamHubTest {
         properties.setDispatchPoolSize(1);
         properties.setDispatchQueueCapacity(8);
         hub.shutdown();
-        hub = new TelemetryStreamHub(properties, cache, passthroughLiveness(), meters);
+        hub = newHub();
 
         RecordingStreamSession session = new RecordingStreamSession();
         CountDownLatch entered = new CountDownLatch(1);
@@ -181,7 +196,7 @@ class TelemetryStreamHubTest {
         properties.setDispatchPoolSize(1);
         properties.setDispatchQueueCapacity(1);
         hub.shutdown();
-        hub = new TelemetryStreamHub(properties, cache, passthroughLiveness(), meters);
+        hub = newHub();
 
         RecordingStreamSession session = new RecordingStreamSession();
         CountDownLatch entered = new CountDownLatch(1);
@@ -202,7 +217,7 @@ class TelemetryStreamHubTest {
     void thirtyThirdSubscribeThrowsAndLeavesListUnchanged() {
         properties.setMaxSubscribers(2);
         hub.shutdown();
-        hub = new TelemetryStreamHub(properties, cache, passthroughLiveness(), meters);
+        hub = newHub();
 
         RecordingStreamSession first = new RecordingStreamSession();
         RecordingStreamSession second = new RecordingStreamSession();
@@ -222,7 +237,7 @@ class TelemetryStreamHubTest {
     void concurrentSubscribesNeverExceedMax() throws Exception {
         properties.setMaxSubscribers(8);
         hub.shutdown();
-        hub = new TelemetryStreamHub(properties, cache, passthroughLiveness(), meters);
+        hub = newHub();
 
         ExecutorService pool = Executors.newFixedThreadPool(16);
         AtomicInteger accepted = new AtomicInteger();

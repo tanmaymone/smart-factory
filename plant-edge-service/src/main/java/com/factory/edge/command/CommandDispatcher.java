@@ -5,6 +5,7 @@ import com.factory.edge.opcua.OpcUaProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -183,6 +184,18 @@ public class CommandDispatcher {
         if (targetValue == null || targetValue.isNull()) {
             return reject(commandId, siteId, lineId, tagCode, resolvedNode, "targetValue is required", now);
         }
+        long maxAgeMs = edgeConfig == null ? 0 : edgeConfig.getCommandMaxAgeMs();
+        Instant issuedAt = parseIssuedAt(body.get("issuedAt"));
+        if (maxAgeMs > 0 && issuedAt != null && Duration.between(issuedAt, now).toMillis() > maxAgeMs) {
+            return reject(
+                    commandId,
+                    siteId,
+                    lineId,
+                    tagCode,
+                    resolvedNode,
+                    "Command expired before edge execution",
+                    now);
+        }
         return writer.write(commandId, siteId, lineId, tagCode, resolvedNode, dataType, targetValue, now);
     }
 
@@ -218,6 +231,17 @@ public class CommandDispatcher {
             return null;
         }
         return node.asText();
+    }
+
+    private static Instant parseIssuedAt(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        try {
+            return Instant.parse(node.asText());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static String firstNonBlank(String a, String b) {

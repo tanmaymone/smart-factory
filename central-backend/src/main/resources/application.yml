@@ -31,6 +31,16 @@ spring:
       - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
 
 app:
+  scheduling:
+    enabled: ${APP_SCHEDULING_ENABLED:true}
+  staleness:
+    edge-heartbeat-stale-ms: ${APP_EDGE_HEARTBEAT_STALE_MS:30000}
+    tag-stale-ms: ${APP_TAG_STALE_MS:60000}
+    sweep-interval-ms: ${APP_STALENESS_SWEEP_MS:5000}
+  command:
+    timeout-ms: ${APP_COMMAND_TIMEOUT_MS:30000}
+    timeout-sweep-ms: ${APP_COMMAND_TIMEOUT_SWEEP_MS:5000}
+    timeout-sweep-batch-size: ${APP_COMMAND_TIMEOUT_SWEEP_BATCH_SIZE:100}
   auth:
     session-cookie-name: ${APP_AUTH_SESSION_COOKIE:SF_SESSION}
     session-ttl-seconds: ${APP_AUTH_SESSION_TTL_SECONDS:28800}

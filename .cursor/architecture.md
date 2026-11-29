@@ -314,8 +314,8 @@ smart-factory-platform/
 
    * *Index:* `(site_id, line_id, tag_code, time DESC)`; lookup index `tag_mappings (site_id, line_id, external_address)`
 
-   * Ingest: MQTT `site/+/line/+/telemetry` + `POST /api/telemetry/ingest` (batch envelope or single reading; resolve by `tagCode` or `externalAddress`). JDBC batch writer (cap 2000, flush 200/500ms). Cache `app.cache.mode=memory|redis`. Alarms: inclusive warning/critical; `BAD`/`UNCERTAIN` freeze severity. Query: `GET /api/telemetry/latest`, `/history` (`[from,to)` UTC), `/alarms`.
-   * SSE (M1.5/M1.6): `GET /api/stream/telemetry?siteId=&lineId=` (`SseEmitter`); events `TAG_UPDATE` / `ALARM_EVENT` (`LatestTagStateResponse`) / `COMMAND_UPDATE` (`status` String; constants `VALIDATED_DISPATCHED|REJECTED_VALIDATION|REJECTED_INTERLOCK|ACKED|FAILED_EDGE|TIMEOUT`). Snapshot on connect = latest tags + active alarms (`severity != NONE`). Live `ALARM_EVENT` on severity/direction/frozen transition only. Clients: latest-wins per tag (not history). Ingest publishes via non-blocking `TelemetryStreamSink` → bounded dispatch (never `send` on ingest thread). Timeout: single `app.stream.emitter-timeout-ms` (also MVC async). Cap 32 → `503 STREAM_AT_CAPACITY`. Commands emit `COMMAND_UPDATE` after audit insert/conditional transition commits.
+   * Ingest: MQTT `site/+/line/+/telemetry` + `site/+/edge/status` (heartbeat) + `POST /api/telemetry/ingest`. JDBC batch writer (cap 2000, flush 200/500ms). Cache `app.cache.mode=memory|redis` (`LatestTagCache` + `EdgeHealthCache`). Alarms: inclusive warning/critical; `BAD`/`UNCERTAIN` freeze severity. Query: `GET /api/telemetry/latest|/history|/alarms|/edge-status` — latest/alarms/SSE add `ageMs`/`stale`/`staleReason` (Option A+: edge heartbeat drives tag stale; tag-age fallback when `UNKNOWN`; never mutates `quality`).
+   * SSE (M1.5/M1.6/M4.4): `GET /api/stream/telemetry?siteId=&lineId=`; events `TAG_UPDATE` / `ALARM_EVENT` / `EDGE_STATUS` (`EdgeHealthView`) / `COMMAND_UPDATE` (`TIMEOUT` included). Snapshot on connect = `EDGE_STATUS` (site) + latest tags + active alarms. Ingest publishes via non-blocking `TelemetryStreamSink` → bounded `sse-dispatch` (never `send` on MQTT thread). `app.scheduling.enabled` gates `@Scheduled` (`EdgeHealthMonitor`, `CommandTimeoutSweeper`, telemetry flush, stream ping). Cap 32 → `503 STREAM_AT_CAPACITY`.
 
 ## 7. MQTT Topic Hierarchy & JSON Contracts
 
@@ -400,6 +400,8 @@ All edge-to-cloud and cloud-to-edge asynchronous communication uses MQTT QoS 1.
   "siteId": "INDORE",
   "timestamp": "2026-11-19T12:05:10.000Z",
   "plcConnected": true,
+  "phase": "UP",
+  "appliedVersion": 4,
   "activeProtocol": "OPC_UA",
   "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer",
   "bufferedMessagesCount": 0
@@ -507,7 +509,7 @@ Follow this exact sequence when scaffolding and implementing features:
 
 * **Step M4.3 — OPC UA Security Policies (Sign / SignAndEncrypt) & Trust Store (done):** Edge-local `OPC_UA_*` + file-backed PKI/trust store; `SECURITY_REJECTED` recovery via loopback trust API; probe `Sign` parity. See §5.2 M4.3. Tests `EDGE-SEC-M43-*` / `EDGE-PROBE-M43-04`.
 
-* **Step M4.4 — Heartbeat, Staleness Detection & Command Timeout Sweeper:** Publish edge health to `site/{siteId}/edge/status` (Section 7.4), including edge phase (`UP` / `IDLE` / `BACKOFF`) and `appliedVersion` so an intentionally IDLE edge (demoted site or empty manifest) is not flagged as offline or stale in the UI; surface per-tag age/staleness in `/api/telemetry/latest`, SSE payloads, and the Next.js console when data stops or the edge is offline. `@Scheduled` sweeper moves stuck `VALIDATED_DISPATCHED` commands to `CommandStatus.TIMEOUT` via the same conditional transition as ACK handling; late-ACK behavior explicit; durable subscriptions (`cleanSession=false`) so brief disconnects do not drop commands. Check: kill edge/broker briefly and confirm staleness in the UI; let a dispatched command time out and confirm `TIMEOUT` plus audit logging.
+* **Step M4.4 — Heartbeat, Staleness Detection & Command Timeout Sweeper (done):** Edge `EdgeHeartbeatPublisher` → `site/{siteId}/edge/status` (§7.4: `phase`, `appliedVersion`, `bufferedMessagesCount`). Central `EdgeHealthCache` + `EdgeHealthEvaluator` + `GET /api/telemetry/edge-status` + SSE `EDGE_STATUS`; `LatestTagStateResponse`/`TAG_UPDATE` gain `ageMs`/`stale`/`staleReason` (`IDLE` never stale/offline). `CommandTimeoutSweeper` → `TIMEOUT` (Flyway V10); late ACK = 0-row update + WARN, no SSE. Edge cmds: `cleanSession=false`, `MqttDefaultFilePersistence`, `@Order(1)` config snapshot seeds `CommandDispatcher`, `command-max-age-ms`, stable `{clientId}-{siteId}-commands`. Next: `useEdgeHealth` at LiveConsole, `EdgeHealthBanner`, `TagAgeCell`, `TIMEOUT` in modal/audit. Tests `SF-M44-*` / `EDGE-M44-*` / `GW-M44-*`.
 
 * **Step M4.5 — TimescaleDB Lifecycle, Buffer Backpressure, Metrics & Backups:** Compression and retention policies on the telemetry hypertable so disk stays bounded (CX23). Prometheus/Actuator metrics; alert on edge offline, buffer depth, and ingest saturation; expose SQLite buffer overflow/drop counts (not log-only warnings); automated PostgreSQL/TimescaleDB backups. Check: retention/compression active; metrics report health/queue/buffer stats; backup/restore works on a test snapshot.
 

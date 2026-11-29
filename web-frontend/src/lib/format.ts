@@ -43,3 +43,40 @@ export function formatDeadband(deadband: number | null): string {
   }
   return String(deadband);
 }
+
+export function formatRelativeAgeMs(ageMs: number | null | undefined): string {
+  if (ageMs == null || ageMs < 0 || !Number.isFinite(ageMs)) {
+    return "";
+  }
+  if (ageMs < 1000) {
+    return "just now";
+  }
+  const sec = Math.floor(ageMs / 1000);
+  if (sec < 60) {
+    return `${sec}s ago`;
+  }
+  const min = Math.floor(sec / 60);
+  if (min < 60) {
+    return `${min}m ago`;
+  }
+  const hr = Math.floor(min / 60);
+  return `${hr}h ago`;
+}
+
+export function resolveAgeMs(
+  timestamp: string | null | undefined,
+  ageMs: number | null | undefined,
+  nowMs: number,
+): number | null {
+  if (ageMs != null && ageMs >= 0 && Number.isFinite(ageMs)) {
+    return ageMs;
+  }
+  if (!timestamp) {
+    return null;
+  }
+  const parsed = Date.parse(timestamp);
+  if (Number.isNaN(parsed)) {
+    return null;
+  }
+  return Math.max(0, nowMs - parsed);
+}

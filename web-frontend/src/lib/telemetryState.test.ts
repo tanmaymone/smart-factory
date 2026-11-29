@@ -192,4 +192,43 @@ describe("SF-M17 telemetry state", () => {
     expect(orphan.deadband).toBeNull();
     expect(orphan.description).toBe("");
   });
+
+  it("preserves staleness fields when merging registry rows", () => {
+    const registry: TagMapping[] = [
+      {
+        id: "1",
+        siteId: "INDORE",
+        lineId: "LINE-01",
+        tagCode: "REACTOR_TEMP_C",
+        description: "Reactor",
+        protocol: "OPC_UA",
+        endpointUrl: "opc.tcp://localhost",
+        externalAddress: "ns=3;i=1",
+        dataType: "FLOAT",
+        unit: "°C",
+        writable: false,
+        minValue: null,
+        maxValue: null,
+        deadband: 0.5,
+        warningLow: null,
+        warningHigh: null,
+        criticalLow: null,
+        criticalHigh: null,
+        interlockRuleKey: null,
+      },
+    ];
+    const live = {
+      REACTOR_TEMP_C: sample({
+        tagCode: "REACTOR_TEMP_C",
+        value: 42,
+        ageMs: 35_000,
+        stale: true,
+        staleReason: "EDGE_OFFLINE" as const,
+      }),
+    };
+    const rows = mergeRows(registry, live);
+    expect(rows[0].ageMs).toBe(35_000);
+    expect(rows[0].stale).toBe(true);
+    expect(rows[0].staleReason).toBe("EDGE_OFFLINE");
+  });
 });

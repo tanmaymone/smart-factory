@@ -13,4 +13,9 @@ public enum NoOpTelemetryStreamSink implements TelemetryStreamSink {
     public void publishAlarm(LatestTagState state) {
         // no-op
     }
+
+    @Override
+    public void publishEdgeStatus(EdgeHealthView view) {
+        // no-op
+    }
 }
