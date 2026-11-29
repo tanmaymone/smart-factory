@@ -1,6 +1,7 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { CommandStatusPill } from "@/components/audit/CommandStatusPill";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -10,7 +11,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { commandStatusVariant } from "@/lib/commandStatusUi";
+import {
+  describeAuditActiveFilters,
+  formatCommandValueLine,
+  type AuditFilterSummary,
+} from "@/lib/auditUi";
 import { formatTimestamp } from "@/lib/format";
 import type { ResolvedEntityLabels } from "@/lib/entityLabels";
 import { entityColumnHeader } from "@/lib/entityLabels";
@@ -21,12 +26,20 @@ export function AuditLogTable({
   errorCode,
   errorMessage,
   entityLabels,
+  filterSummary,
+  onResetFilters,
+  onRowSelect,
 }: {
   rows: CommandAuditResponse[];
   errorCode?: string | null;
   errorMessage?: string | null;
   entityLabels: ResolvedEntityLabels;
+  filterSummary: AuditFilterSummary;
+  onResetFilters: () => void;
+  onRowSelect: (row: CommandAuditResponse) => void;
 }) {
+  const activeFilters = describeAuditActiveFilters(filterSummary);
+
   return (
     <Card>
       <CardHeader>
@@ -35,7 +48,7 @@ export function AuditLogTable({
       <CardContent className="p-0">
         {errorCode ? (
           <div className="border-b border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
-            <span className="mono font-mono tabular-nums">{errorCode}</span>
+            <span className="font-mono tabular-nums">{errorCode}</span>
             {errorMessage ? ` · ${errorMessage}` : null}
           </div>
         ) : null}
@@ -45,52 +58,56 @@ export function AuditLogTable({
               <TableHead>Timestamp</TableHead>
               <TableHead>{entityColumnHeader(entityLabels)}</TableHead>
               <TableHead>Tag</TableHead>
-              <TableHead>Requested</TableHead>
+              <TableHead>Value</TableHead>
               <TableHead>Actor</TableHead>
-              <TableHead>Outcome</TableHead>
-              <TableHead>ACK</TableHead>
+              <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-8 text-center text-slate-400">
-                  No audit entries for this filter.
+                <TableCell colSpan={6} className="py-10 text-center">
+                  <p className="text-sm text-slate-400">No audit entries for this filter.</p>
+                  <p className="mt-2 text-xs text-slate-500">
+                    Active: {activeFilters || "none"}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="mt-4"
+                    onClick={onResetFilters}
+                  >
+                    Reset filters
+                  </Button>
                 </TableCell>
               </TableRow>
             ) : (
               rows.map((row) => (
-                <TableRow key={row.commandId}>
-                  <TableCell className="mono font-mono tabular-nums text-slate-300">
+                <TableRow
+                  key={row.commandId}
+                  className="cursor-pointer hover:bg-slate-800/50"
+                  onClick={() => onRowSelect(row)}
+                >
+                  <TableCell className="font-mono tabular-nums text-slate-300">
                     {formatTimestamp(row.createdAt)}
                   </TableCell>
-                  <TableCell className="mono font-mono tabular-nums text-slate-300">
+                  <TableCell className="font-mono tabular-nums text-slate-300">
                     {row.siteId}/{row.lineId}
                   </TableCell>
-                  <TableCell className="mono font-mono tabular-nums text-slate-100">
+                  <TableCell className="font-mono tabular-nums text-slate-100">
                     {row.tagCode}
                   </TableCell>
-                  <TableCell className="mono font-mono tabular-nums text-cyan-300">
-                    {row.requestedValue}
+                  <TableCell className="font-mono tabular-nums text-cyan-300">
+                    {formatCommandValueLine(
+                      row.previousValue,
+                      row.requestedValue,
+                      row.appliedValue,
+                    )}
                   </TableCell>
                   <TableCell className="text-slate-300">{row.requestedBy}</TableCell>
                   <TableCell>
-                    <div className="flex flex-col gap-1">
-                      <Badge variant={commandStatusVariant(row.status)}>
-                        {row.status}
-                      </Badge>
-                      {row.rejectionReason ? (
-                        <span className="text-xs text-rose-300/90">
-                          {row.rejectionReason}
-                        </span>
-                      ) : null}
-                    </div>
-                  </TableCell>
-                  <TableCell className="mono font-mono tabular-nums text-slate-300">
-                    <div>{row.appliedValue ?? "—"}</div>
-                    <div className="text-xs text-slate-500">
-                      {formatTimestamp(row.ackedAt)}
-                    </div>
+                    <CommandStatusPill status={row.status} />
                   </TableCell>
                 </TableRow>
               ))

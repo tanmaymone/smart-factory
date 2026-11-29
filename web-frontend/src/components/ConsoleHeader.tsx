@@ -29,7 +29,7 @@ function ConsoleHeaderBar({
 
   return (
     <header className="h-12 shrink-0 rounded-lg border border-slate-800 bg-panel px-4">
-      <div className="flex h-full items-center justify-end gap-3 overflow-x-auto">
+      <div className="flex h-full min-w-0 items-center justify-end gap-3 overflow-x-auto overflow-y-hidden">
         <div className="flex shrink-0 items-center gap-3">
           {disableScope ? (
             <div

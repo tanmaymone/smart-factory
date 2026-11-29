@@ -165,8 +165,10 @@ class CommandApiIT {
                             .param("lineId", "LINE-01")
                             .param("status", "ACKED"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$[0].commandId").value(commandId))
-                    .andExpect(jsonPath("$[0].status").value("ACKED"));
+                    .andExpect(jsonPath("$.items[0].commandId").value(commandId))
+                    .andExpect(jsonPath("$.items[0].status").value("ACKED"))
+                    .andExpect(jsonPath("$.totalElements").isNumber())
+                    .andExpect(jsonPath("$.page").value(0));
 
             Instant firstAckedAt = auditLogRepository
                     .findByCommandId(UUID.fromString(commandId))
@@ -328,6 +330,76 @@ class CommandApiIT {
         } finally {
             closeQuietly(client);
         }
+    }
+
+    @Test
+    @Tag("SF-M18")
+    void auditFiltersPaginatedEnvelopeAndValidatesDateRange() throws Exception {
+        Instant recorded = Instant.parse("2026-11-19T11:00:00Z");
+        UUID commandId = UUID.randomUUID();
+        auditLogRepository.save(new CommandAuditLog(
+                commandId,
+                "INDORE",
+                "LINE-01",
+                "VALVE_101_POS",
+                "40.0",
+                "35.0",
+                "audit-filter@factory.com",
+                "filter probe",
+                CommandStatus.ACKED,
+                null,
+                recorded));
+
+        mockMvc.perform(get("/api/commands/audit")
+                        .cookie(operatorCookie)
+                        .param("siteId", "INDORE")
+                        .param("lineId", "LINE-01")
+                        .param("requestedBy", "filter@factory")
+                        .param("createdFrom", "2026-11-19T10:00:00Z")
+                        .param("createdTo", "2026-11-19T12:00:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].commandId").value(commandId.toString()))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.page").value(0));
+
+        mockMvc.perform(get("/api/commands/audit")
+                        .cookie(operatorCookie)
+                        .param("siteId", "INDORE")
+                        .param("lineId", "LINE-01")
+                        .param("requestedBy", "nobody@factory.com"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.totalPages").value(0));
+
+        mockMvc.perform(get("/api/commands/audit")
+                        .cookie(operatorCookie)
+                        .param("createdFrom", "2026-11-20T12:00:00Z")
+                        .param("createdTo", "2026-11-19T12:00:00Z"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
+
+        mockMvc.perform(get("/api/commands/audit")
+                        .cookie(operatorCookie)
+                        .param("createdFrom", "not-an-instant"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
+    }
+
+    @Test
+    @Tag("RCA-SF-AUDIT-01")
+    void auditListWithoutActorFilterReturnsOk() throws Exception {
+        Instant now = Instant.now();
+        mockMvc.perform(get("/api/commands/audit")
+                        .cookie(operatorCookie)
+                        .param("siteId", "INDORE")
+                        .param("lineId", "LINE-01")
+                        .param("createdFrom", now.minus(Duration.ofDays(7)).toString())
+                        .param("createdTo", now.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray());
     }
 
     @Test

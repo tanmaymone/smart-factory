@@ -19,3 +19,10 @@ export function commandStatusVariant(
   }
   return "slate";
 }
+
+export function commandStatusPillClass(status: string): string {
+  if (status === "VALIDATED_DISPATCHED") {
+    return "animate-pulse glow-blue";
+  }
+  return "";
+}

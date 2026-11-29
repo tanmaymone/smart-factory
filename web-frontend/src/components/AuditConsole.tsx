@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { AuditEntryDetailDialog } from "@/components/audit/AuditEntryDetailDialog";
 import { AuditFilters } from "@/components/audit/AuditFilters";
 import { AuditLogTable } from "@/components/audit/AuditLogTable";
 import {
@@ -10,10 +11,19 @@ import {
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
 import { Button } from "@/components/ui/button";
 import {
+  type AuditDatePreset,
+  auditHasNextPage,
+  auditHasPreviousPage,
+  auditPaginationLabel,
+  defaultAuditFilters,
+  resolveAuditDateRange,
+} from "@/lib/auditUi";
+import {
   fetchCommandAudit,
   isCommandStatus,
   nextAuditPageOnFilterChange,
   patchAuditRow,
+  type AuditQuery,
 } from "@/lib/commands";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
@@ -34,30 +44,63 @@ export function AuditConsole() {
     hasValidLineSelection,
     refreshCatalog,
   } = useSiteLineSelection();
-  const [tagCode, setTagCode] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const defaults = defaultAuditFilters();
+  const [tagCode, setTagCode] = useState(defaults.tagCode);
+  const [statusFilter, setStatusFilter] = useState(defaults.status);
+  const [actor, setActor] = useState(defaults.actor);
+  const [datePreset, setDatePreset] = useState<AuditDatePreset>(defaults.datePreset);
+  const [customFrom, setCustomFrom] = useState(defaults.customFrom);
+  const [customTo, setCustomTo] = useState(defaults.customTo);
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<CommandAuditResponse[]>([]);
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [selectedRow, setSelectedRow] = useState<CommandAuditResponse | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
   const entityLabels = resolveEntityLabels(selection.site);
   const [loading, setLoading] = useState(false);
 
+  const dateRange = useMemo(
+    () => resolveAuditDateRange(datePreset, new Date(), customFrom, customTo),
+    [datePreset, customFrom, customTo],
+  );
+
+  const filterSummary = useMemo(
+    () => ({
+      tagCode,
+      status: statusFilter,
+      actor,
+      datePreset,
+      customFrom,
+      customTo,
+    }),
+    [tagCode, statusFilter, actor, datePreset, customFrom, customTo],
+  );
+
+  const buildQuery = (pageIndex: number): AuditQuery => ({
+    siteId: selection.siteId,
+    lineId: selection.lineId,
+    tagCode: tagCode.trim() || undefined,
+    status: statusFilter || undefined,
+    requestedBy: actor.trim() || undefined,
+    createdFrom: dateRange.createdFrom,
+    createdTo: dateRange.createdTo,
+    page: pageIndex,
+    size: PAGE_SIZE,
+  });
+
   useEffect(() => {
     if (catalogLoading || catalogError || !hasValidLineSelection) return;
-    const query = {
-      siteId: selection.siteId,
-      lineId: selection.lineId,
-      tagCode: tagCode.trim() || undefined,
-      status: statusFilter || undefined,
-      page,
-      size: PAGE_SIZE,
-    };
+    const query = buildQuery(page);
     const controller = new AbortController();
     setLoading(true);
     void fetchCommandAudit(query, controller.signal)
       .then((data) => {
-        setRows(data);
+        setRows(data.items);
+        setTotalElements(data.totalElements);
+        setTotalPages(data.totalPages);
         setErrorCode(null);
         setErrorMessage(null);
       })
@@ -67,6 +110,8 @@ export function AuditConsole() {
         }
         const err = error as { code?: string; message?: string };
         setRows([]);
+        setTotalElements(0);
+        setTotalPages(0);
         setErrorCode(err.code ?? "AUDIT_FETCH_FAILED");
         setErrorMessage(err.message ?? "Failed to load audit log");
       })
@@ -76,7 +121,23 @@ export function AuditConsole() {
         }
       });
     return () => controller.abort();
-  }, [selection.siteId, selection.lineId, tagCode, statusFilter, page, catalogLoading, catalogError, hasValidLineSelection]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- buildQuery captures filter state
+  }, [
+    selection.siteId,
+    selection.lineId,
+    tagCode,
+    statusFilter,
+    actor,
+    datePreset,
+    customFrom,
+    customTo,
+    dateRange.createdFrom,
+    dateRange.createdTo,
+    page,
+    catalogLoading,
+    catalogError,
+    hasValidLineSelection,
+  ]);
 
   useEffect(() => {
     if (catalogLoading || catalogError || !hasValidLineSelection) return;
@@ -90,27 +151,55 @@ export function AuditConsole() {
     });
   }, [selection.siteId, selection.lineId, statusFilter, catalogLoading, catalogError, hasValidLineSelection]);
 
-  const applyFilter = (nextTag: string, nextStatus: string) => {
-    const nextPage = nextAuditPageOnFilterChange(
-      {
-        siteId: selection.siteId,
-        lineId: selection.lineId,
-        tagCode: tagCode.trim() || undefined,
-        status: statusFilter || undefined,
-        page,
-      },
-      {
-        siteId: selection.siteId,
-        lineId: selection.lineId,
-        tagCode: nextTag.trim() || undefined,
-        status: nextStatus || undefined,
-        page,
-      },
+  const applyFilters = (next: {
+    tagCode?: string;
+    status?: string;
+    actor?: string;
+    datePreset?: AuditDatePreset;
+    customFrom?: string;
+    customTo?: string;
+  }) => {
+    const nextTag = next.tagCode ?? tagCode;
+    const nextStatus = next.status ?? statusFilter;
+    const nextActor = next.actor ?? actor;
+    const nextPreset = next.datePreset ?? datePreset;
+    const nextCustomFrom = next.customFrom ?? customFrom;
+    const nextCustomTo = next.customTo ?? customTo;
+    const nextRange = resolveAuditDateRange(
+      nextPreset,
+      new Date(),
+      nextCustomFrom,
+      nextCustomTo,
     );
+    const nextPage = nextAuditPageOnFilterChange(buildQuery(page), {
+      ...buildQuery(page),
+      tagCode: nextTag.trim() || undefined,
+      status: nextStatus || undefined,
+      requestedBy: nextActor.trim() || undefined,
+      createdFrom: nextRange.createdFrom,
+      createdTo: nextRange.createdTo,
+    });
     setTagCode(nextTag);
     setStatusFilter(nextStatus);
+    setActor(nextActor);
+    setDatePreset(nextPreset);
+    setCustomFrom(nextCustomFrom);
+    setCustomTo(nextCustomTo);
     setPage(nextPage);
   };
+
+  const resetFilters = () => {
+    const fresh = defaultAuditFilters();
+    setTagCode(fresh.tagCode);
+    setStatusFilter(fresh.status);
+    setActor(fresh.actor);
+    setDatePreset(fresh.datePreset);
+    setCustomFrom(fresh.customFrom);
+    setCustomTo(fresh.customTo);
+    setPage(0);
+  };
+
+  const paginationLabel = auditPaginationLabel({ page, totalPages, totalElements });
 
   return (
     <div className="flex flex-col gap-4">
@@ -142,8 +231,16 @@ export function AuditConsole() {
       <AuditFilters
         tagCode={tagCode}
         status={statusFilter}
-        onTagCodeChange={(value) => applyFilter(value, statusFilter)}
-        onStatusChange={(value) => applyFilter(tagCode, value)}
+        actor={actor}
+        datePreset={datePreset}
+        customFrom={customFrom}
+        customTo={customTo}
+        onTagCodeChange={(value) => applyFilters({ tagCode: value })}
+        onStatusChange={(value) => applyFilters({ status: value })}
+        onActorChange={(value) => applyFilters({ actor: value })}
+        onDatePresetChange={(value) => applyFilters({ datePreset: value })}
+        onCustomFromChange={(value) => applyFilters({ customFrom: value })}
+        onCustomToChange={(value) => applyFilters({ customTo: value })}
       />
 
       <AuditLogTable
@@ -151,17 +248,29 @@ export function AuditConsole() {
         errorCode={errorCode}
         errorMessage={errorMessage}
         entityLabels={entityLabels}
+        filterSummary={filterSummary}
+        onResetFilters={resetFilters}
+        onRowSelect={(row) => {
+          setSelectedRow(row);
+          setDetailOpen(true);
+        }}
+      />
+
+      <AuditEntryDetailDialog
+        row={selectedRow}
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
       />
 
       <div className="flex items-center justify-between gap-2">
-        <p className="mono font-mono text-xs tabular-nums text-slate-500">
-          Page {page} · size {PAGE_SIZE}
+        <p className="font-mono text-xs tabular-nums text-slate-500">
+          {paginationLabel} · {PAGE_SIZE} per page
         </p>
         <div className="flex gap-2">
           <Button
             variant="secondary"
             size="sm"
-            disabled={page <= 0}
+            disabled={!auditHasPreviousPage(page)}
             onClick={() => setPage((prev) => Math.max(0, prev - 1))}
           >
             Previous
@@ -169,7 +278,7 @@ export function AuditConsole() {
           <Button
             variant="secondary"
             size="sm"
-            disabled={rows.length < PAGE_SIZE}
+            disabled={!auditHasNextPage(page, totalPages, totalElements)}
             onClick={() => setPage((prev) => prev + 1)}
           >
             Next

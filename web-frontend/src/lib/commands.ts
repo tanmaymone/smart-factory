@@ -1,5 +1,6 @@
 import type {
   CommandAcceptedResponse,
+  CommandAuditPageResponse,
   CommandAuditResponse,
   CommandErrorResponse,
   CommandRequest,
@@ -81,6 +82,9 @@ export type AuditQuery = {
   lineId?: string;
   tagCode?: string;
   status?: string;
+  requestedBy?: string;
+  createdFrom?: string;
+  createdTo?: string;
   page?: number;
   size?: number;
 };
@@ -91,6 +95,9 @@ export function buildAuditQuery(query: AuditQuery): string {
   if (query.lineId) params.set("lineId", query.lineId);
   if (query.tagCode) params.set("tagCode", query.tagCode);
   if (query.status) params.set("status", query.status);
+  if (query.requestedBy) params.set("requestedBy", query.requestedBy);
+  if (query.createdFrom) params.set("createdFrom", query.createdFrom);
+  if (query.createdTo) params.set("createdTo", query.createdTo);
   const page = query.page ?? 0;
   params.set("page", String(Math.max(0, page)));
   params.set("size", String(query.size ?? 50));
@@ -106,6 +113,9 @@ export function nextAuditPageOnFilterChange(
     "lineId",
     "tagCode",
     "status",
+    "requestedBy",
+    "createdFrom",
+    "createdTo",
   ];
   for (const key of filterKeys) {
     if ((prev[key] ?? "") !== (next[key] ?? "")) {
@@ -152,7 +162,7 @@ export function patchAuditRow(
 export async function fetchCommandAudit(
   query: AuditQuery,
   signal?: AbortSignal,
-): Promise<CommandAuditResponse[]> {
+): Promise<CommandAuditPageResponse> {
   const qs = buildAuditQuery(query);
   const response = await fetch(`/api/commands/audit?${qs}`, {
     credentials: "same-origin",
@@ -167,5 +177,5 @@ export async function fetchCommandAudit(
       status: response.status,
     });
   }
-  return (await response.json()) as CommandAuditResponse[];
+  return (await response.json()) as CommandAuditPageResponse;
 }

@@ -329,6 +329,14 @@ export type CommandAuditResponse = {
   ackedAt: string | null;
 };
 
+export type CommandAuditPageResponse = {
+  items: CommandAuditResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
 export type CommandUpdateEvent = {
   commandId: string;
   siteId: string;

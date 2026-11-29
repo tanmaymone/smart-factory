@@ -12,8 +12,10 @@ import com.factory.central.registry.TagMapping;
 import com.factory.central.stream.CommandUpdateEvent;
 import com.factory.central.stream.CommandStreamSink;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +27,8 @@ public class CommandService {
 
     private static final int DEFAULT_PAGE_SIZE = 50;
     private static final int MAX_PAGE_SIZE = 200;
+    private static final Instant AUDIT_RANGE_MIN = Instant.EPOCH;
+    private static final Instant AUDIT_RANGE_MAX = Instant.parse("9999-12-31T23:59:59.999999999Z");
     private final CommandTagResolver tagResolver;
     private final LatestTagCache latestTagCache;
     private final RegistryLivenessService livenessService;
@@ -164,8 +168,16 @@ public class CommandService {
         return new CommandAcceptedResponse(commandId, CommandStatus.VALIDATED_DISPATCHED.asString());
     }
 
-    public List<CommandAuditResponse> listAudit(
-            String siteId, String lineId, String tagCode, String status, Integer page, Integer size) {
+    public CommandAuditPageResponse listAudit(
+            String siteId,
+            String lineId,
+            String tagCode,
+            String status,
+            String requestedBy,
+            String createdFromRaw,
+            String createdToRaw,
+            Integer page,
+            Integer size) {
         CommandStatus parsedStatus = null;
         if (status != null && !status.isBlank()) {
             try {
@@ -177,13 +189,59 @@ public class CommandService {
                         HttpStatus.BAD_REQUEST);
             }
         }
+        String actorFilter =
+                requestedBy == null || requestedBy.isBlank() ? null : requestedBy.trim();
+        String requestedByPattern =
+                actorFilter == null ? null : "%" + actorFilter.toLowerCase(Locale.ROOT) + "%";
+        Instant createdFrom = parseOptionalInstant(createdFromRaw, "createdFrom");
+        Instant createdTo = parseOptionalInstant(createdToRaw, "createdTo");
+        if (createdFrom != null && createdTo != null && createdFrom.isAfter(createdTo)) {
+            throw new CommandException(
+                    CommandErrorCode.INVALID_PARAMETER,
+                    "createdFrom must not be after createdTo",
+                    HttpStatus.BAD_REQUEST);
+        }
+        Instant createdFromBound = createdFrom != null ? createdFrom : AUDIT_RANGE_MIN;
+        Instant createdToBound = createdTo != null ? createdTo : AUDIT_RANGE_MAX;
         int pageIndex = page == null || page < 0 ? 0 : page;
         int pageSize = size == null ? DEFAULT_PAGE_SIZE : Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
-        return auditLogRepository
-                .findFiltered(siteId, lineId, tagCode, parsedStatus, PageRequest.of(pageIndex, pageSize))
+        long total =
+                auditLogRepository.countFiltered(
+                        siteId,
+                        lineId,
+                        tagCode,
+                        parsedStatus,
+                        requestedByPattern,
+                        createdFromBound,
+                        createdToBound);
+        List<CommandAuditResponse> items = auditLogRepository
+                .findFiltered(
+                        siteId,
+                        lineId,
+                        tagCode,
+                        parsedStatus,
+                        requestedByPattern,
+                        createdFromBound,
+                        createdToBound,
+                        PageRequest.of(pageIndex, pageSize))
                 .stream()
                 .map(CommandAuditResponse::from)
                 .toList();
+        return CommandAuditPageResponse.of(items, pageIndex, pageSize, total);
+    }
+
+    private Instant parseOptionalInstant(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Instant.parse(value.trim());
+        } catch (DateTimeException ex) {
+            throw new CommandException(
+                    CommandErrorCode.INVALID_PARAMETER,
+                    "Invalid " + fieldName + ": " + value,
+                    HttpStatus.BAD_REQUEST);
+        }
     }
 
     private CommandAcceptedResponse handlePublishFailure(CommandAuditLog audit, String reason) {

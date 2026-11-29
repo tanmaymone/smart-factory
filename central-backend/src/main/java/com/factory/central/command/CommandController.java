@@ -2,7 +2,6 @@ package com.factory.central.command;
 
 import com.factory.central.access.ActorContextHolder;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,13 +28,17 @@ public class CommandController {
     }
 
     @GetMapping("/audit")
-    public List<CommandAuditResponse> audit(
+    public CommandAuditPageResponse audit(
             @RequestParam(required = false) String siteId,
             @RequestParam(required = false) String lineId,
             @RequestParam(required = false) String tagCode,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String requestedBy,
+            @RequestParam(required = false) String createdFrom,
+            @RequestParam(required = false) String createdTo,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        return commandService.listAudit(siteId, lineId, tagCode, status, page, size);
+        return commandService.listAudit(
+                siteId, lineId, tagCode, status, requestedBy, createdFrom, createdTo, page, size);
     }
 }

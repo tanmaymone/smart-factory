@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  auditHasNextPage,
+  auditHasPreviousPage,
+  auditPaginationLabel,
+  describeAuditActiveFilters,
+  formatCommandValueLine,
+  resolveAuditDateRange,
+} from "@/lib/auditUi";
+import {
   buildAuditQuery,
   buildCommandBody,
   isCommandStatus,
@@ -166,9 +174,23 @@ describe("SF-M18 audit query and patches", () => {
       "page=2",
     );
     expect(
+      buildAuditQuery({
+        siteId: "INDORE",
+        requestedBy: "op@",
+        createdFrom: "2026-11-19T10:00:00.000Z",
+        createdTo: "2026-11-20T10:00:00.000Z",
+      }),
+    ).toContain("requestedBy=op%40");
+    expect(
       nextAuditPageOnFilterChange(
         { siteId: "INDORE", status: "ACKED", page: 3 },
         { siteId: "INDORE", status: "FAILED_EDGE", page: 3 },
+      ),
+    ).toBe(0);
+    expect(
+      nextAuditPageOnFilterChange(
+        { siteId: "INDORE", requestedBy: "a", page: 2 },
+        { siteId: "INDORE", requestedBy: "b", page: 2 },
       ),
     ).toBe(0);
     expect(
@@ -177,6 +199,37 @@ describe("SF-M18 audit query and patches", () => {
         { siteId: "INDORE", page: 2 },
       ),
     ).toBe(2);
+  });
+
+  it("formats pagination, values, filters, and date presets", () => {
+    expect(auditPaginationLabel({ page: 0, totalPages: 0, totalElements: 0 })).toBe(
+      "Showing 0 entries",
+    );
+    expect(auditPaginationLabel({ page: 1, totalPages: 3, totalElements: 120 })).toBe(
+      "Page 2 of 3",
+    );
+    expect(auditHasPreviousPage(0)).toBe(false);
+    expect(auditHasPreviousPage(1)).toBe(true);
+    expect(auditHasNextPage(0, 2, 10)).toBe(true);
+    expect(auditHasNextPage(1, 2, 10)).toBe(false);
+    expect(auditHasNextPage(0, 0, 0)).toBe(false);
+    expect(formatCommandValueLine("45", "50", "50.0")).toBe("45 → 50 (50.0)");
+    expect(formatCommandValueLine(null, "50", null)).toBe("— → 50 (—)");
+    expect(
+      describeAuditActiveFilters({
+        tagCode: "VALVE_101",
+        status: "ACKED",
+        actor: "op@plant",
+        datePreset: "7d",
+        customFrom: "",
+        customTo: "",
+      }),
+    ).toContain("last 7 days");
+    const now = new Date("2026-11-20T12:00:00.000Z");
+    const range = resolveAuditDateRange("24h", now, "", "");
+    expect(range.createdTo).toBe(now.toISOString());
+    expect(range.createdFrom).toBe("2026-11-19T12:00:00.000Z");
+    expect(resolveAuditDateRange("all", now, "", "")).toEqual({});
   });
 
   it("patches visible rows and drops status-filter mismatches", () => {

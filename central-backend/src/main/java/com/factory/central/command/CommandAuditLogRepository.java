@@ -40,6 +40,9 @@ public interface CommandAuditLogRepository extends JpaRepository<CommandAuditLog
               AND (:lineId IS NULL OR c.lineId = :lineId)
               AND (:tagCode IS NULL OR c.tagCode = :tagCode)
               AND (:status IS NULL OR c.status = :status)
+              AND (:requestedByPattern IS NULL OR LOWER(c.requestedBy) LIKE :requestedByPattern)
+              AND c.createdAt >= :createdFrom
+              AND c.createdAt <= :createdTo
             ORDER BY c.createdAt DESC
             """)
     List<CommandAuditLog> findFiltered(
@@ -47,7 +50,29 @@ public interface CommandAuditLogRepository extends JpaRepository<CommandAuditLog
             @Param("lineId") String lineId,
             @Param("tagCode") String tagCode,
             @Param("status") CommandStatus status,
+            @Param("requestedByPattern") String requestedByPattern,
+            @Param("createdFrom") Instant createdFrom,
+            @Param("createdTo") Instant createdTo,
             Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(c) FROM CommandAuditLog c
+            WHERE (:siteId IS NULL OR c.siteId = :siteId)
+              AND (:lineId IS NULL OR c.lineId = :lineId)
+              AND (:tagCode IS NULL OR c.tagCode = :tagCode)
+              AND (:status IS NULL OR c.status = :status)
+              AND (:requestedByPattern IS NULL OR LOWER(c.requestedBy) LIKE :requestedByPattern)
+              AND c.createdAt >= :createdFrom
+              AND c.createdAt <= :createdTo
+            """)
+    long countFiltered(
+            @Param("siteId") String siteId,
+            @Param("lineId") String lineId,
+            @Param("tagCode") String tagCode,
+            @Param("status") CommandStatus status,
+            @Param("requestedByPattern") String requestedByPattern,
+            @Param("createdFrom") Instant createdFrom,
+            @Param("createdTo") Instant createdTo);
 
     @Query("""
             SELECT c FROM CommandAuditLog c
