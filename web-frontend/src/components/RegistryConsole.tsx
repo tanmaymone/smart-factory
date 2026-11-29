@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ConsoleHeader,
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
-import { RegistryScopeLabelsCard } from "@/components/registry/RegistryScopeLabelsCard";
+import { RegistryScopeSettingsDialog } from "@/components/registry/RegistryScopeSettingsDialog";
 import { RegistryTagFilters } from "@/components/registry/RegistryTagFilters";
 import { RegistryTagForm } from "@/components/registry/RegistryTagForm";
+import { RegistryTagImportDialog } from "@/components/registry/RegistryTagImportDialog";
 import { RegistryTagTable } from "@/components/registry/RegistryTagTable";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
@@ -16,6 +17,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { canManageRegistry } from "@/lib/authPolicy";
 import { consoleMountState } from "@/lib/catalogSelection";
 import { resolveEntityLabels } from "@/lib/entityLabels";
+import { filterRegistryTags } from "@/lib/registryTagFilter";
 import {
   createRegistryTag,
   deleteRegistryTag,
@@ -24,6 +26,7 @@ import {
 } from "@/lib/registryApi";
 import type {
   RegistryErrorResponse,
+  RegistryLifecycle,
   TagMapping,
   TagMappingRequest,
 } from "@/lib/types";
@@ -43,6 +46,10 @@ export function RegistryConsole() {
   const [writableFilter, setWritableFilter] = useState<"all" | "true" | "false">(
     "all",
   );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [lifecycleFilter, setLifecycleFilter] = useState<"all" | RegistryLifecycle>("all");
+  const [scopeDialogOpen, setScopeDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [listError, setListError] = useState<RegistryErrorResponse | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
@@ -85,6 +92,18 @@ export function RegistryConsole() {
       });
     return () => controller.abort();
   }, [selection.siteId, selection.lineId, protocol, writableFilter, reloadToken, catalogLoading, catalogError, hasValidLineSelection]);
+
+  const filteredTags = useMemo(
+    () => filterRegistryTags(tags, { searchQuery, lifecycleFilter }),
+    [tags, searchQuery, lifecycleFilter],
+  );
+
+  const tableEmptyMessage =
+    tags.length === 0
+      ? "No tag mappings for this site and line."
+      : filteredTags.length === 0
+        ? "No tags match the current filters."
+        : "No tag mappings for this site and line.";
 
   const openCreate = () => {
     setFormMode("create");
@@ -163,29 +182,49 @@ export function RegistryConsole() {
       />
       {consoleMountState({ catalogLoading, catalogError, hasValidLineSelection }) === "body" ? (
       <>
+      <RegistryTagFilters
+        protocol={protocol}
+        writableFilter={writableFilter}
+        searchQuery={searchQuery}
+        lifecycleFilter={lifecycleFilter}
+        onProtocolChange={setProtocol}
+        onWritableChange={setWritableFilter}
+        onSearchQueryChange={setSearchQuery}
+        onLifecycleFilterChange={setLifecycleFilter}
+        onOpenScopeSettings={registryWrite ? () => setScopeDialogOpen(true) : undefined}
+        onCreate={registryWrite ? openCreate : undefined}
+        onImport={registryWrite ? () => setImportDialogOpen(true) : undefined}
+      />
+
+      <RegistryTagTable
+        tags={filteredTags}
+        onEdit={registryWrite ? openEdit : undefined}
+        onDelete={registryWrite ? onDelete : undefined}
+        errorCode={listError?.code}
+        errorMessage={listError?.message}
+        emptyMessage={tableEmptyMessage}
+      />
+
       {registryWrite ? (
-        <RegistryScopeLabelsCard
+        <RegistryScopeSettingsDialog
+          open={scopeDialogOpen}
+          onOpenChange={setScopeDialogOpen}
           siteId={selection.siteId}
           siteLabel={scopeLabels.siteLabel}
           lineLabel={scopeLabels.lineLabel}
           onSaved={refreshCatalog}
         />
       ) : null}
-      <RegistryTagFilters
-        protocol={protocol}
-        writableFilter={writableFilter}
-        onProtocolChange={setProtocol}
-        onWritableChange={setWritableFilter}
-        onCreate={registryWrite ? openCreate : undefined}
-      />
 
-      <RegistryTagTable
-        tags={tags}
-        onEdit={registryWrite ? openEdit : undefined}
-        onDelete={registryWrite ? onDelete : undefined}
-        errorCode={listError?.code}
-        errorMessage={listError?.message}
-      />
+      {registryWrite ? (
+        <RegistryTagImportDialog
+          open={importDialogOpen}
+          onOpenChange={setImportDialogOpen}
+          siteId={selection.siteId}
+          lineId={selection.lineId}
+          onImported={() => setReloadToken((token) => token + 1)}
+        />
+      ) : null}
 
       <RegistryTagForm
         open={formOpen}

@@ -21,6 +21,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { LifecycleBadge } from "@/components/onboarding/LifecycleBadge";
+import { RegistryAddressCell } from "@/components/registry/RegistryAddressCell";
+import { RegistryTagRowMenu } from "@/components/registry/RegistryTagRowMenu";
 import type { TagMapping } from "@/lib/types";
 
 export function RegistryTagTable({
@@ -29,12 +31,14 @@ export function RegistryTagTable({
   onDelete,
   errorCode,
   errorMessage,
+  emptyMessage = "No tag mappings for this site and line.",
 }: {
   tags: TagMapping[];
   onEdit?: (tag: TagMapping) => void;
   onDelete?: (tag: TagMapping) => Promise<boolean>;
   errorCode?: string | null;
   errorMessage?: string | null;
+  emptyMessage?: string;
 }) {
   const [pending, setPending] = useState<TagMapping | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +58,7 @@ export function RegistryTagTable({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Tag Registry</CardTitle>
+        <CardTitle>Tag mappings</CardTitle>
       </CardHeader>
       <CardContent className="p-0">
         {errorCode ? (
@@ -68,18 +72,18 @@ export function RegistryTagTable({
             <TableRow>
               <TableHead>Tag</TableHead>
               <TableHead>Protocol</TableHead>
-              <TableHead>Address</TableHead>
+              <TableHead className="max-w-[14rem]">Address</TableHead>
               <TableHead>Bounds</TableHead>
               <TableHead>Deadband</TableHead>
               <TableHead>Writable</TableHead>
-              <TableHead className="w-[9.5rem]" />
+              <TableHead className="w-[5.5rem]" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {tags.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="py-8 text-center text-slate-400">
-                  No tag mappings for this site and line.
+                  {emptyMessage}
                 </TableCell>
               </TableRow>
             ) : (
@@ -97,8 +101,8 @@ export function RegistryTagTable({
                   <TableCell className="mono font-mono text-slate-300">
                     {tag.protocol}
                   </TableCell>
-                  <TableCell className="mono font-mono text-xs text-slate-300">
-                    {tag.externalAddress}
+                  <TableCell className="max-w-[14rem]">
+                    <RegistryAddressCell address={tag.externalAddress} />
                   </TableCell>
                   <TableCell className="mono font-mono tabular-nums text-slate-300">
                     {tag.minValue ?? "—"} … {tag.maxValue ?? "—"}
@@ -113,17 +117,11 @@ export function RegistryTagTable({
                   </TableCell>
                   <TableCell>
                     {onEdit && onDelete ? (
-                      <div className="flex justify-end gap-2">
+                      <div className="flex justify-end gap-1">
                         <Button size="sm" variant="secondary" onClick={() => onEdit(tag)}>
                           Edit
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => setPending(tag)}
-                        >
-                          Delete
-                        </Button>
+                        <RegistryTagRowMenu onDelete={() => setPending(tag)} />
                       </div>
                     ) : (
                       <span className="text-slate-600">—</span>
