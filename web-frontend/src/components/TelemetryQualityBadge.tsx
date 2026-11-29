@@ -1,17 +1,16 @@
-import { Badge } from "@/components/ui/badge";
-import { deriveTelemetryFeedState, feedStateLabel, type FeedState } from "@/lib/telemetryDisplay";
-import type { EdgeHealthState, RegistryLifecycle, TelemetryRow } from "@/lib/types";
+"use client";
 
-const VARIANT: Record<FeedState, "slate" | "emerald" | "amber" | "rose"> = {
-  pendingActivation: "slate",
-  idle: "slate",
-  noDataYet: "slate",
-  live: "emerald",
-  stale: "amber",
-  edgeOffline: "rose",
-  uncertain: "amber",
-  bad: "rose",
-};
+import { Badge } from "@/components/ui/badge";
+import { formatRelativeAgeMs } from "@/lib/format";
+import { useEffectiveAgeMs } from "@/hooks/useEffectiveAgeMs";
+import {
+  deriveTelemetryFeedState,
+  freshnessChip,
+  isSampleFresh,
+  opcQualityLabel,
+  opcQualityVariant,
+} from "@/lib/telemetryDisplay";
+import type { EdgeHealthState, RegistryLifecycle, TelemetryRow } from "@/lib/types";
 
 export function TelemetryQualityBadge({
   row,
@@ -24,7 +23,10 @@ export function TelemetryQualityBadge({
   lineLifecycle?: RegistryLifecycle;
   edgeHealth?: EdgeHealthState | null;
 }) {
-  const state = deriveTelemetryFeedState({
+  const effectiveAgeMs = useEffectiveAgeMs(row.timestamp, row.ageMs);
+  const relativeAge = formatRelativeAgeMs(effectiveAgeMs);
+
+  const feedState = deriveTelemetryFeedState({
     siteLifecycle,
     lineLifecycle,
     tagLifecycle: row.lifecycle,
@@ -34,16 +36,38 @@ export function TelemetryQualityBadge({
     staleReason: row.staleReason,
     edgeHealth,
   });
-  const showOpcQuality =
-  (state === "stale" || state === "edgeOffline") && row.quality != null;
+
+  const fresh = isSampleFresh({
+    siteLifecycle,
+    lineLifecycle,
+    tagLifecycle: row.lifecycle,
+    hasSample: row.hasSample,
+    stale: row.stale,
+    timestamp: row.timestamp,
+    ageMs: effectiveAgeMs,
+    edgeHealth,
+  });
+
+  const opcVariant = opcQualityVariant(row.quality);
+  const freshness = freshnessChip({
+    feedState,
+    quality: row.quality,
+    isFresh: fresh,
+    relativeAge: relativeAge || undefined,
+  });
+
   return (
     <div className="flex flex-col gap-0.5">
-      <Badge variant={VARIANT[state]}>{feedStateLabel(state)}</Badge>
-      {showOpcQuality ? (
-        <span className="mono font-mono text-[10px] tabular-nums uppercase tracking-wide text-slate-500">
-          OPC {row.quality}
-        </span>
-      ) : null}
+      {row.hasSample ? (
+        <Badge variant={opcVariant} className="font-mono text-[10px] uppercase tracking-wide">
+          {opcQualityLabel(row.quality)}
+        </Badge>
+      ) : (
+        <Badge variant="slate">—</Badge>
+      )}
+      <Badge variant={freshness.variant} className="text-[10px]">
+        {freshness.label}
+      </Badge>
     </div>
   );
 }

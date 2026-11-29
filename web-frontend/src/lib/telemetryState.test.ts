@@ -183,6 +183,7 @@ describe("SF-M17 telemetry state", () => {
     expect(valve.unit).toBe("%");
     expect(valve.deadband).toBe(0.5);
     expect(valve.description).toBe("Inlet valve position");
+    expect(valve.warningLow).toBeNull();
     expect(valve.hasSample).toBe(true);
     expect(formatValue(valve.value, valve.unit)).toBe("0 %");
 
@@ -230,5 +231,38 @@ describe("SF-M17 telemetry state", () => {
     expect(rows[0].ageMs).toBe(35_000);
     expect(rows[0].stale).toBe(true);
     expect(rows[0].staleReason).toBe("EDGE_OFFLINE");
+  });
+
+  it("SF-M45 propagates warning and critical bounds from registry onto telemetry rows", () => {
+    const registry: TagMapping[] = [
+      {
+        id: "2",
+        siteId: "INDORE",
+        lineId: "LINE-01",
+        tagCode: "VALVE_201_POS",
+        description: "Valve position",
+        protocol: "OPC_UA",
+        endpointUrl: "opc.tcp://localhost",
+        externalAddress: "ns=3;i=201",
+        dataType: "FLOAT",
+        unit: "%",
+        writable: true,
+        minValue: 0,
+        maxValue: 100,
+        deadband: 0.5,
+        warningLow: 10,
+        warningHigh: 90,
+        criticalLow: 5,
+        criticalHigh: 95,
+        interlockRuleKey: null,
+      },
+    ];
+    const rows = mergeRows(registry, {
+      VALVE_201_POS: sample({ tagCode: "VALVE_201_POS", value: 41 }),
+    });
+    expect(rows[0].warningLow).toBe(10);
+    expect(rows[0].warningHigh).toBe(90);
+    expect(rows[0].criticalLow).toBe(5);
+    expect(rows[0].criticalHigh).toBe(95);
   });
 });

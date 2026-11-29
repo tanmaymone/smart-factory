@@ -10,7 +10,8 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
-import { TelemetryTable } from "@/components/TelemetryTable";
+import { TelemetryTable, telemetryRowDomId } from "@/components/TelemetryTable";
+import { TelemetryTrendSheet } from "@/components/TelemetryTrendSheet";
 import { WriteCommandModal } from "@/components/WriteCommandModal";
 import { useEdgeHealth } from "@/hooks/useEdgeHealth";
 import { useTelemetryStream } from "@/hooks/useTelemetryStream";
@@ -106,6 +107,9 @@ function LiveConsoleBody({
   onLiveEdgeHealth: (state: EdgeHealthState | null) => void;
 }) {
   const [writeRow, setWriteRow] = useState<TelemetryRow | null>(null);
+  const [trendRow, setTrendRow] = useState<TelemetryRow | null>(null);
+  const [trendOpen, setTrendOpen] = useState(false);
+  const [highlightTagCode, setHighlightTagCode] = useState<string | null>(null);
   const { state: authState } = useAuth();
 
   useEffect(() => {
@@ -124,19 +128,45 @@ function LiveConsoleBody({
   );
   const hidden = stream.rows.length - rows.length;
   const liveWriteRow = writeRow == null ? null : (stream.rows.find((row) => row.tagCode === writeRow.tagCode) ?? writeRow);
+
+  const jumpToTag = useCallback((tagCode: string) => {
+    const el = document.getElementById(telemetryRowDomId(tagCode));
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightTagCode(tagCode);
+    window.setTimeout(() => setHighlightTagCode(null), 2500);
+  }, []);
+
   return (
     <>
       {hidden > 0 ? <p className="text-xs text-slate-400">{hidden} tags not activated</p> : null}
-      <AlarmBanner alarms={stream.alarms} />
+      <AlarmBanner alarms={stream.alarms} onJumpToTag={jumpToTag} />
       <TelemetryTable
         rows={rows}
         siteLifecycle={siteLifecycle}
         lineLifecycle={lineLifecycle}
         edgeHealth={edgeHealth}
+        showWriteColumn={writesAllowed}
+        highlightTagCode={highlightTagCode}
         isWriteEnabled={(row) =>
           writesAllowed &&
           isRegistryLive({ siteLifecycle, lineLifecycle, tagLifecycle: row.lifecycle })}
         onWrite={writesAllowed ? setWriteRow : undefined}
+        onRowOpenTrend={(row) => {
+          setTrendRow(row);
+          setTrendOpen(true);
+        }}
+      />
+      <TelemetryTrendSheet
+        open={trendOpen}
+        onOpenChange={(open) => {
+          setTrendOpen(open);
+          if (!open) {
+            setTrendRow(null);
+          }
+        }}
+        siteId={siteId}
+        lineId={lineId}
+        row={trendRow}
       />
       <WriteCommandModal
         open={writeRow != null}

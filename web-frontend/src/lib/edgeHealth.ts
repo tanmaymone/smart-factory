@@ -104,3 +104,29 @@ export function edgeHealthStatusLabel(status: EdgeHealthStatus): string {
   if (status === "OFFLINE") return "Edge Offline";
   return "No Heartbeat";
 }
+
+export type BufferBarTone = "emerald" | "amber" | "rose";
+
+export function bufferBarTone(percent: number | null | undefined): BufferBarTone {
+  const p = percent ?? 0;
+  if (p >= 80) return "rose";
+  if (p >= 50) return "amber";
+  return "emerald";
+}
+
+export function edgeHealthConfigTooltip(edge: EdgeHealthState): string {
+  const parts: string[] = [];
+  if (edge.appliedVersion != null) {
+    parts.push(`Config v${edge.appliedVersion}`);
+  }
+  if (edge.phase) {
+    parts.push(`Phase ${edge.phase}`);
+  }
+  if (edge.activeProtocol) {
+    parts.push(edge.activeProtocol);
+  }
+  if (edge.endpointUrl) {
+    parts.push(edge.endpointUrl);
+  }
+  return parts.join(" · ");
+}

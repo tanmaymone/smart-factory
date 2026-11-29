@@ -267,6 +267,10 @@ export type TelemetryRow = {
   dataType: TagDataType | null;
   minValue: number | null;
   maxValue: number | null;
+  warningLow: number | null;
+  warningHigh: number | null;
+  criticalLow: number | null;
+  criticalHigh: number | null;
   value: unknown;
   quality: Quality | null;
   timestamp: string | null;

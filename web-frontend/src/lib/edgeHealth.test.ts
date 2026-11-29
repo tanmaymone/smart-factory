@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bufferBarTone,
   mergeEdgeHealth,
   parseEdgeHealthEvent,
   parseEdgeHealthState,
@@ -94,5 +95,14 @@ describe("SF-M44 edge health parsing", () => {
     expect(mergeEdgeHealth(online, newerOffline)?.status).toBe("OFFLINE");
     expect(mergeEdgeHealth(newerOffline, online)?.status).toBe("OFFLINE");
     expect(mergeEdgeHealth(online, null)).toBe(online);
+  });
+});
+
+describe("SF-M45 edge buffer bar tone", () => {
+  it("escalates buffer utilization color at 50% and 80%", () => {
+    expect(bufferBarTone(10)).toBe("emerald");
+    expect(bufferBarTone(50)).toBe("amber");
+    expect(bufferBarTone(80)).toBe("rose");
+    expect(bufferBarTone(null)).toBe("emerald");
   });
 });

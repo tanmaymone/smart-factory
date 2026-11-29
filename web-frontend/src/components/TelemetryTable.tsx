@@ -16,6 +16,7 @@ import { TelemetryQualityBadge } from "@/components/TelemetryQualityBadge";
 import { TelemetryValueCell } from "@/components/TelemetryValueCell";
 import { formatDeadband } from "@/lib/format";
 import type { EdgeHealthState, RegistryLifecycle, TelemetryRow } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 function severityVariant(severity: string): "emerald" | "amber" | "rose" | "slate" {
   if (severity === "CRITICAL") return "rose";
@@ -24,21 +25,33 @@ function severityVariant(severity: string): "emerald" | "amber" | "rose" | "slat
   return "slate";
 }
 
+export function telemetryRowDomId(tagCode: string): string {
+  return `telemetry-row-${tagCode}`;
+}
+
 export function TelemetryTable({
   rows,
   onWrite,
+  onRowOpenTrend,
   siteLifecycle,
   lineLifecycle,
   edgeHealth,
   isWriteEnabled,
+  showWriteColumn = true,
+  highlightTagCode,
 }: {
   rows: TelemetryRow[];
   onWrite?: (row: TelemetryRow) => void;
+  onRowOpenTrend?: (row: TelemetryRow) => void;
   siteLifecycle?: RegistryLifecycle;
   lineLifecycle?: RegistryLifecycle;
   edgeHealth?: EdgeHealthState | null;
   isWriteEnabled?: (row: TelemetryRow) => boolean;
+  showWriteColumn?: boolean;
+  highlightTagCode?: string | null;
 }) {
+  const colSpan = showWriteColumn ? 7 : 6;
+
   return (
     <Card>
       <CardHeader>
@@ -51,22 +64,42 @@ export function TelemetryTable({
               <TableHead>Tag</TableHead>
               <TableHead>Value</TableHead>
               <TableHead>Timestamp</TableHead>
-              <TableHead>Quality</TableHead>
+              <TableHead title="OPC quality and sample freshness are separate signals">
+                OPC / Freshness
+              </TableHead>
               <TableHead>Deadband</TableHead>
               <TableHead>Severity</TableHead>
-              <TableHead className="w-[5.5rem]">Write</TableHead>
+              {showWriteColumn ? (
+                <TableHead className="w-[5.5rem]">Write</TableHead>
+              ) : null}
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-8 text-center text-slate-400">
+                <TableCell colSpan={colSpan} className="py-8 text-center text-slate-400">
                   No tags for this site and line yet.
                 </TableCell>
               </TableRow>
             ) : (
               rows.map((row) => (
-                <TableRow key={row.tagCode}>
+                <TableRow
+                  key={row.tagCode}
+                  id={telemetryRowDomId(row.tagCode)}
+                  className={cn(
+                    row.hasSample && onRowOpenTrend
+                      ? "cursor-pointer hover:bg-slate-900/80"
+                      : undefined,
+                    highlightTagCode === row.tagCode
+                      ? "ring-1 ring-inset ring-cyan-500/50"
+                      : undefined,
+                  )}
+                  onClick={() => {
+                    if (row.hasSample && onRowOpenTrend) {
+                      onRowOpenTrend(row);
+                    }
+                  }}
+                >
                   <TableCell>
                     <div className="flex flex-col gap-0.5">
                       <span className="mono font-mono text-sm tabular-nums text-slate-100">
@@ -82,6 +115,12 @@ export function TelemetryTable({
                       value={row.value}
                       unit={row.unit}
                       hasSample={row.hasSample}
+                      minValue={row.minValue}
+                      maxValue={row.maxValue}
+                      warningLow={row.warningLow}
+                      warningHigh={row.warningHigh}
+                      criticalLow={row.criticalLow}
+                      criticalHigh={row.criticalHigh}
                     />
                   </TableCell>
                   <TableCell>
@@ -101,19 +140,23 @@ export function TelemetryTable({
                   <TableCell>
                     <Badge variant={severityVariant(row.severity)}>{row.severity}</Badge>
                   </TableCell>
-                  <TableCell>
-                    {row.registered && row.writable && (isWriteEnabled?.(row) ?? true) ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => onWrite?.(row)}
-                      >
-                        Write
-                      </Button>
-                    ) : (
-                      <span className="text-slate-600">—</span>
-                    )}
-                  </TableCell>
+                  {showWriteColumn ? (
+                    <TableCell
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {row.registered && row.writable && (isWriteEnabled?.(row) ?? true) ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => onWrite?.(row)}
+                        >
+                          Write
+                        </Button>
+                      ) : (
+                        <span className="text-slate-600">—</span>
+                      )}
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))
             )}

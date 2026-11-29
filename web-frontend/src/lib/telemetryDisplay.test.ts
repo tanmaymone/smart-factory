@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { deriveTelemetryFeedState } from "@/lib/telemetryDisplay";
+import {
+  deriveTelemetryFeedState,
+  freshnessChip,
+  isSampleFresh,
+  opcQualityVariant,
+} from "@/lib/telemetryDisplay";
 import type { EdgeHealthState } from "@/lib/types";
 
 function idleEdge(): EdgeHealthState {
@@ -110,5 +115,65 @@ describe("SF-M44 telemetry staleness feed state", () => {
         staleReason: "TAG_EXPIRED",
       }),
     ).toBe("stale");
+  });
+});
+
+describe("SF-M45 telemetry freshness vs OPC quality", () => {
+  const onlineEdge: EdgeHealthState = {
+    ...idleEdge(),
+    status: "ONLINE",
+    phase: "UP",
+    plcConnected: true,
+  };
+
+  it("treats a GOOD sample as not fresh when age exceeds the UI threshold while edge is ONLINE", () => {
+    expect(
+      isSampleFresh({
+        siteLifecycle: "ACTIVE",
+        lineLifecycle: "ACTIVE",
+        tagLifecycle: "ACTIVE",
+        hasSample: true,
+        stale: false,
+        ageMs: 12 * 60 * 60 * 1000,
+        edgeHealth: onlineEdge,
+      }),
+    ).toBe(false);
+  });
+
+  it("maps fresh GOOD to Live freshness chip only", () => {
+    const chip = freshnessChip({
+      feedState: "live",
+      quality: "GOOD",
+      isFresh: true,
+      relativeAge: "just now",
+    });
+    expect(chip.label).toBe("Live");
+    expect(chip.variant).toBe("emerald");
+    expect(opcQualityVariant("GOOD")).toBe("emerald");
+  });
+
+  it("shows Stale chip with relative age when feed is live but sample is aged out", () => {
+    const chip = freshnessChip({
+      feedState: "live",
+      quality: "GOOD",
+      isFresh: false,
+      relativeAge: "12h ago",
+    });
+    expect(chip.label).toBe("Stale · 12h ago");
+    expect(chip.variant).toBe("amber");
+  });
+
+  it("still rejects fresh when backend stale flag is set", () => {
+    expect(
+      isSampleFresh({
+        siteLifecycle: "ACTIVE",
+        lineLifecycle: "ACTIVE",
+        tagLifecycle: "ACTIVE",
+        hasSample: true,
+        stale: true,
+        ageMs: 1_000,
+        edgeHealth: onlineEdge,
+      }),
+    ).toBe(false);
   });
 });
