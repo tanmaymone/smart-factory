@@ -1,6 +1,5 @@
 package com.factory.edge.opcua;
 
-import org.eclipse.milo.opcua.sdk.client.OpcUaClient;
 import org.eclipse.milo.opcua.stack.core.types.structured.EndpointDescription;
 import org.springframework.stereotype.Component;
 
@@ -13,25 +12,45 @@ import org.springframework.stereotype.Component;
 @Component
 public class OnboardingOpcUaBridge {
 
-    /** Null when SignAndEncrypt can be attempted; the message otherwise. */
-    public String pkiFailure(String pkiDir) {
-        return OpcUaClientFactory.probePkiFailure(pkiDir);
+    private final OpcUaProperties properties;
+
+    public OnboardingOpcUaBridge(OpcUaProperties properties) {
+        this.properties = properties;
+    }
+
+    /** Null when the security mode can be attempted; otherwise a concise operator message. */
+    public String pkiFailure(String securityMode) {
+        return OpcUaClientFactory.probePkiFailure(properties, securityMode);
     }
 
     /** Must be called from an {@code opcua-probe-io} worker, never the probe thread. */
     public EndpointDescription discoverAndRewriteForProbe(
             String canonicalDialUrl, String securityMode, long timeoutMs) throws Exception {
         return OpcUaClientFactory.discoverAndRewriteForProbe(
-                canonicalDialUrl, securityMode, timeoutMs);
+                canonicalDialUrl, securityMode, properties, timeoutMs);
     }
 
-    public OpcUaClient createForProbe(
+    public OpcUaClientLease createForProbe(
             EndpointDescription rewritten,
             String canonicalDialUrl,
             String securityMode,
-            String pkiDir,
             long timeoutMs) {
         return OpcUaClientFactory.createForProbe(
-                rewritten, canonicalDialUrl, securityMode, pkiDir, timeoutMs);
+                        rewritten, canonicalDialUrl, securityMode, properties, timeoutMs)
+                .toLease();
+    }
+
+    public RuntimeException classifyConnectFailure(Exception executionException) {
+        return classifyConnectFailure(executionException, null);
+    }
+
+    public RuntimeException classifyConnectFailure(
+            Exception executionException, OpcUaClientLease lease) {
+        if (executionException instanceof java.util.concurrent.ExecutionException ee) {
+            CapturingCertificateValidator validator = lease == null ? null : lease.validator();
+            return OpcUaConnectClassifier.classifyConnectFailure(
+                    ee, validator, properties.getSecurity());
+        }
+        return new OpcUaProbeException(executionException.getMessage(), executionException);
     }
 }

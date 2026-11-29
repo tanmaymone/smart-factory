@@ -20,10 +20,18 @@ app:
     reconnect-initial-ms: 1000
     reconnect-max-ms: 30000
     security:
-      # Local/dev simulator only. Secured servers use Basic256Sha256 + a populated pki-dir.
-      policy: None
-      identity: anonymous
+      # Local/dev simulator only. Secured plants set policy/mode/identity + OPC_UA_PKI_DIR.
+      policy: ${OPC_UA_SECURITY_POLICY:None}
+      mode: ${OPC_UA_SECURITY_MODE:}
+      identity: ${OPC_UA_IDENTITY:anonymous}
       pki-dir: ${OPC_UA_PKI_DIR:}
+      application-uri: ${OPC_UA_APPLICATION_URI:}
+      username: ${OPC_UA_USERNAME:}
+      password: ${OPC_UA_PASSWORD:}
+      password-file: ${OPC_UA_PASSWORD_FILE:}
+      user-cert-path: ${OPC_UA_USER_CERT_PATH:}
+      user-key-path: ${OPC_UA_USER_KEY_PATH:}
+      max-rejected-certs: ${OPC_UA_MAX_REJECTED_CERTS:64}
     # No app.opcua.tags here: the central registry manifest is the single source of truth (M3.4).
     # Static mode (EDGE_CONFIG_SYNC_ENABLED=false) must supply its own app.opcua.tags list.
   buffer:

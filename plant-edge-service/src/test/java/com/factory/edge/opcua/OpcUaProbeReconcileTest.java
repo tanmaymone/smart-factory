@@ -74,7 +74,8 @@ class OpcUaProbeReconcileTest {
                         scheduler,
                         false,
                         new OpcUaProbe.SyncDeps(
-                                edgeConfig, sync, catalog, applyState, dispatcher));
+                                edgeConfig, sync, catalog, applyState, dispatcher),
+                        mock(OpcUaTrustStoreService.class));
     }
 
     @Test

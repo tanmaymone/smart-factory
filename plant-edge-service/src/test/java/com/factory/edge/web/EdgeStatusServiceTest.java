@@ -19,6 +19,7 @@ import com.factory.edge.mqtt.MqttTelemetryLink;
 import com.factory.edge.opcua.OpcUaLinkHealth;
 import com.factory.edge.opcua.OpcUaProperties;
 import com.factory.edge.opcua.OpcUaSession;
+import com.factory.edge.opcua.OpcUaTrustStoreService;
 import com.factory.edge.opcua.TagObservationStore;
 import com.factory.edge.opcua.TagReading;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -77,6 +78,7 @@ class EdgeStatusServiceTest {
                         session,
                         opcHealth,
                         observations,
+                        new OpcUaTrustStoreService(opcUaProperties),
                         mqttProperties,
                         telemetryLink,
                         commandLink,

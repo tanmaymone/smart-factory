@@ -18,6 +18,19 @@ final class OnboardingProbeTags {
      * duplicate become their own tag. Omitted, null, or empty {@code nodeIds} yields {@code []}.
      */
     static OnboardingProbeResponse unreachable(OnboardingProbeRequest request, String error) {
+        return unreachable(request, error, null, null);
+    }
+
+    static OnboardingProbeResponse unreachable(
+            OnboardingProbeRequest request, String error, String errorCode) {
+        return unreachable(request, error, errorCode, null);
+    }
+
+    static OnboardingProbeResponse unreachable(
+            OnboardingProbeRequest request,
+            String error,
+            String errorCode,
+            com.factory.edge.opcua.OpcUaSecurityException security) {
         List<String> nodeIds = request.nodeIds() == null ? List.of() : request.nodeIds();
         List<TagDiagnostic> tags = new ArrayList<>(nodeIds.size());
         for (String nodeId : nodeIds) {
@@ -31,7 +44,19 @@ final class OnboardingProbeTags {
                             null,
                             null));
         }
+        OnboardingProbeResponse.SecurityDiagnostic diag = null;
+        if (security != null
+                && security.failureCode()
+                        == com.factory.edge.opcua.OpcUaSecurityFailureCode.SERVER_CERT_UNTRUSTED) {
+            diag =
+                    new OnboardingProbeResponse.SecurityDiagnostic(
+                            null,
+                            request.securityMode(),
+                            security.rejectedThumbprint(),
+                            null,
+                            true);
+        }
         return new OnboardingProbeResponse(
-                request.endpointUrl(), request.securityMode(), false, error, List.copyOf(tags));
+                request.endpointUrl(), request.securityMode(), false, error, List.copyOf(tags), errorCode, diag);
     }
 }

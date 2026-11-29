@@ -259,7 +259,9 @@ export function OnboardingStepBody({
         </OnboardingField>
         <div className="flex flex-col gap-1.5">
           <Label>Security mode</Label>
-          <p className="text-xs text-slate-500">Must match what the OPC UA server offers (None for Prosys demo).</p>
+          <p className="text-xs text-slate-500">
+            Must match what the OPC UA server advertises (None for Prosys demo; Sign or SignAndEncrypt need PKI on the edge).
+          </p>
           <Select
             value={state.securityMode}
             disabled={locked}
@@ -272,6 +274,7 @@ export function OnboardingStepBody({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="None">None</SelectItem>
+              <SelectItem value="Sign">Sign</SelectItem>
               <SelectItem value="SignAndEncrypt">SignAndEncrypt</SelectItem>
             </SelectContent>
           </Select>

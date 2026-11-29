@@ -96,7 +96,7 @@ class OnboardingProbeServiceTest {
         assertThat(response.reachable()).isFalse();
         assertThat(response.error()).contains("TCP connect failed");
         verify(bridge, never()).discoverAndRewriteForProbe(any(), any(), anyLong());
-        verify(bridge, never()).createForProbe(any(), any(), any(), any(), anyLong());
+        verify(bridge, never()).createForProbe(any(), any(), any(), anyLong());
     }
 
     @Test
@@ -105,7 +105,7 @@ class OnboardingProbeServiceTest {
             String endpointUrl = "opc.tcp://127.0.0.1:" + listening.getLocalPort();
             when(bridge.discoverAndRewriteForProbe(any(), any(), anyLong()))
                     .thenReturn(mock(EndpointDescription.class));
-            when(bridge.createForProbe(any(), any(), any(), any(), anyLong()))
+            when(bridge.createForProbe(any(), any(), any(), anyLong()))
                     .thenThrow(new OpcUaProbeException("Bad_SecurityChecksFailed: not trusted"));
             OnboardingProbeService service =
                     newService("", 8_000L, host -> InetAddress.getLoopbackAddress());
@@ -124,7 +124,7 @@ class OnboardingProbeServiceTest {
 
     @Test
     void signAndEncryptWithUnusablePkiReturnsBeforeDnsAndBeforeAnySubmit() throws Exception {
-        when(bridge.pkiFailure("")).thenReturn("app.opcua.security.pki-dir is required");
+        when(bridge.pkiFailure("SignAndEncrypt")).thenReturn("app.opcua.security.pki-dir is required");
         OnboardingProbeService service =
                 newService("", 8_000L, host -> { throw new AssertionError("DNS must not run"); });
 

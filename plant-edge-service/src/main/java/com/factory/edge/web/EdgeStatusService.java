@@ -14,6 +14,7 @@ import com.factory.edge.mqtt.MqttTelemetryLink;
 import com.factory.edge.opcua.OpcUaLinkHealth;
 import com.factory.edge.opcua.OpcUaProperties;
 import com.factory.edge.opcua.OpcUaSession;
+import com.factory.edge.opcua.OpcUaTrustStoreService;
 import com.factory.edge.opcua.TagObservationStore;
 import com.factory.edge.web.EdgeStatusSnapshot.CommandStatus;
 import com.factory.edge.web.EdgeStatusSnapshot.ConfigStatus;
@@ -40,12 +41,14 @@ public class EdgeStatusService {
     private final EdgeConfigSync configSync;
     private final ActiveTagCatalog catalog;
     private final EdgeApplyState applyState;
+    private final OpcUaTrustStoreService trustStore;
 
     public EdgeStatusService(
             OpcUaProperties opcUaProperties,
             OpcUaSession session,
             OpcUaLinkHealth opcUaLinkHealth,
             TagObservationStore observations,
+            OpcUaTrustStoreService trustStore,
             MqttProperties mqttProperties,
             MqttTelemetryLink telemetryLink,
             MqttCommandLink commandLink,
@@ -66,6 +69,7 @@ public class EdgeStatusService {
         this.configSync = configSync;
         this.catalog = catalog;
         this.applyState = applyState;
+        this.trustStore = trustStore;
     }
 
     public EdgeStatusSnapshot snapshot() {
@@ -100,7 +104,9 @@ public class EdgeStatusService {
                 up ? OpcUaLinkHealth.CONNECTED : OpcUaLinkHealth.DISCONNECTED,
                 health.phase(),
                 health.lastError(),
-                health.lastHeartbeatAt());
+                health.lastHeartbeatAt(),
+                health.securityErrorCode(),
+                trustStore.securityStatus());
     }
 
     private MqttStatus mqtt() {

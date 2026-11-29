@@ -73,6 +73,39 @@ export function isStep2Pass(body: OnboardingProbeResponse | null): boolean {
   return body != null && body.reachable === true && body.error == null;
 }
 
+const PROBE_SECURITY_CODES = new Set([
+  "PKI_CONFIG_INVALID",
+  "POLICY_MISMATCH",
+  "SERVER_CERT_UNTRUSTED",
+  "CLIENT_CERT_REJECTED",
+  "USER_AUTH_REJECTED",
+]);
+
+export function probeResultCopy(body: OnboardingProbeResponse): string {
+  if (body.errorCode && PROBE_SECURITY_CODES.has(body.errorCode)) {
+    if (body.errorCode === "SERVER_CERT_UNTRUSTED") {
+      const thumb = body.security?.serverCertThumbprint?.trim();
+      if (thumb) {
+        return `Server certificate is not in the edge trust store (SHA-256 ${thumb}). Trust or replace it via the plant PKI directory before retrying.`;
+      }
+      return "Server certificate is not trusted. Add it under OPC_UA_PKI_DIR trusted/certs or promote the rejected cert on the edge.";
+    }
+    if (body.errorCode === "PKI_CONFIG_INVALID") {
+      return "OPC UA PKI is missing or unreadable on the edge. Set OPC_UA_PKI_DIR with client cert, key, and trusted/certs before Sign or SignAndEncrypt probes.";
+    }
+    if (body.errorCode === "POLICY_MISMATCH") {
+      return "The server did not advertise an endpoint matching the selected security mode and policy.";
+    }
+    if (body.errorCode === "CLIENT_CERT_REJECTED") {
+      return "The OPC UA server rejected the edge client certificate.";
+    }
+    if (body.errorCode === "USER_AUTH_REJECTED") {
+      return "The OPC UA server rejected the configured user identity.";
+    }
+  }
+  return body.error?.trim() || "The probe did not complete successfully.";
+}
+
 export async function postOnboardingProbe(
   body: OnboardingProbeRequest,
   signal?: AbortSignal,

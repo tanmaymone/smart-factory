@@ -2,10 +2,12 @@
 # Prosys (or any OPC UA server) stays on the Windows host, not in this compose.
 #
 #   scripts/Generate-DevTls.ps1
+#   scripts/Generate-OpcUaClientPki.ps1   # when OPC_UA_SECURITY_POLICY != None
 #   docker compose -f docker-compose.dev.yml up -d --build
 #
 # Edge reaches Mosquitto by compose DNS. OPC UA uses host.docker.internal
-# unless OPC_UA_ENDPOINT is set to the simulator URL.
+# unless OPC_UA_ENDPOINT is set to the simulator URL. Secured OPC UA: set
+# OPC_UA_PKI_DIR=/pki (mounted from OPC_UA_PKI_HOST_DIR, default ./infra/opcua-pki).
 
 include:
   - docker-compose.cloud.yml
@@ -43,6 +45,17 @@ services:
       EDGE_CONFIG_SNAPSHOT_PATH: /data/edge-config.json
       EDGE_CONFIG_TOKEN: ${EDGE_CONFIG_TOKEN:-sf_edge_indore_dev_token}
       OPC_UA_ENDPOINT: ${OPC_UA_ENDPOINT:-${OPC_ENDPOINT_URL:-opc.tcp://host.docker.internal:53530/OPCUA/SimulationServer}}
+      OPC_UA_SECURITY_POLICY: ${OPC_UA_SECURITY_POLICY:-None}
+      OPC_UA_SECURITY_MODE: ${OPC_UA_SECURITY_MODE:-}
+      OPC_UA_IDENTITY: ${OPC_UA_IDENTITY:-anonymous}
+      OPC_UA_PKI_DIR: ${OPC_UA_PKI_DIR:-}
+      OPC_UA_APPLICATION_URI: ${OPC_UA_APPLICATION_URI:-}
+      OPC_UA_USERNAME: ${OPC_UA_USERNAME:-}
+      OPC_UA_PASSWORD: ${OPC_UA_PASSWORD:-}
+      OPC_UA_PASSWORD_FILE: ${OPC_UA_PASSWORD_FILE:-}
+      OPC_UA_USER_CERT_PATH: ${OPC_UA_USER_CERT_PATH:-}
+      OPC_UA_USER_KEY_PATH: ${OPC_UA_USER_KEY_PATH:-}
+      OPC_UA_MAX_REJECTED_CERTS: ${OPC_UA_MAX_REJECTED_CERTS:-64}
     depends_on:
       mosquitto:
         condition: service_healthy

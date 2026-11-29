@@ -17,7 +17,7 @@ public final class OnboardingProbeValidator {
     public static final String NODE_ID_TOO_LONG = "NODE_ID_TOO_LONG";
 
     static final String ENDPOINT_URL_MESSAGE = "endpointUrl must be an opc.tcp URI with a host and a valid port";
-    static final String SECURITY_MODE_MESSAGE = "securityMode must be None or SignAndEncrypt";
+    static final String SECURITY_MODE_MESSAGE = "securityMode must be None, Sign, or SignAndEncrypt";
     static final String NODE_IDS_LIMIT_MESSAGE = "nodeIds accepts at most 32 entries";
     static final String NODE_ID_LENGTH_MESSAGE = "nodeIds entries must be at most 512 characters";
 
@@ -36,7 +36,9 @@ public final class OnboardingProbeValidator {
             fieldErrors.add(new FieldErrorDetail("endpointUrl", ENDPOINT_URL_MESSAGE));
         }
         String securityMode = request == null ? null : request.securityMode();
-        if (!"None".equals(securityMode) && !"SignAndEncrypt".equals(securityMode)) {
+        if (!"None".equals(securityMode)
+                && !"Sign".equals(securityMode)
+                && !"SignAndEncrypt".equals(securityMode)) {
             codes.add(SECURITY_MODE_UNSUPPORTED);
             fieldErrors.add(new FieldErrorDetail("securityMode", SECURITY_MODE_MESSAGE));
         }

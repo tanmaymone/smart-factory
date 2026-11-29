@@ -16,6 +16,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
+import com.factory.edge.opcua.OpcUaClientLease;
+import com.factory.edge.opcua.OpcUaSecurityException;
 import org.eclipse.milo.opcua.sdk.client.OpcUaClient;
 import org.eclipse.milo.opcua.stack.core.UaException;
 import org.eclipse.milo.opcua.stack.core.types.structured.EndpointDescription;
@@ -84,15 +86,17 @@ public class OnboardingProbeService {
             return Optional.empty();
         }
         OpcUaClient client = null;
+        AutoCloseable trustListCloseable = null;
         try {
             OnboardingProbeDeadline deadline = OnboardingProbeDeadline.start(budgetMs);
-            String pkiDir = opcUaProperties.getSecurity().getPkiDir();
-            if (OnboardingProbeValidator.SECURITY_MODE_SIGN_AND_ENCRYPT.equals(
-                    request.securityMode())) {
-                // First action after tryLock: no LAN socket and no pool worker when PKI fails.
-                String pkiFailure = bridge.pkiFailure(pkiDir);
+            if (OnboardingProbeValidator.SECURITY_MODE_SIGN.equals(request.securityMode())
+                    || OnboardingProbeValidator.SECURITY_MODE_SIGN_AND_ENCRYPT.equals(
+                            request.securityMode())) {
+                String pkiFailure = bridge.pkiFailure(request.securityMode());
                 if (pkiFailure != null) {
-                    return Optional.of(OnboardingProbeTags.unreachable(request, pkiFailure));
+                    return Optional.of(
+                            OnboardingProbeTags.unreachable(
+                                    request, pkiFailure, "PKI_CONFIG_INVALID"));
                 }
             }
             InetAddress address = resolve(url, deadline);
@@ -100,33 +104,44 @@ public class OnboardingProbeService {
             // so it does not pin an opcua-probe-io worker.
             connectTcp(address, url.port(), deadline);
             EndpointDescription endpoint = discover(url, request.securityMode(), deadline);
-            client =
+            OpcUaClientLease lease =
                     bridge.createForProbe(
                             endpoint,
                             url.dialUrl(),
                             request.securityMode(),
-                            pkiDir,
                             deadline.remainingMillis());
-            awaitConnect(client, deadline);
+            client = lease.client();
+            trustListCloseable = lease.trustListCloseable();
+            awaitConnect(lease, deadline);
             return Optional.of(OnboardingProbeReader.read(client, request, deadline));
         } catch (OnboardingProbeFailure e) {
             if (e.isInterrupted()) {
                 Thread.currentThread().interrupt();
             }
-            return Optional.of(OnboardingProbeTags.unreachable(request, e.getMessage()));
+            return Optional.of(mapProbeFailure(request, e));
         } catch (RejectedExecutionException e) {
             return Optional.of(
                     OnboardingProbeTags.unreachable(request, OnboardingProbeFailure.POOL_SATURATED));
         } catch (RuntimeException e) {
             // PKI and transport IllegalStateException on this path are a 200, never a 500.
-            return Optional.of(OnboardingProbeTags.unreachable(request, message(e)));
+            return Optional.of(mapProbeFailure(request, e));
         } finally {
             try {
                 disconnect(client);
+                closeTrustList(trustListCloseable);
             } finally {
                 lock.unlock();
             }
         }
+    }
+
+    private static OnboardingProbeResponse mapProbeFailure(
+            OnboardingProbeRequest request, RuntimeException e) {
+        if (e instanceof OpcUaSecurityException security) {
+            return OnboardingProbeTags.unreachable(
+                    request, security.getMessage(), security.failureCode().name(), security);
+        }
+        return OnboardingProbeTags.unreachable(request, message(e));
     }
 
     private InetAddress resolve(OnboardingProbeUrl url, OnboardingProbeDeadline deadline) {
@@ -170,16 +185,23 @@ public class OnboardingProbeService {
         }
     }
 
-    private static void awaitConnect(OpcUaClient client, OnboardingProbeDeadline deadline) {
+    private void awaitConnect(OpcUaClientLease lease, OnboardingProbeDeadline deadline) {
         if (deadline.expired()) {
             throw OnboardingProbeFailure.timedOut();
         }
         try {
-            client.connectAsync().get(deadline.remainingMillis(), TimeUnit.MILLISECONDS);
+            lease.client().connectAsync().get(deadline.remainingMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             throw OnboardingProbeFailure.timedOut();
         } catch (ExecutionException e) {
-            throw OnboardingProbeFailure.of(connectMessage(e));
+            RuntimeException mapped = bridge.classifyConnectFailure(e, lease);
+            if (mapped instanceof OpcUaSecurityException security) {
+                throw security;
+            }
+            if (mapped instanceof OnboardingProbeFailure failure) {
+                throw failure;
+            }
+            throw OnboardingProbeFailure.of(mapped.getMessage());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw OnboardingProbeFailure.interrupted();
@@ -187,6 +209,17 @@ public class OnboardingProbeService {
     }
 
     /** Runs whenever the client reference was assigned, including when connect() timed out. */
+    private static void closeTrustList(AutoCloseable closeable) {
+        if (closeable == null) {
+            return;
+        }
+        try {
+            closeable.close();
+        } catch (Exception e) {
+            log.debug("Probe trust list close: {}", e.toString());
+        }
+    }
+
     private static void disconnect(OpcUaClient client) {
         if (client == null) {
             return;

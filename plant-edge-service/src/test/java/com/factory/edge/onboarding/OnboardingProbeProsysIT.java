@@ -37,10 +37,11 @@ class OnboardingProbeProsysIT {
     void requireProsys() {
         Assumptions.assumeTrue(
                 prosysAcceptingTcp(), "Prosys is not accepting TCP on localhost:53530");
+        OpcUaProperties properties = new OpcUaProperties();
         service =
                 new OnboardingProbeService(
-                        new OnboardingOpcUaBridge(),
-                        new OpcUaProperties(),
+                        new OnboardingOpcUaBridge(properties),
+                        properties,
                         8_000L,
                         InetAddress::getByName);
     }

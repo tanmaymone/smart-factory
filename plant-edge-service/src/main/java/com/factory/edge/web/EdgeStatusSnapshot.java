@@ -17,7 +17,41 @@ public record EdgeStatusSnapshot(
             String status,
             String phase,
             String lastError,
-            Instant lastHeartbeatAt) {}
+            Instant lastHeartbeatAt,
+            String securityErrorCode,
+            OpcUaSecurityStatus security) {}
+
+    public record OpcUaSecurityStatus(
+            String policy,
+            String mode,
+            String identity,
+            boolean pkiConfigured,
+            CertificateSummary clientCertificate,
+            CertificateSummary userCertificate,
+            int trustedCertCount,
+            int issuerCertCount,
+            int rejectedCertCount,
+            List<RejectedCertSummary> rejectedCertificates) {}
+
+    public record CertificateSummary(
+            String thumbprintSha256,
+            String thumbprintSha1,
+            String subject,
+            String issuer,
+            String applicationUri,
+            Instant notBefore,
+            Instant notAfter,
+            boolean expired) {}
+
+    public record RejectedCertSummary(
+            String thumbprintSha256,
+            String thumbprintSha1,
+            String fileName,
+            String subject,
+            String issuer,
+            Instant notBefore,
+            Instant notAfter,
+            Instant rejectedAt) {}
 
     public record MqttStatus(
             String brokerUrl,

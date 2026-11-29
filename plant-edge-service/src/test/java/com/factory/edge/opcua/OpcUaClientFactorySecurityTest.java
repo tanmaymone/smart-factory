@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.cert.X509Certificate;
+import java.util.Base64;
 import java.util.List;
 import org.eclipse.milo.opcua.stack.core.security.SecurityPolicy;
 import org.eclipse.milo.opcua.stack.core.transport.TransportProfile;
@@ -14,6 +17,8 @@ import org.eclipse.milo.opcua.stack.core.types.enumerated.MessageSecurityMode;
 import org.eclipse.milo.opcua.stack.core.types.enumerated.UserTokenType;
 import org.eclipse.milo.opcua.stack.core.types.structured.EndpointDescription;
 import org.eclipse.milo.opcua.stack.core.types.structured.UserTokenPolicy;
+import org.eclipse.milo.opcua.stack.core.util.SelfSignedCertificateBuilder;
+import org.eclipse.milo.opcua.stack.core.util.SelfSignedCertificateGenerator;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -67,18 +72,39 @@ class OpcUaClientFactorySecurityTest {
     }
 
     @Test
-    void emptyTrustDirFailsBeforeDiscovery() throws Exception {
+    void emptyTrustDirAllowedOnCommissioningWithValidKeypair() throws Exception {
         Path pki = tempDir.resolve("pki");
         Files.createDirectories(pki.resolve("own"));
         Files.createDirectories(pki.resolve("trusted").resolve("certs"));
-        Files.write(pki.resolve("own").resolve("cert.der"), new byte[] {1, 2, 3});
-        Files.writeString(
-                pki.resolve("own").resolve("private-key.pem"),
-                "-----BEGIN PRIVATE KEY-----\nQQ==\n-----END PRIVATE KEY-----\n");
 
-        assertThatThrownBy(() -> OpcUaPkiMaterial.load(pki.toString()))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("trusted/certs is empty");
+        KeyPair keyPair = SelfSignedCertificateGenerator.generateRsaKeyPair(2048);
+        X509Certificate cert =
+                new SelfSignedCertificateBuilder(keyPair)
+                        .setCommonName("Plant Edge Test Client")
+                        .setApplicationUri("urn:smart-factory:plant-edge-test")
+                        .addDnsName("localhost")
+                        .addIpAddress("127.0.0.1")
+                        .build();
+        Files.write(pki.resolve("own").resolve("cert.der"), cert.getEncoded());
+        String pem =
+                "-----BEGIN PRIVATE KEY-----\n"
+                        + Base64.getMimeEncoder(64, new byte[] {'\n'})
+                                .encodeToString(keyPair.getPrivate().getEncoded())
+                        + "\n-----END PRIVATE KEY-----\n";
+        Files.writeString(pki.resolve("own").resolve("private-key.pem"), pem);
+
+        OpcUaPkiMaterial.Loaded loaded = OpcUaPkiMaterial.load(pki.toString());
+        try {
+            assertThat(loaded.certificate()).isEqualTo(cert);
+            assertThat(loaded.keyPair().getPrivate()).isEqualTo(keyPair.getPrivate());
+            assertThat(loaded.validator()).isNotNull();
+            assertThat(loaded.applicationUri()).isEqualTo("urn:smart-factory:plant-edge-test");
+            assertThat(Files.isDirectory(pki.resolve("rejected"))).isTrue();
+        } finally {
+            if (loaded.trustListCloseable() != null) {
+                loaded.trustListCloseable().close();
+            }
+        }
     }
 
     @Test

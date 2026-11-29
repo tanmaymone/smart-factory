@@ -169,6 +169,19 @@
       <div class="row"><span class="label">Phase</span><span id="opcPhase" class="mono">—</span></div>
       <div class="row"><span class="label">Last error</span><span id="opcError" class="mono">—</span></div>
       <div class="row"><span class="label">Last heartbeat</span><span id="opcHeartbeat" class="mono">—</span></div>
+      <div class="row"><span class="label">Security policy</span><span id="opcPolicy" class="mono">—</span></div>
+      <div class="row"><span class="label">Mode / identity</span><span id="opcModeIdentity" class="mono">—</span></div>
+      <div class="row"><span class="label">Security code</span><span id="opcSecCode" class="mono">—</span></div>
+      <div class="row"><span class="label">Client cert</span><span id="opcClientCert" class="mono">—</span></div>
+      <div style="margin-top:0.75rem;display:flex;gap:0.5rem;flex-wrap:wrap">
+        <button type="button" id="opcReconnectBtn">Retry connect</button>
+      </div>
+    </section>
+
+    <section class="card span-2" id="trustCard">
+      <h2>Trust store / quarantined certificates</h2>
+      <p class="caption">Local-only actions use <span class="mono">X-Edge-Local-Action: 1</span> on <span class="mono">127.0.0.1:8081</span>.</p>
+      <div id="trustRejected"></div>
     </section>
 
     <section class="card" id="mqttCard">
@@ -231,10 +244,23 @@
       if (phase === "UP") return pill(dash(phase), "ok");
       if (phase === "IDLE") return pill(dash(phase), "idle");
       if (phase === "STARTING" || phase === "BACKOFF") return pill(dash(phase), "warn");
+      if (phase === "SECURITY_REJECTED") return pill(dash(phase), "bad");
       return pill(dash(phase), "bad");
     }
 
-    function updateOpcBanner(status, endpoint, phase) {
+    const LOCAL_ACTION = { "X-Edge-Local-Action": "1" };
+
+    async function localPost(path) {
+      const res = await fetch(path, { method: "POST", headers: LOCAL_ACTION });
+      return res.json().catch(() => ({}));
+    }
+
+    async function localDelete(path) {
+      const res = await fetch(path, { method: "DELETE", headers: LOCAL_ACTION });
+      return res.json().catch(() => ({}));
+    }
+
+    function updateOpcBanner(status, endpoint, phase, security, secCode) {
       const banner = document.getElementById("opcBanner");
       if (phase === "IDLE") {
         banner.classList.remove("visible");
@@ -246,12 +272,59 @@
         banner.textContent = "";
         return;
       }
+      if (phase === "SECURITY_REJECTED") {
+        const hint = secCode === "SERVER_CERT_UNTRUSTED"
+          ? " Trust the quarantined server certificate below or copy it into pki-dir/trusted/certs/, then Retry connect."
+          : "";
+        banner.textContent = "OPC UA security rejected (" + dash(secCode) + ")." + hint;
+        banner.classList.add("visible");
+        return;
+      }
+      const policy = security && security.policy && security.policy !== "None" ? security.policy : null;
+      if (policy) {
+        banner.textContent =
+          "OPC UA secured session is not up at " + dash(endpoint)
+          + ". Check PKI, server trust for the edge client cert, and credentials.";
+        banner.classList.add("visible");
+        return;
+      }
       const ep = dash(endpoint);
       banner.textContent =
         "OPC UA server is not live at " + ep
-        + ". Start Prosys OPC UA Simulation Server on this PC (port 53530, security None + Anonymous)."
-        + " This service connects on its own once the port accepts connections.";
+        + ". Start Prosys OPC UA Simulation Server on this PC (port 53530, security None + Anonymous)"
+        + " or configure secured OPC UA under app.opcua.security.*.";
       banner.classList.add("visible");
+    }
+
+    function renderRejectedCerts(rejected) {
+      const el = document.getElementById("trustRejected");
+      const rows = rejected || [];
+      if (rows.length === 0) {
+        el.innerHTML = '<p class="empty">No quarantined certificates</p>';
+        return;
+      }
+      let html = "<table><thead><tr><th>SHA-256</th><th>Subject</th><th>Rejected</th><th></th></tr></thead><tbody>";
+      for (const r of rows) {
+        const thumb = dash(r.thumbprintSha256);
+        html += "<tr><td class='mono'>" + thumb + "</td><td class='mono'>" + dash(r.subject)
+          + "</td><td class='mono'>" + fmtInstant(r.rejectedAt) + "</td><td>"
+          + "<button type='button' data-trust='" + thumb + "'>Trust</button> "
+          + "<button type='button' data-dismiss='" + thumb + "'>Dismiss</button>"
+          + "</td></tr>";
+      }
+      el.innerHTML = html + "</tbody></table>";
+      el.querySelectorAll("[data-trust]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await localPost("/api/edge/security/rejected/" + btn.getAttribute("data-trust") + "/trust");
+          poll();
+        });
+      });
+      el.querySelectorAll("[data-dismiss]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await localDelete("/api/edge/security/rejected/" + btn.getAttribute("data-dismiss"));
+          poll();
+        });
+      });
     }
 
     function boolPill(connected) {
@@ -361,7 +434,17 @@
       document.getElementById("opcPhase").innerHTML = phasePill(o.phase);
       document.getElementById("opcError").textContent = dash(o.lastError);
       document.getElementById("opcHeartbeat").textContent = fmtInstant(o.lastHeartbeatAt);
-      updateOpcBanner(o.status, o.endpointUrl, o.phase);
+      const sec = o.security || {};
+      document.getElementById("opcPolicy").textContent = dash(sec.policy);
+      document.getElementById("opcModeIdentity").textContent =
+        dash(sec.mode) + " · " + dash(sec.identity);
+      document.getElementById("opcSecCode").textContent = dash(o.securityErrorCode);
+      const client = sec.clientCertificate;
+      document.getElementById("opcClientCert").textContent = client
+        ? dash(client.thumbprintSha256) + (client.expired ? " (expired)" : "")
+        : DASH;
+      renderRejectedCerts(sec.rejectedCertificates);
+      updateOpcBanner(o.status, o.endpointUrl, o.phase, sec, o.securityErrorCode);
       document.getElementById("mqttBroker").textContent = dash(m.brokerUrl);
       document.getElementById("mqttTelemetry").innerHTML = statusPill(m.telemetryStatus);
       document.getElementById("mqttCommand").innerHTML = boolPill(!!m.commandSubscriberConnected);
@@ -392,6 +475,11 @@
         note.classList.add("error");
       }
     }
+
+    document.getElementById("opcReconnectBtn").addEventListener("click", async () => {
+      await localPost("/api/edge/opcua/reconnect");
+      poll();
+    });
 
     poll();
     setInterval(poll, 1000);

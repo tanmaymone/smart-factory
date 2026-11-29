@@ -40,6 +40,8 @@ class EdgeDiagnosticsControllerTest {
                                         OpcUaLinkHealth.DISCONNECTED,
                                         "BACKOFF",
                                         "session lost",
+                                        null,
+                                        null,
                                         null),
                                 new EdgeStatusSnapshot.MqttStatus(
                                         "tcp://localhost:1883",

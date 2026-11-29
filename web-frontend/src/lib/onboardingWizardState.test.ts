@@ -22,6 +22,8 @@ describe("SF-M35 onboarding wizard state", () => {
     expect(endpoint.step3Dirty).toBe(true);
     expect(endpoint.wizardGeneration).toBe(saved.wizardGeneration + 1);
     const mode = invalidateFromStep2(saved, { securityMode: "SignAndEncrypt" });
+    const sign = invalidateFromStep2(saved, { securityMode: "Sign" });
+    expect(sign.securityMode).toBe("Sign");
     expect(mode.step3Dirty).toBe(false);
   });
 

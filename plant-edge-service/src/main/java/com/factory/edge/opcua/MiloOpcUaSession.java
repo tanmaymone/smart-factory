@@ -39,6 +39,7 @@ public class MiloOpcUaSession implements OpcUaSession {
     private final AtomicReference<Object> activeReadingToken = new AtomicReference<>();
 
     private OpcUaClient client;
+    private AutoCloseable trustListCloseable;
     private OpcUaSubscription subscription;
     private Map<String, UShort> namespaceIndexByUri = Map.of();
     private LongConsumer onSessionLost;
@@ -205,7 +206,9 @@ public class MiloOpcUaSession implements OpcUaSession {
         sessionLossNotified.set(false);
         long generation = sessionGeneration.incrementAndGet();
         try {
-            client = OpcUaClientFactory.create(properties);
+            OpcUaClientFactory.ClientHandle handle = OpcUaClientFactory.create(properties);
+            client = handle.client();
+            trustListCloseable = handle.trustListCloseable();
             client.addSessionActivityListener(
                     new SessionActivityListener() {
                         @Override
@@ -213,7 +216,7 @@ public class MiloOpcUaSession implements OpcUaSession {
                             notifyLost(generation);
                         }
                     });
-            OpcUaClientFactory.connect(client, properties);
+            OpcUaClientFactory.connect(handle, properties);
         } catch (OpcUaProbeException | IllegalStateException e) {
             closeQuietly();
             throw e;
@@ -336,6 +339,14 @@ public class MiloOpcUaSession implements OpcUaSession {
                 log.debug("Client disconnect during cleanup: {}", e.toString());
             }
             client = null;
+        }
+        if (trustListCloseable != null) {
+            try {
+                trustListCloseable.close();
+            } catch (Exception e) {
+                log.debug("Trust list close during cleanup: {}", e.toString());
+            }
+            trustListCloseable = null;
         }
         onSessionLost = null;
     }

@@ -23,7 +23,7 @@ export type AuthErrorResponse = {
 
 export type RegistryLifecycle = "DRAFT" | "VERIFIED" | "ACTIVE";
 export type SiteStatus = "ONLINE" | "DEGRADED" | "OFFLINE";
-export type SecurityMode = "None" | "SignAndEncrypt";
+export type SecurityMode = "None" | "Sign" | "SignAndEncrypt";
 
 export type Protocol = "OPC_UA" | "S7" | "MODBUS_TCP" | "BACNET_IP";
 export type TagDataType = "FLOAT" | "INT" | "BOOLEAN" | "STRING";
@@ -186,12 +186,22 @@ export type TagDiagnostic = {
   error?: string | null;
 };
 
+export type ProbeSecurityDiagnostic = {
+  negotiatedPolicy?: string | null;
+  identityMode?: string | null;
+  serverCertThumbprint?: string | null;
+  serverCertSubject?: string | null;
+  serverCertQuarantined?: boolean;
+};
+
 export type OnboardingProbeResponse = {
   endpointUrl: string;
   securityMode: string;
   reachable: boolean;
   error: string | null;
   tags: TagDiagnostic[];
+  errorCode?: string | null;
+  security?: ProbeSecurityDiagnostic | null;
 };
 
 export type ConnectionStatus =

@@ -53,6 +53,10 @@ public class OpcUaDiagnosticsSink {
         linkHealth.markReconnectFailed(error);
     }
 
+    void markSecurityRejected(String code, String error) {
+        linkHealth.markSecurityRejected(code, error);
+    }
+
     void onReading(TagReading reading, boolean emitted) {
         linkHealth.heartbeat(Instant.now());
         observations.record(reading, emitted);

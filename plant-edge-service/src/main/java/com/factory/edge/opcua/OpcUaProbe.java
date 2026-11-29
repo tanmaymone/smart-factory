@@ -34,14 +34,18 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
 
     private static final Logger log = LoggerFactory.getLogger(OpcUaProbe.class);
 
-    enum Phase {
+    public enum Phase {
         STOPPED,
         STARTING,
         UP,
         BACKOFF,
+        /** Trust, policy, or credential rejection; waits for operator action or trusted/certs change. */
+        SECURITY_REJECTED,
         /** Connected to nothing on purpose: no desired tags, or every desired tag was rejected. */
         IDLE
     }
+
+    private static final long TRUST_WATCH_INTERVAL_MS = 2_000L;
 
     /** Config-sync collaborators; all null in static mode. */
     record SyncDeps(
@@ -64,10 +68,13 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
     private final boolean ownsScheduler;
     private final SyncDeps deps;
     private final OpcUaReconciler reconciler;
+    private final OpcUaTrustStoreService trustStore;
 
     private final AtomicReference<Phase> phase = new AtomicReference<>(Phase.STOPPED);
     private final AtomicLong backoffMs = new AtomicLong();
+    private final AtomicLong securityRejectGeneration = new AtomicLong();
     private final AtomicReference<ScheduledFuture<?>> pendingReconnect = new AtomicReference<>();
+    private final AtomicReference<ScheduledFuture<?>> pendingTrustWatch = new AtomicReference<>();
     private final AtomicBoolean intentionalClose = new AtomicBoolean();
 
     @Autowired
@@ -80,7 +87,8 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
             EdgeConfigSync sync,
             ActiveTagCatalog catalog,
             EdgeApplyState applyState,
-            CommandDispatcher dispatcher) {
+            CommandDispatcher dispatcher,
+            OpcUaTrustStoreService trustStore) {
         this(
                 properties,
                 session,
@@ -93,7 +101,8 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
                             return t;
                         }),
                 true,
-                new SyncDeps(edgeConfig, sync, catalog, applyState, dispatcher));
+                new SyncDeps(edgeConfig, sync, catalog, applyState, dispatcher),
+                trustStore);
     }
 
     /** Test-visible static-mode constructor with an injectable scheduler. */
@@ -109,7 +118,8 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
                 new OpcUaDiagnosticsSink(),
                 scheduler,
                 false,
-                new SyncDeps(new EdgeConfigProperties(), null, null, null, null));
+                new SyncDeps(new EdgeConfigProperties(), null, null, null, null),
+                null);
     }
 
     OpcUaProbe(
@@ -119,7 +129,8 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
             OpcUaDiagnosticsSink diagnostics,
             ScheduledExecutorService scheduler,
             boolean ownsScheduler,
-            SyncDeps deps) {
+            SyncDeps deps,
+            OpcUaTrustStoreService trustStore) {
         this.properties = properties;
         this.session = session;
         this.diagnostics = diagnostics;
@@ -127,6 +138,7 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
         this.scheduler = scheduler;
         this.ownsScheduler = ownsScheduler;
         this.deps = deps;
+        this.trustStore = trustStore;
         this.backoffMs.set(properties.getReconnectInitialMs());
         this.reconciler =
                 deps.enabled()
@@ -177,10 +189,23 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
             markUp(tags.size());
         } catch (OpcUaUnavailableException e) {
             failToBackoff(e, false);
+        } catch (OpcUaSecurityException e) {
+            phase.set(Phase.STOPPED);
+            diagnostics.markStopped();
+            throw e;
         } catch (RuntimeException e) {
             phase.set(Phase.STOPPED);
             diagnostics.markStopped();
             throw e;
+        }
+    }
+
+    /** Local trust-store API or manual {@code trusted/certs/} promotion. Serialized on {@code opcua-reconnect}. */
+    public void requestSecurityRetry() {
+        try {
+            scheduler.execute(this::securityRetryOnWorker);
+        } catch (RejectedExecutionException e) {
+            log.debug("Security retry not scheduled; probe is shutting down");
         }
     }
 
@@ -208,6 +233,8 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
         phase.set(Phase.STOPPED);
         diagnostics.markStopped();
         cancelPendingReconnect();
+        cancelTrustWatch();
+        securityRejectGeneration.incrementAndGet();
         try {
             session.close();
         } catch (Exception e) {
@@ -234,7 +261,7 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
         return 0;
     }
 
-    Phase currentPhase() {
+    public Phase currentPhase() {
         return phase.get();
     }
 
@@ -286,6 +313,8 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
     /** Empty desired set: close on purpose, stay IDLE, and never schedule a reconnect. */
     void toIdle(boolean closeSession) {
         cancelPendingReconnect();
+        cancelTrustWatch();
+        securityRejectGeneration.incrementAndGet();
         if (closeSession) {
             intentionalClose.set(true);
             try {
@@ -299,7 +328,27 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
         log.info("OPC UA probe IDLE (no active tags) endpoint={}", properties.getEndpointUrl());
     }
 
+    void failToSecurityRejected(OpcUaSecurityException cause) {
+        cancelPendingReconnect();
+        try {
+            session.close();
+        } catch (Exception closeEx) {
+            log.debug("Close after security rejection: {}", closeEx.toString());
+        }
+        long generation = securityRejectGeneration.incrementAndGet();
+        String baseline = trustStore == null ? "" : trustStore.trustedDirectoryDigest();
+        phase.set(Phase.SECURITY_REJECTED);
+        diagnostics.markSecurityRejected(cause.failureCode().name(), cause.getMessage());
+        log.warn(
+                "OPC UA security rejected code={} endpoint={}: {}",
+                cause.failureCode(),
+                properties.getEndpointUrl(),
+                cause.getMessage());
+        scheduleTrustWatch(generation, baseline);
+    }
+
     void failToBackoff(RuntimeException cause, boolean advanceBackoff) {
+        cancelTrustWatch();
         try {
             session.close();
         } catch (Exception closeEx) {
@@ -364,6 +413,33 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
         }
     }
 
+    private void securityRetryOnWorker() {
+        Phase current = phase.get();
+        if (current != Phase.SECURITY_REJECTED && current != Phase.BACKOFF) {
+            return;
+        }
+        cancelTrustWatch();
+        securityRejectGeneration.incrementAndGet();
+        if (phase.compareAndSet(Phase.SECURITY_REJECTED, Phase.STARTING)
+                || phase.compareAndSet(Phase.BACKOFF, Phase.STARTING)) {
+            diagnostics.markStarting();
+            if (reconciler != null) {
+                reconciler.reconnect();
+                return;
+            }
+            List<OpcUaProperties.TagConfig> tags = properties.getTags();
+            try {
+                session.close();
+                session.start(tags, pipeline::accept, this::onSessionLost);
+                markUp(tags.size());
+            } catch (OpcUaSecurityException e) {
+                failToSecurityRejected(e);
+            } catch (RuntimeException e) {
+                failToBackoff(e, true);
+            }
+        }
+    }
+
     private void reconnectAttempt() {
         if (phase.get() == Phase.STOPPED) {
             return;
@@ -381,8 +457,53 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
             session.close();
             session.start(tags, pipeline::accept, this::onSessionLost);
             markUp(tags.size());
+        } catch (OpcUaSecurityException e) {
+            failToSecurityRejected(e);
         } catch (RuntimeException e) {
             failToBackoff(e, true);
+        }
+    }
+
+    private void scheduleTrustWatch(long generation, String baselineDigest) {
+        if (trustStore == null || baselineDigest == null) {
+            return;
+        }
+        cancelTrustWatch();
+        try {
+            pendingTrustWatch.set(
+                    scheduler.scheduleAtFixedRate(
+                            () -> trustWatchTick(generation, baselineDigest),
+                            TRUST_WATCH_INTERVAL_MS,
+                            TRUST_WATCH_INTERVAL_MS,
+                            TimeUnit.MILLISECONDS));
+        } catch (RejectedExecutionException e) {
+            log.debug("Trust watch not scheduled; probe is shutting down");
+        }
+    }
+
+    private void trustWatchTick(long capturedGeneration, String baselineDigest) {
+        try {
+            scheduler.execute(
+                    () -> {
+                        if (phase.get() != Phase.SECURITY_REJECTED
+                                || securityRejectGeneration.get() != capturedGeneration) {
+                            return;
+                        }
+                        String current = trustStore.trustedDirectoryDigest();
+                        if (current.isEmpty() || current.equals(baselineDigest)) {
+                            return;
+                        }
+                        requestSecurityRetry();
+                    });
+        } catch (RejectedExecutionException ignored) {
+            // probe shutting down
+        }
+    }
+
+    private void cancelTrustWatch() {
+        ScheduledFuture<?> future = pendingTrustWatch.getAndSet(null);
+        if (future != null) {
+            future.cancel(false);
         }
     }
 

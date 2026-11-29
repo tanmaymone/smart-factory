@@ -80,6 +80,9 @@ final class OpcUaReconciler {
             applyIdle(desired, classified.rejected());
             return;
         }
+        if (phase == OpcUaProbe.Phase.SECURITY_REJECTED) {
+            return;
+        }
         if (phase == OpcUaProbe.Phase.BACKOFF) {
             return;
         }
@@ -133,6 +136,10 @@ final class OpcUaReconciler {
         try {
             session.close();
             result = session.startLenient(candidates, probe.readingSink(), probe.sessionLostSink());
+        } catch (OpcUaSecurityException e) {
+            catalog.clear();
+            probe.failToSecurityRejected(e);
+            return;
         } catch (RuntimeException e) {
             catalog.clear();
             probe.failToBackoff(e, advanceBackoff);
@@ -169,6 +176,9 @@ final class OpcUaReconciler {
         OpcUaSession.SwapPlan plan;
         try {
             plan = session.prepareSwap(candidates, reseed, probe.readingSink());
+        } catch (OpcUaSecurityException e) {
+            probe.failToSecurityRejected(e);
+            return;
         } catch (RuntimeException e) {
             probe.failToBackoff(e, false);
             return;

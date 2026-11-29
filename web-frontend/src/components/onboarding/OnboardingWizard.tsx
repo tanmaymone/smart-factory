@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { OnboardingStepBody } from "@/components/onboarding/OnboardingStepBody";
 import { OnboardingStepper } from "@/components/onboarding/OnboardingStepper";
 import { ProbeErrorAlert } from "@/components/onboarding/ProbeErrorAlert";
+import { ProbeOutcomeAlert } from "@/components/onboarding/ProbeOutcomeAlert";
 import { Button } from "@/components/ui/button";
 import { runActivation } from "@/lib/onboardingActivate";
 import { buildBatchRows } from "@/lib/onboardingBatch";
@@ -29,6 +30,7 @@ import { saveSiteEntityLabels } from "@/lib/siteEntityLabels";
 import { createLine, createSite, getLine, getSite, importTagsBatch, listRegistryTags } from "@/lib/registryApi";
 import { isValidRegistryNaturalKey } from "@/lib/registryNaturalKey";
 import { parentsLookActive } from "@/lib/catalogSelection";
+import type { OnboardingProbeResponse } from "@/lib/types";
 import type { SiteInfo } from "@/lib/sites";
 import { useOnboardingSmokeStream } from "@/hooks/useOnboardingSmokeStream";
 
@@ -57,6 +59,7 @@ export function OnboardingWizard({
   const [busy, setBusy] = useState<"create" | "save" | "probe" | "activate" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [probeError, setProbeError] = useState<ParsedProbeError | null>(null);
+  const [probeOutcome, setProbeOutcome] = useState<OnboardingProbeResponse | null>(null);
   const [smokeOn, setSmokeOn] = useState(false);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -195,6 +198,7 @@ export function OnboardingWizard({
     const captured = { probeRunId: snapshot.probeRunId, generation: snapshot.wizardGeneration, step3EditRevision: snapshot.step3EditRevision };
     setState(snapshot);
     setBusy("probe");
+    setProbeOutcome(null);
     const result = await postOnboardingProbe({
       endpointUrl: snapshot.endpointUrl.trim(),
       securityMode: snapshot.securityMode,
@@ -203,14 +207,17 @@ export function OnboardingWizard({
     setBusy(null);
     if (!result.ok) {
       setProbeError(result.error);
+      setProbeOutcome(null);
       return;
     }
     setProbeError(null);
+    setProbeOutcome(result.body);
     if (!isStep2Pass(result.body)) {
-      setNotice(result.body.error ?? "The endpoint answered but the namespace table was not read.");
+      setNotice(null);
       return;
     }
     setState((current) => commitProbe(current, captured, {}, {}, true));
+    setProbeOutcome(null);
     setNotice(null);
   };
 
@@ -268,6 +275,7 @@ export function OnboardingWizard({
       <OnboardingStepper step={state.step} disabled={locked} entityLabels={stepEntityLabels} />
       {notice ? <p className="text-sm text-amber-300">{notice}</p> : null}
       <ProbeErrorAlert error={probeError} />
+      <ProbeOutcomeAlert body={probeOutcome} />
       <OnboardingStepBody
         state={state}
         locked={locked}

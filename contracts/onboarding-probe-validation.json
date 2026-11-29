@@ -247,9 +247,9 @@
     "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer" },
     "status": 422,
     "code": "SECURITY_MODE_UNSUPPORTED",
-    "message": "securityMode must be None or SignAndEncrypt",
+    "message": "securityMode must be None, Sign, or SignAndEncrypt",
     "fieldErrors": [
-      { "field": "securityMode", "message": "securityMode must be None or SignAndEncrypt" }
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
     ]
   },
   {
@@ -257,9 +257,9 @@
     "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer", "securityMode": null },
     "status": 422,
     "code": "SECURITY_MODE_UNSUPPORTED",
-    "message": "securityMode must be None or SignAndEncrypt",
+    "message": "securityMode must be None, Sign, or SignAndEncrypt",
     "fieldErrors": [
-      { "field": "securityMode", "message": "securityMode must be None or SignAndEncrypt" }
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
     ]
   },
   {
@@ -267,19 +267,9 @@
     "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer", "securityMode": "" },
     "status": 422,
     "code": "SECURITY_MODE_UNSUPPORTED",
-    "message": "securityMode must be None or SignAndEncrypt",
+    "message": "securityMode must be None, Sign, or SignAndEncrypt",
     "fieldErrors": [
-      { "field": "securityMode", "message": "securityMode must be None or SignAndEncrypt" }
-    ]
-  },
-  {
-    "name": "Sign-unsupported",
-    "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer", "securityMode": "Sign" },
-    "status": 422,
-    "code": "SECURITY_MODE_UNSUPPORTED",
-    "message": "securityMode must be None or SignAndEncrypt",
-    "fieldErrors": [
-      { "field": "securityMode", "message": "securityMode must be None or SignAndEncrypt" }
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
     ]
   },
   {
@@ -287,9 +277,9 @@
     "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer", "securityMode": "none" },
     "status": 422,
     "code": "SECURITY_MODE_UNSUPPORTED",
-    "message": "securityMode must be None or SignAndEncrypt",
+    "message": "securityMode must be None, Sign, or SignAndEncrypt",
     "fieldErrors": [
-      { "field": "securityMode", "message": "securityMode must be None or SignAndEncrypt" }
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
     ]
   },
   {
@@ -297,9 +287,29 @@
     "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer", "securityMode": "NONE" },
     "status": 422,
     "code": "SECURITY_MODE_UNSUPPORTED",
-    "message": "securityMode must be None or SignAndEncrypt",
+    "message": "securityMode must be None, Sign, or SignAndEncrypt",
     "fieldErrors": [
-      { "field": "securityMode", "message": "securityMode must be None or SignAndEncrypt" }
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
+    ]
+  },
+  {
+    "name": "sign-lowercase",
+    "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer", "securityMode": "sign" },
+    "status": 422,
+    "code": "SECURITY_MODE_UNSUPPORTED",
+    "message": "securityMode must be None, Sign, or SignAndEncrypt",
+    "fieldErrors": [
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
+    ]
+  },
+  {
+    "name": "SIGN-uppercase",
+    "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer", "securityMode": "SIGN" },
+    "status": 422,
+    "code": "SECURITY_MODE_UNSUPPORTED",
+    "message": "securityMode must be None, Sign, or SignAndEncrypt",
+    "fieldErrors": [
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
     ]
   },
   {
@@ -307,9 +317,9 @@
     "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer", "securityMode": "signAndEncrypt" },
     "status": 422,
     "code": "SECURITY_MODE_UNSUPPORTED",
-    "message": "securityMode must be None or SignAndEncrypt",
+    "message": "securityMode must be None, Sign, or SignAndEncrypt",
     "fieldErrors": [
-      { "field": "securityMode", "message": "securityMode must be None or SignAndEncrypt" }
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
     ]
   },
   {
@@ -317,9 +327,9 @@
     "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer", "securityMode": "nope" },
     "status": 422,
     "code": "SECURITY_MODE_UNSUPPORTED",
-    "message": "securityMode must be None or SignAndEncrypt",
+    "message": "securityMode must be None, Sign, or SignAndEncrypt",
     "fieldErrors": [
-      { "field": "securityMode", "message": "securityMode must be None or SignAndEncrypt" }
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
     ]
   },
   {
@@ -327,9 +337,9 @@
     "body": { "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer", "securityMode": "1" },
     "status": 422,
     "code": "SECURITY_MODE_UNSUPPORTED",
-    "message": "securityMode must be None or SignAndEncrypt",
+    "message": "securityMode must be None, Sign, or SignAndEncrypt",
     "fieldErrors": [
-      { "field": "securityMode", "message": "securityMode must be None or SignAndEncrypt" }
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
     ]
   },
   {
@@ -375,7 +385,7 @@
     "message": "endpointUrl must be an opc.tcp URI with a host and a valid port",
     "fieldErrors": [
       { "field": "endpointUrl", "message": "endpointUrl must be an opc.tcp URI with a host and a valid port" },
-      { "field": "securityMode", "message": "securityMode must be None or SignAndEncrypt" }
+      { "field": "securityMode", "message": "securityMode must be None, Sign, or SignAndEncrypt" }
     ]
   },
   {

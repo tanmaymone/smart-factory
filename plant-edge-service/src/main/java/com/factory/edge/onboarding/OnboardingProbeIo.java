@@ -69,6 +69,9 @@ final class OnboardingProbeIo {
             throw OnboardingProbeFailure.timedOut();
         } catch (ExecutionException e) {
             future.cancel(true);
+            if (e.getCause() instanceof com.factory.edge.opcua.OpcUaSecurityException security) {
+                throw security;
+            }
             throw OnboardingProbeFailure.of(causeMessage(e));
         } catch (InterruptedException e) {
             future.cancel(true);
