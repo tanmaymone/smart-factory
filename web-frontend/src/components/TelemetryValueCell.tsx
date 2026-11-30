@@ -28,7 +28,7 @@ export function TelemetryValueCell({
   criticalHigh = null,
 }: Props) {
   if (!hasSample) {
-    return <span className="mono font-mono tabular-nums text-slate-500">—</span>;
+    return <span className="mono font-mono tabular-nums text-muted-foreground">—</span>;
   }
   return (
     <div className="flex flex-col gap-0.5">

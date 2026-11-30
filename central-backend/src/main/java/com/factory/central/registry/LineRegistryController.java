@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,9 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class LineRegistryController {
 
     private final LineRegistryService lineRegistryService;
+    private final RegistryScopeDeleteService scopeDeleteService;
 
-    public LineRegistryController(LineRegistryService lineRegistryService) {
+    public LineRegistryController(
+            LineRegistryService lineRegistryService, RegistryScopeDeleteService scopeDeleteService) {
         this.lineRegistryService = lineRegistryService;
+        this.scopeDeleteService = scopeDeleteService;
     }
 
     @GetMapping
@@ -55,5 +59,17 @@ public class LineRegistryController {
             @PathVariable String lineCode,
             @Valid @RequestBody LineUpdateRequest request) {
         return lineRegistryService.update(ActorContextHolder.current(), siteCode, lineCode, request);
+    }
+
+    @PostMapping("/{siteCode}/{lineCode}/delete-preview")
+    public RegistryDeletePreviewResponse deletePreview(
+            @PathVariable String siteCode, @PathVariable String lineCode) {
+        return scopeDeleteService.previewLine(siteCode, lineCode, false);
+    }
+
+    @DeleteMapping("/{siteCode}/{lineCode}")
+    public ResponseEntity<Void> deleteLine(@PathVariable String siteCode, @PathVariable String lineCode) {
+        scopeDeleteService.deleteLine(ActorContextHolder.current(), siteCode, lineCode);
+        return ResponseEntity.noContent().build();
     }
 }

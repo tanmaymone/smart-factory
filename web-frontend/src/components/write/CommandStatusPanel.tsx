@@ -60,7 +60,7 @@ export function CommandStatusPanel({
         "rounded-md border px-3 py-2 text-sm",
         phase === "rejected"
           ? "border-rose-500/40 bg-rose-500/10"
-          : "border-slate-700 bg-slate-950/60",
+          : "border-border bg-background/60",
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -70,7 +70,7 @@ export function CommandStatusPanel({
           </Badge>
         ) : null}
         {commandId ? (
-          <span className="mono font-mono text-xs tabular-nums text-slate-400">
+          <span className="mono font-mono text-sm tabular-nums text-muted-foreground">
             {commandId}
           </span>
         ) : null}
@@ -83,7 +83,7 @@ export function CommandStatusPanel({
             {error.message}
           </p>
           {error.fieldErrors.length > 0 ? (
-            <ul className="list-inside list-disc text-xs text-rose-200/90">
+            <ul className="list-inside list-disc text-sm text-rose-200/90">
               {error.fieldErrors.map((item) => (
                 <li key={`${item.field}:${item.message}`}>
                   <span className="mono font-mono">{item.field}</span>: {item.message}

@@ -10,6 +10,7 @@ import type {
   TagBatchResponse,
   TagMapping,
   TagMappingRequest,
+  RegistryDeletePreview,
 } from "@/lib/types";
 
 function jsonHeaders(): HeadersInit {
@@ -330,4 +331,77 @@ export async function importTagsBatch(
     };
   }
   return { ok: true, body };
+}
+
+export async function previewSiteDelete(
+  siteCode: string,
+  signal?: AbortSignal,
+): Promise<RegistryDeletePreview> {
+  const response = await fetch(
+    `/api/registry/sites/${encodeRegistryPathSegment(siteCode)}/delete-preview`,
+    { method: "POST", headers: jsonHeaders(), ...fetchInit, signal },
+  );
+  const payload = await readJson(response);
+  if (!response.ok) {
+    throw Object.assign(new Error("Delete preview failed"), {
+      ...parseRegistryError(payload),
+      status: response.status,
+    });
+  }
+  return payload as RegistryDeletePreview;
+}
+
+export async function previewLineDelete(
+  siteCode: string,
+  lineCode: string,
+  signal?: AbortSignal,
+): Promise<RegistryDeletePreview> {
+  const path = `/api/registry/lines/${encodeRegistryPathSegment(siteCode)}/${encodeRegistryPathSegment(lineCode)}/delete-preview`;
+  const response = await fetch(path, { method: "POST", headers: jsonHeaders(), ...fetchInit, signal });
+  const payload = await readJson(response);
+  if (!response.ok) {
+    throw Object.assign(new Error("Delete preview failed"), {
+      ...parseRegistryError(payload),
+      status: response.status,
+    });
+  }
+  return payload as RegistryDeletePreview;
+}
+
+export async function deleteRegistrySite(
+  siteCode: string,
+  signal?: AbortSignal,
+): Promise<{ ok: true } | { ok: false; status: number; error: RegistryErrorResponse }> {
+  const response = await fetch(`/api/registry/sites/${encodeRegistryPathSegment(siteCode)}`, {
+    method: "DELETE",
+    headers: jsonHeaders(),
+    ...fetchInit,
+    signal,
+  });
+  if (response.status === 204) return { ok: true };
+  return { ok: false, status: response.status, error: parseRegistryError(await readJson(response)) };
+}
+
+export async function deleteRegistryLine(
+  siteCode: string,
+  lineCode: string,
+  signal?: AbortSignal,
+): Promise<{ ok: true } | { ok: false; status: number; error: RegistryErrorResponse }> {
+  const path = `/api/registry/lines/${encodeRegistryPathSegment(siteCode)}/${encodeRegistryPathSegment(lineCode)}`;
+  const response = await fetch(path, { method: "DELETE", headers: jsonHeaders(), ...fetchInit, signal });
+  if (response.status === 204) return { ok: true };
+  return { ok: false, status: response.status, error: parseRegistryError(await readJson(response)) };
+}
+
+export async function clearRegistryDemoData(
+  signal?: AbortSignal,
+): Promise<{ ok: true } | { ok: false; status: number; error: RegistryErrorResponse }> {
+  const response = await fetch("/api/registry/demo/clear", {
+    method: "POST",
+    headers: jsonHeaders(),
+    ...fetchInit,
+    signal,
+  });
+  if (response.status === 204) return { ok: true };
+  return { ok: false, status: response.status, error: parseRegistryError(await readJson(response)) };
 }

@@ -17,9 +17,9 @@ Next.js rewrites `/api/onboarding/*` to Central (`BACKEND_ORIGIN`).
 
 Domains: `OPC_UA_SECURITY`, `MQTT_BROKER_SECURITY`, `HEARTBEAT_AND_STALENESS`, `TIMESCALEDB_RETENTION`, `EDGE_PROVISIONING`.
 
-Items with `runnableInCurrentRelease: true` are executable in M3.6. Items with `milestoneGate` `M4.1`–`M4.5` are **deferred cutover blockers**—review in `/onboarding` before production.
+All checklist items are runnable against the current stack (broker TLS/ACL, RBAC, OPC UA PKI, heartbeat/staleness, Timescale lifecycle, edge auth). Review each domain in `/onboarding` before production cutover.
 
-Walk the checklist in the UI (`PreCutoverChecklistCard`); local sign-off is stored in `sessionStorage` per site/line.
+Walk the checklist in the UI (`PreCutoverChecklistCard`); sign-off checkboxes persist in `localStorage` per `siteId`.
 
 ## Section 2 — Equipment tag templates
 

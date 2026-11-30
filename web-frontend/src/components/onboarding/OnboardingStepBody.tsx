@@ -13,18 +13,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { EntityLabelPicker } from "@/components/onboarding/EntityLabelPicker";
-import {
-  LINE_LABEL_PRESETS,
-  resolveEntityLabels,
-  SITE_LABEL_PRESETS,
-} from "@/lib/entityLabels";
+import { OnboardingStep1 } from "@/components/onboarding/OnboardingStep1";
+import { resolveEntityLabels } from "@/lib/entityLabels";
+import type { Step1CreatePayload, Step1Mode } from "@/lib/onboardingStep1";
 import { OnboardingStep3Templates } from "@/components/onboarding/OnboardingStep3Templates";
 import { parseTagImport } from "@/lib/onboardingTagImport";
 import type { SiteInfo } from "@/lib/sites";
 import type { SecurityMode } from "@/lib/types";
 import {
-  bumpFieldEdit,
   bumpStep3Edit,
   invalidateFromStep1,
   invalidateFromStep2,
@@ -51,16 +47,10 @@ function OnboardingField({
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
+      {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
       {children}
     </div>
   );
-}
-
-function catalogParents(sites: SiteInfo[], siteId: string, lineId: string) {
-  const site = sites.find((entry) => entry.id === siteId);
-  const line = site?.lines.find((entry) => entry.id === lineId);
-  return { site, line };
 }
 
 export function OnboardingStepBody({
@@ -68,10 +58,16 @@ export function OnboardingStepBody({
   locked,
   sampleCount,
   sites,
+  headerSiteId,
+  headerLineId,
+  step1Mode,
+  registerAnchorSiteId,
   setState,
   setNotice,
-  onCreate,
-  onSaveSiteLabels,
+  onStep1ModeChange,
+  onCreateFromStep1,
+  canManageRegistry,
+  onScopeDeleted,
   onProbe,
   onSave,
   onActivate,
@@ -80,169 +76,55 @@ export function OnboardingStepBody({
   locked: boolean;
   sampleCount: number;
   sites: SiteInfo[];
+  headerSiteId: string;
+  headerLineId: string;
+  step1Mode: Step1Mode;
+  registerAnchorSiteId: string | null;
   setState: (update: (current: WizardState) => WizardState) => void;
   setNotice: (message: string | null) => void;
-  onCreate: (which: "site" | "line") => void;
-  onSaveSiteLabels: () => void;
+  onStep1ModeChange: (mode: Step1Mode) => void;
+  onCreateFromStep1: (payload: Step1CreatePayload) => void;
+  canManageRegistry: boolean;
+  onScopeDeleted: () => void | Promise<void>;
   onProbe: () => void;
   onSave: () => void;
   onActivate: (allowBad: boolean) => void;
 }) {
-  const { site: catalogSite, line: catalogLine } = catalogParents(sites, state.siteId, state.lineId);
   const entityLabels = resolveEntityLabels({
     siteLabel: state.siteLabel,
     lineLabel: state.lineLabel,
   });
-  const siteWord = entityLabels.siteLabel;
-  const lineWord = entityLabels.lineLabel;
-  const siteLower = siteWord.toLowerCase();
-  const lineLower = lineWord.toLowerCase();
   const [importText, setImportText] = useState("");
 
   if (state.step === 1) {
-  const intro = (
-    <p className="text-sm text-slate-400">
-      Register or confirm the {siteLower} and {lineLower} in the central catalog before connecting OPC UA.
-    </p>
-  );
-    const labelsDirty = state.siteLabelDirty || state.lineLabelDirty;
     return (
-      <div className="flex flex-col gap-4">
-        {intro}
-        <div className="grid gap-3 md:grid-cols-2">
-          <EntityLabelPicker
-            id="onb-site-label"
-            title={`${siteWord} word`}
-            presets={SITE_LABEL_PRESETS}
-            value={state.siteLabel}
-            disabled={locked}
-            onChange={(next) => setState((current) => bumpFieldEdit(current, "siteLabel", next))}
-          />
-          <EntityLabelPicker
-            id="onb-line-label"
-            title={`${lineWord} word`}
-            presets={LINE_LABEL_PRESETS}
-            value={state.lineLabel}
-            disabled={locked}
-            onChange={(next) => setState((current) => bumpFieldEdit(current, "lineLabel", next))}
-          />
-        </div>
-        {catalogSite && labelsDirty ? (
-          <Button variant="secondary" className="self-start" disabled={locked} onClick={onSaveSiteLabels}>
-            Save names
-          </Button>
-        ) : null}
-        {catalogSite && catalogLine ? (
-          <p className="rounded-md border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">
-            Selected in catalog:{" "}
-            <span className="font-mono text-slate-200">{state.siteId}</span>
-            {" · "}
-            {catalogSite.name}
-            {catalogSite.lifecycle ? ` (${catalogSite.lifecycle})` : ""}
-            {" — "}
-            <span className="font-mono text-slate-200">{state.lineId}</span>
-            {" · "}
-            {catalogLine.name}
-            {catalogLine.lifecycle ? ` (${catalogLine.lifecycle})` : ""}
-            . Skip create if both already exist.
-          </p>
-        ) : null}
-        <div className="grid gap-4 md:grid-cols-2">
-          <section className="flex flex-col gap-3 rounded-md border border-slate-800 p-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">{siteWord}</h3>
-            <OnboardingField
-              id="onb-site-code"
-              label={`${siteWord} code`}
-              hint="Case-sensitive; must match plant edge EDGE_SITE_ID."
-            >
-              <Input
-                id="onb-site-code"
-                className="mono font-mono"
-                value={state.siteId}
-                disabled={locked}
-                placeholder="INDORE"
-                onChange={(event) =>
-                  setState((current) => invalidateFromStep1(current, event.target.value.trim(), current.lineId))
-                }
-              />
-            </OnboardingField>
-            <OnboardingField
-              id="onb-site-name"
-              label={`${siteWord} name`}
-              hint={`Display name shown in the ${siteLower} switcher.`}
-            >
-              <Input
-                id="onb-site-name"
-                value={state.siteName}
-                disabled={locked}
-                placeholder="Indore Plant"
-                onChange={(event) => setState((current) => bumpFieldEdit(current, "siteName", event.target.value))}
-              />
-            </OnboardingField>
-            <OnboardingField id="onb-site-timezone" label="Timezone" hint="IANA timezone for audit timestamps.">
-              <Input
-                id="onb-site-timezone"
-                value={state.siteTimezone}
-                disabled={locked}
-                placeholder="Asia/Kolkata"
-                onChange={(event) => setState((current) => bumpFieldEdit(current, "siteTimezone", event.target.value))}
-              />
-            </OnboardingField>
-            <Button disabled={locked || Boolean(catalogSite)} onClick={() => onCreate("site")}>
-              {`Create ${siteLower}`}
-            </Button>
-            {catalogSite ? (
-              <p className="text-xs text-slate-500">{`This ${siteLower} code is already in the catalog.`}</p>
-            ) : null}
-          </section>
-          <section className="flex flex-col gap-3 rounded-md border border-slate-800 p-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">{lineWord}</h3>
-            <OnboardingField
-              id="onb-line-code"
-              label={`${lineWord} code`}
-              hint={`Unique ${lineLower} id under this ${siteLower}.`}
-            >
-              <Input
-                id="onb-line-code"
-                className="mono font-mono"
-                value={state.lineId}
-                disabled={locked}
-                placeholder="LINE-01"
-                onChange={(event) =>
-                  setState((current) => invalidateFromStep1(current, current.siteId, event.target.value.trim()))
-                }
-              />
-            </OnboardingField>
-            <OnboardingField
-              id="onb-line-name"
-              label={`${lineWord} name`}
-              hint={`Display name shown in the ${lineLower} switcher.`}
-            >
-              <Input
-                id="onb-line-name"
-                value={state.lineName}
-                disabled={locked}
-                placeholder="Reactor Line 1"
-                onChange={(event) => setState((current) => bumpFieldEdit(current, "lineName", event.target.value))}
-              />
-            </OnboardingField>
-            <Button disabled={locked || !catalogSite || Boolean(catalogLine)} onClick={() => onCreate("line")}>
-              {`Create ${lineLower}`}
-            </Button>
-            {catalogLine ? (
-              <p className="text-xs text-slate-500">{`This ${lineLower} code already exists under the ${siteLower}.`}</p>
-            ) : catalogSite ? null : (
-              <p className="text-xs text-slate-500">{`Create the ${siteLower} first, or pick an existing ${siteLower} in the header.`}</p>
-            )}
-          </section>
-        </div>
-      </div>
+      <OnboardingStep1
+        headerSiteId={headerSiteId}
+        headerLineId={headerLineId}
+        sites={sites}
+        locked={locked}
+        mode={step1Mode}
+        registerAnchorSiteId={registerAnchorSiteId}
+        onModeChange={onStep1ModeChange}
+        entityLabels={entityLabels}
+        onContinue={() =>
+          setState((current) => {
+            if (current.siteId === headerSiteId && current.lineId === headerLineId) {
+              return { ...current, step: 2 };
+            }
+            return { ...invalidateFromStep1(current, headerSiteId, headerLineId), step: 2 };
+          })
+        }
+        onCreate={onCreateFromStep1}
+        canManageRegistry={canManageRegistry}
+        onScopeDeleted={onScopeDeleted}
+      />
     );
   }
   if (state.step === 2) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-slate-400">{STEP_INTRO[2]}</p>
+        <p className="text-sm text-muted-foreground">{STEP_INTRO[2]}</p>
         <OnboardingField
           id="onb-endpoint"
           label="Endpoint URL"
@@ -259,7 +141,7 @@ export function OnboardingStepBody({
         </OnboardingField>
         <div className="flex flex-col gap-1.5">
           <Label>Security mode</Label>
-          <p className="text-xs text-slate-500">
+          <p className="text-sm text-muted-foreground">
             Must match what the OPC UA server advertises (None for Prosys demo; Sign or SignAndEncrypt need PKI on the edge).
           </p>
           <Select
@@ -303,7 +185,7 @@ export function OnboardingStepBody({
     const types = [...new Set(state.drafts.map((row) => row.dataType))].join(", ") || "—";
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-slate-400">{STEP_INTRO[3]}</p>
+        <p className="text-sm text-muted-foreground">{STEP_INTRO[3]}</p>
         <OnboardingStep3Templates
           siteId={state.siteId}
           lineId={state.lineId}
@@ -329,7 +211,7 @@ export function OnboardingStepBody({
             onChange={(event) => applyImportText(event.target.value)}
           />
         </OnboardingField>
-        <p className="font-mono text-xs text-slate-400">
+        <p className="font-mono text-sm text-muted-foreground">
           Summary: {state.drafts.length} rows · types {types} · writable {writableCount}
         </p>
         <div className="flex gap-2">
@@ -342,8 +224,8 @@ export function OnboardingStepBody({
   }
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-slate-400">{STEP_INTRO[4]}</p>
-      <p className="text-xs text-slate-500">
+      <p className="text-sm text-muted-foreground">{STEP_INTRO[4]}</p>
+      <p className="text-sm text-muted-foreground">
         Promotes site, line, and saved tags to ACTIVE when probes pass. Use Activate anyway only for deliberate cutover.
       </p>
       <Button disabled={locked} onClick={() => onActivate(false)}>
@@ -352,7 +234,7 @@ export function OnboardingStepBody({
       <Button disabled={locked} variant="secondary" onClick={() => onActivate(true)}>
         Activate anyway
       </Button>
-      <p className="font-mono text-xs text-slate-400">Live samples: {sampleCount}</p>
+      <p className="font-mono text-sm text-muted-foreground">Live samples: {sampleCount}</p>
       <Link className="text-sm text-cyan-400" href={`/?siteId=${encodeURIComponent(state.siteId)}&lineId=${encodeURIComponent(state.lineId)}`}>
         Open Live Console
       </Link>

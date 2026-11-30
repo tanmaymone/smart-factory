@@ -27,11 +27,11 @@ export function DottedGlowPreviewControls() {
       <button
         type="button"
         onClick={toggleHtmlDark}
-        className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100 hover:bg-slate-800"
+        className="rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground hover:bg-accent"
       >
         {htmlDark ? "Remove dark on <html> (canvas light vars)" : "Add dark on <html> (canvas dark vars)"}
       </button>
-      <p className="text-xs text-slate-400">
+      <p className="text-sm text-muted-foreground">
         Canvas colors follow <code className="font-mono">document.documentElement</code> only,
         not nested <code className="font-mono">.dark</code> wrappers.
       </p>

@@ -20,6 +20,13 @@ public interface EdgeSiteCredentialRepository extends JpaRepository<EdgeSiteCred
 
     @Query(
             """
+            SELECT COUNT(c) FROM EdgeSiteCredentialEntity c
+            WHERE c.siteId = :siteId AND c.revokedAt IS NULL
+            """)
+    long countActiveBySiteId(@Param("siteId") String siteId);
+
+    @Query(
+            """
             SELECT c FROM EdgeSiteCredentialEntity c
             WHERE c.siteId = :siteId AND c.tokenHash = :tokenHash AND c.revokedAt IS NULL
             """)

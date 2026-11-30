@@ -1,0 +1,25 @@
+---
+description: Step order when changing features (question → delete → simplify → speed → automate). Always apply.
+alwaysApply: true
+---
+# Design Philosophy (Process)
+
+**Truths and hard rules:** `architecture.md` §1 *Design Philosophy* + *Key Architectural Guardrails*. Use this file when you **change** code.
+
+## Do these steps in order
+
+1. **Question** — What operator/safety need? Who owns bounds, interlocks, deadband, alarms, retention? Push back on full OPC mirror, LLM setpoints, extra services.
+2. **Delete** — Drop unused paths, tags, duplicate state, dead code **before** tuning. If you almost never put deletions back, delete more.
+3. **Simplify** — Then SQL, memory, UI. Do not optimize code that should not exist.
+4. **Speed up** — Shorter paths that matter: command → audit/ACK, edge reconnect + replay, registry cutover.
+5. **Automate last** — Batching, certs, rule-based alarms OK. No LLM or auto valve/setpoint writes (`production-constraints.mdc`).
+
+Never automate or optimize before delete.
+
+## Before you ship a feature
+
+- [ ] Still one write path, full audit, ordered offline replay.
+- [ ] Named owner for new/changed rules where possible.
+- [ ] Removed something redundant when you could.
+- [ ] Fits small VM limits; telemetry justified (`production-constraints.mdc`).
+- [ ] `architecture.md` updated if topics, APIs, or DB schema changed (`agent-behavior.mdc`).

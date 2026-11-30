@@ -66,7 +66,9 @@ public class LineRegistryService {
         existing.apply(request.name().trim(), nextLifecycle);
         Line saved = lineRepository.save(existing);
         revisionService.bump(saved.getSiteId());
-        if (wasActive && saved.getLifecycle() != RegistryLifecycle.ACTIVE) {
+        if (saved.getLifecycle() == RegistryLifecycle.ARCHIVED) {
+            livenessService.evictScope(saved.getSiteId(), saved.getLineId());
+        } else if (wasActive && saved.getLifecycle() != RegistryLifecycle.ACTIVE) {
             // Parent demotion ⇒ every nested tag on this line is non-live; skip per-tag DB checks.
             livenessService.evictScope(saved.getSiteId(), saved.getLineId());
         }

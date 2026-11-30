@@ -25,16 +25,16 @@ export function WriteSnapshotPanel({
       : "unbounded";
 
   return (
-    <div className="rounded-md border border-slate-800 bg-slate-950/50 px-3 py-2">
-      <p className="text-xs uppercase tracking-wide text-slate-500">
+    <div className="rounded-md border border-border bg-background/50 px-3 py-2">
+      <p className="text-compact uppercase tracking-wide text-muted-foreground">
         Snapshot at open
       </p>
-      <p className="mono font-mono tabular-nums text-slate-100">
+      <p className="mono font-mono tabular-nums text-foreground">
         {formatValue(snapshot?.value, snapshot?.unit ?? "") || "—"}
         {" · quality "}
         {snapshot?.quality ?? "—"}
       </p>
-      <p className="mono font-mono tabular-nums text-slate-400">
+      <p className="mono font-mono tabular-nums text-muted-foreground">
         Bounds {boundsLabel}
       </p>
       {liveDrift ? (
@@ -43,7 +43,7 @@ export function WriteSnapshotPanel({
             "mt-1 mono font-mono tabular-nums",
             liveDrift.quality === "BAD" || liveDrift.quality === "UNCERTAIN"
               ? "text-amber-400"
-              : "text-slate-300",
+              : "text-secondary-foreground",
           )}
         >
           Live now {formatValue(liveDrift.value, liveDrift.unit) || "—"} ·{" "}

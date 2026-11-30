@@ -18,6 +18,28 @@ The platform enables bidirectional communication (read telemetry, execute govern
 
 5. **Noise Reduction:** Edge collectors enforce per-tag deadband / Change-of-Value (COV) filtering to prevent network and disk I/O saturation.
 
+### Design Philosophy
+
+**Why this exists:** Decide *what* the system must never break. “Other SCADA products do X” is not enough—need a clear safety or operator reason.
+
+**Ground rules (the guardrails above implement these)**
+
+- **PLC wins on safety.** Cloud/UI checks and logs; never replace ladder or hardwired interlocks.
+- **Internet fails.** Edge buffers telemetry and replays in order. Cloud is not required to read the plant.
+- **Plant talks to machines; cloud does not.** OPC UA / S7 / Modbus at edge. No PROFINET from the central backend.
+- **Data costs RAM, disk, and network.** Use deadband, retention, pagination. Publish only tags that matter.
+- **Writes can hurt people or equipment.** One path only: auth → min/max → interlocks → audit → MQTT → ACK. No shortcuts.
+
+**Reject the change if it**
+
+- Skips the single write path, drops audit records, or scrambles offline replay order.
+- Adds a service/broker/cache without removing similar complexity or explaining why.
+- Adds lots of moving parts (topics, tables, screens) for a small operator job—remove first, tune later.
+
+**Who owns the rule?** Bounds, interlocks, deadband, alarms, and retention need a **named person** (registry/audit), not “company policy.”
+
+**How to build changes:** `.cursor/rules/design-philosophy.mdc` (step order). This section is only the rules above.
+
 ## 2. High-Level Topology
 
 ```
@@ -186,7 +208,7 @@ smart-factory-platform/
 
 * **Communication:** Native `EventSource` (SSE) for real-time telemetry/alarm/ACK streams; standard `fetch` REST calls for historical charts, tag configuration, and governed write requests.
 
-* **M1.7/M1.8 Live Console:** Query-string site/line (`?siteId=&lineId=`, default `INDORE`/`LINE-01`); generation-scoped REST snapshot (`/api/telemetry/latest` + `/alarms`) plus same-origin fetch SSE (`/api/stream/telemetry` → backend; `TAG_UPDATE`/`ALARM_EVENT`/`COMMAND_UPDATE`); full `TagMapping` join for write affordances; connection pill includes `at-capacity`. Rewrites: `/api/telemetry/*`, `/api/registry/*`, `/api/commands` (+ path). **Shell nav:** collapsible left sidebar — Operations (Live, Audit, Round stub) + Configuration (Registry, Onboarding); slim top bar = site/line + stream pill + user; `?siteId=&lineId=` preserved on nav links.
+* **M1.7/M1.8 Live Console:** Query-string site/line (`?siteId=&lineId=`); URL sync picks first non-`ARCHIVED` catalog pair when params missing/invalid; empty registry leaves params cleared and onboarding Step 1 register-only; generation-scoped REST snapshot (`/api/telemetry/latest` + `/alarms`) plus same-origin fetch SSE (`/api/stream/telemetry` → backend; `TAG_UPDATE`/`ALARM_EVENT`/`COMMAND_UPDATE`); full `TagMapping` join for write affordances; connection pill includes `at-capacity`. Rewrites: `/api/telemetry/*`, `/api/registry/*`, `/api/commands` (+ path). **Shell nav:** collapsible left sidebar — Operations (Live, Audit, Round stub) + Configuration (Registry, Onboarding); slim top bar = site/line + stream pill + user; `?siteId=&lineId=` preserved on nav links.
 
 ## 6. Data Models & Database Schema
 
@@ -202,11 +224,11 @@ smart-factory-platform/
 
    * `status` (ENUM: `ONLINE`, `DEGRADED`, `OFFLINE` — connectivity)
 
-   * `lifecycle` (ENUM: `DRAFT`, `VERIFIED`, `ACTIVE`; V5 default `ACTIVE` for seed; API create default `DRAFT`)
+   * `lifecycle` (ENUM: `DRAFT`, `VERIFIED`, `ACTIVE`, `ARCHIVED`; V5 default `ACTIVE` for seed; API create default `DRAFT`)
 
    * `site_label` / `line_label` (V8, UI-only words per site; default `Site`/`Line`; optional on POST; PUT may change them alone — no `site_config_revisions` bump; omitted on PUT keeps stored; not in edge manifest/`contentHash`)
 
-   * REST: `GET/POST /api/registry/sites`; `GET/PUT /api/registry/sites/{siteCode}` (POST idempotent on `siteCode`: 201 create / 200 existing)
+   * REST: `GET/POST /api/registry/sites`; `GET/PUT /api/registry/sites/{siteCode}` (POST idempotent on `siteCode`: 201 create / 200 existing); `POST /api/registry/sites/{siteCode}/delete-preview` (`REGISTRY_WRITE`); `DELETE /api/registry/sites/{siteCode}` (204 DRAFT-only hard delete, revokes active edge tokens, cascades lines/tags; keeps `telemetry_history` + `command_audit_logs`; 409 `REGISTRY_NOT_DRAFT` | `EDGE_ONLINE` | `LOGBOOK_HISTORY_EXISTS`)
 
 2. **`lines`**:
 
@@ -216,9 +238,13 @@ smart-factory-platform/
 
    * `name` (VARCHAR)
 
-   * `lifecycle` (`DRAFT` / `VERIFIED` / `ACTIVE`; V5)
+   * `lifecycle` (`DRAFT` / `VERIFIED` / `ACTIVE` / `ARCHIVED`; V5)
 
-   * REST: `GET/POST /api/registry/lines`; `GET/PUT /api/registry/lines/{siteCode}/{lineCode}` (POST idempotent on `(siteCode,lineCode)`)
+   * REST: `GET/POST /api/registry/lines`; `GET/PUT /api/registry/lines/{siteCode}/{lineCode}` (POST idempotent on `(siteCode,lineCode)`); `POST .../delete-preview`; `DELETE ...` (204, DRAFT-only; same guards as site delete)
+
+   * `POST /api/registry/demo/clear` (`REGISTRY_WRITE`): removes seed `INDORE`/`PUNE` even when `ACTIVE`; still blocks on `EDGE_ONLINE`; idempotent when absent
+
+   * Hard-delete guard: `LogbookRetentionGuard.readingCount` (M5 replaces `LogbookRetentionGuardNoOp` when `logbook_reading` exists)
 
 3. **`tag_mappings`** (Flyway `V1__registry.sql` + `V2__tag_alarm_thresholds.sql` + V5; unique `(site_id, line_id, tag_code)`):
 
@@ -503,7 +529,7 @@ Follow this exact sequence when scaffolding and implementing features:
 
 * **Step M3.5 — Guided 4-Step Onboarding Wizard in Next.js (UI in place):** `/onboarding` four steps on existing registry + `POST /api/onboarding/probe`. Next rewrite `/api/onboarding/:path*` uses `BACKEND_ORIGIN`. Catalog hook `useRegistryCatalogSelection` (own fetch generation, `cache: 'no-store'`, `catalogError` before zero-line empty) feeds Live, Registry, Audit, and Onboarding; URL ids stay case-sensitive (trim only). Live SSE and Write mount only when site, line, and tag are all `ACTIVE`; feed badge is Pending Activation / No Data Yet / Live / UNCERTAIN / BAD (no M4.4 staleness). Wizard: create accepts only POST 201 (GET or POST 200 is a collision); Step 2 `reachable && error == null`; Step 3 OPC UA batch preserves lifecycle and unedited safety fields and requires a GOOD probe before changing an ACTIVE protocol, address, or endpoint; Step 4 parent-then-tag ACTIVE with `refreshCatalog` before the tag loop when parents changed or the catalog is stale; smoke merges REST latest with SSE `TAG_UPDATE` only (no `SNAPSHOT`). Tests `SF-M35`. Manual Prosys walkthrough for `SITE-TEST` / `REACTOR-01` remains the sign-off.
 
-* **Step M3.6 — Onboarding Playbook & Pre-Cutover Checklist (done):** `com.factory.central.onboarding` CLOSED modulith; classpath catalogs `onboarding/equipment-templates.json` + `onboarding/pre-cutover-checklist.json`. OPEN APIs: `GET /api/onboarding/templates`, `GET /api/onboarding/templates/{templateKey}?format=csv|json&siteId&lineId&endpointUrl&download`, `GET /api/onboarding/checklist` (+ optional `category`) — checklist DTO has **no** `probeEnabled`/`EDGE_BASE_URL`/runtime context. `app.registry.seed-enabled` (`APP_REGISTRY_SEED_ENABLED`, default true) gates `RegistrySeedRunner`. `/onboarding` Step 3 template bar + `PreCutoverChecklistCard`; `PLANT_ONBOARDING_PLAYBOOK.md`. Tests `SF-M36` (`OnboardingTemplateApiIT`, `OnboardingChecklistApiIT`, `ColdStartDryRunIT`, edge `MultiPlantProvisioningIsolationTest`, frontend import/catalog tests).
+* **Step M3.6 — Onboarding Playbook & Pre-Cutover Checklist (done):** `com.factory.central.onboarding` CLOSED modulith; classpath catalogs `onboarding/equipment-templates.json` + `onboarding/pre-cutover-checklist.json` (copy through M4.5 hardened posture). OPEN APIs: `GET /api/onboarding/templates`, `GET /api/onboarding/templates/{templateKey}?format=csv|json&siteId&lineId&endpointUrl&download`, `GET /api/onboarding/checklist` (+ optional `category`) — checklist DTO has **no** `probeEnabled`/`EDGE_BASE_URL`/runtime context. `app.registry.seed-enabled` (`APP_REGISTRY_SEED_ENABLED`, default true in `application.yml` / tests; **false** default in `docker-compose.cloud.yml`; **true** in `docker-compose.dev.yml`) gates `RegistrySeedRunner`. UI: `/onboarding` demo banner + `POST /api/registry/demo/clear`; Step 1 ⋮ delete line/site; `/registry` Sites & Lines panel (lifecycle + type-to-confirm delete preview). `/onboarding` Step 3 template bar + `PreCutoverChecklistCard`: slim progress bar on wizard steps 1–3 (right drawer on Expand), full inline list on step 4; Required/Recommended tags, copyable CLI snippets, verification-details toggle; sign-off `localStorage` `sf-checklist-signoff:{siteId}`; `PLANT_ONBOARDING_PLAYBOOK.md`. Tests `SF-M36` (`OnboardingTemplateApiIT`, `OnboardingChecklistApiIT`, `ColdStartDryRunIT`, edge `MultiPlantProvisioningIsolationTest`, frontend `preCutoverChecklist` + import/catalog tests).
 
 ### Milestone 4: Production Hardening, Reliability & Scale
 

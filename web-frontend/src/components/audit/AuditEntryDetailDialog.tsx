@@ -62,7 +62,7 @@ export function AuditEntryDetailDialog({
             </span>
           </DetailField>
           <DetailField label="Operator reason">
-            <p className="whitespace-pre-wrap text-slate-200">{row.reason}</p>
+            <p className="whitespace-pre-wrap text-foreground">{row.reason}</p>
           </DetailField>
           {row.rejectionReason ? (
             <DetailField label="Rejection">
@@ -72,14 +72,14 @@ export function AuditEntryDetailDialog({
           <DetailField label="Actor">{row.requestedBy}</DetailField>
           {row.ackedAt ? (
             <DetailField label="ACK time">
-              <span className="font-mono tabular-nums text-slate-300">
+              <span className="font-mono tabular-nums text-secondary-foreground">
                 {formatTimestamp(row.ackedAt)}
               </span>
             </DetailField>
           ) : null}
           <DetailField label="Command ID">
             <div className="flex flex-wrap items-center gap-2">
-              <code className="break-all font-mono text-xs tabular-nums text-slate-300">
+              <code className="break-all font-mono text-xs tabular-nums text-secondary-foreground">
                 {row.commandId}
               </code>
               <Button type="button" variant="secondary" size="sm" onClick={() => void copyCommandId()}>
@@ -102,7 +102,7 @@ function DetailField({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+      <span className="text-compact font-medium uppercase tracking-wide text-muted-foreground">
         {label}
       </span>
       {children}

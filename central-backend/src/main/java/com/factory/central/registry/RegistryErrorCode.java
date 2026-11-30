@@ -10,6 +10,9 @@ public final class RegistryErrorCode {
     public static final String SITE_NOT_FOUND = "SITE_NOT_FOUND";
     public static final String LINE_NOT_FOUND = "LINE_NOT_FOUND";
     public static final String TAG_CODE_EXISTS = "TAG_CODE_EXISTS";
+    public static final String REGISTRY_NOT_DRAFT = "REGISTRY_NOT_DRAFT";
+    public static final String EDGE_ONLINE = "EDGE_ONLINE";
+    public static final String LOGBOOK_HISTORY_EXISTS = "LOGBOOK_HISTORY_EXISTS";
 
     private RegistryErrorCode() {}
 }

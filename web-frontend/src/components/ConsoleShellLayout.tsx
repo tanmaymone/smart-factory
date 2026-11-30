@@ -4,6 +4,7 @@ import {
   ConsoleSidebarFallback,
 } from "@/components/ConsoleSidebar";
 import { consoleContentClassName } from "@/components/ScadaConsoleShell";
+import { cn } from "@/lib/utils";
 
 /** Shared chrome: collapsible left nav + main content column. */
 export function ConsoleShellLayout({ children }: { children: ReactNode }) {
@@ -12,7 +13,7 @@ export function ConsoleShellLayout({ children }: { children: ReactNode }) {
       <Suspense fallback={<ConsoleSidebarFallback />}>
         <ConsoleSidebar />
       </Suspense>
-      <div className={consoleContentClassName}>{children}</div>
+      <div className={cn(consoleContentClassName, "scada-grid-bg")}>{children}</div>
     </div>
   );
 }

@@ -263,7 +263,7 @@ export function AuditConsole() {
       />
 
       <div className="flex items-center justify-between gap-2">
-        <p className="font-mono text-xs tabular-nums text-slate-500">
+        <p className="font-mono text-sm tabular-nums text-muted-foreground">
           {paginationLabel} · {PAGE_SIZE} per page
         </p>
         <div className="flex gap-2">
@@ -296,7 +296,7 @@ export function AuditConsoleFallback() {
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
       <ConsolePageTitle>Command Audit Logbook</ConsolePageTitle>
-      <div className="rounded-lg border border-slate-800 bg-slate-900 px-4 py-8 text-center text-sm text-slate-400">
+      <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
         Loading audit log…
       </div>
     </div>

@@ -68,11 +68,11 @@ function NavItem({
 }) {
   const Icon = item.icon;
   const className = cn(
-    "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+    "flex w-full items-center gap-2.5 rounded-md py-2 text-sm font-medium transition-colors",
     active
-      ? "bg-slate-800 text-cyan-400"
-      : "text-slate-400 hover:bg-slate-900 hover:text-slate-200",
-    collapsed && "justify-center px-2",
+      ? "border-l-2 border-primary bg-muted px-2.5 pl-[calc(0.625rem-2px)] text-foreground"
+      : "px-2.5 text-muted-foreground hover:bg-accent hover:text-foreground",
+    collapsed && "justify-center border-l-0 px-2",
   );
 
   const label = (
@@ -88,13 +88,13 @@ function NavItem({
         title={item.disabledReason}
         className={cn(
           className,
-          "cursor-not-allowed opacity-50 hover:bg-transparent hover:text-slate-400",
+          "cursor-not-allowed opacity-50 hover:bg-transparent hover:text-muted-foreground",
         )}
         aria-disabled
       >
         {label}
         {!collapsed ? (
-          <Badge variant="slate" className="ml-auto shrink-0 text-[10px] uppercase">
+          <Badge variant="slate" className="ml-auto shrink-0 text-compact uppercase">
             Soon
           </Badge>
         ) : null}
@@ -112,10 +112,10 @@ function NavItem({
 export function ConsoleSidebarFallback() {
   return (
     <aside
-      className="flex w-56 shrink-0 flex-col border-r border-slate-800 bg-slate-950"
+      className="sticky top-0 flex h-screen w-56 shrink-0 flex-col self-start border-r border-sidebar-border bg-sidebar"
       aria-hidden
     >
-      <div className="h-14 border-b border-slate-800" />
+      <div className="h-14 border-b border-border" />
     </aside>
   );
 }
@@ -134,20 +134,20 @@ export function ConsoleSidebar() {
   return (
     <aside
       className={cn(
-        "flex shrink-0 flex-col border-r border-slate-800 bg-slate-950 transition-[width] duration-200",
+        "sticky top-0 flex h-screen shrink-0 flex-col self-start border-r border-sidebar-border bg-sidebar transition-[width] duration-200",
         collapsed ? "w-[4.25rem]" : "w-56",
       )}
     >
       <div
         className={cn(
-          "flex h-14 shrink-0 items-center border-b border-slate-800",
+          "flex h-14 shrink-0 items-center border-b border-border",
           collapsed ? "justify-center px-2" : "gap-2.5 px-3",
         )}
       >
         <Link href={`/${qs}`} className="flex items-center gap-2.5" title="Smart Factory">
           <BrandLogo priority className="h-7 w-7 shrink-0" />
           {!collapsed ? (
-            <span className="text-xs font-semibold tracking-wide text-slate-100">
+            <span className="font-display text-xs font-semibold uppercase tracking-wider text-foreground">
               SMART FACTORY
             </span>
           ) : null}
@@ -158,11 +158,11 @@ export function ConsoleSidebar() {
         {CONSOLE_NAV_GROUPS.map((group) => (
           <div key={group.id} className="flex flex-col gap-1">
             {!collapsed ? (
-              <p className="px-2.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-slate-500">
+              <p className="font-display px-2.5 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 {group.label}
               </p>
             ) : (
-              <div className="mx-auto h-px w-6 bg-slate-800" aria-hidden />
+              <div className="mx-auto h-px w-6 bg-border" aria-hidden />
             )}
             {group.items.map((item) => {
               const active = item.href
@@ -183,13 +183,13 @@ export function ConsoleSidebar() {
         ))}
       </nav>
 
-      <div className="border-t border-slate-800 p-2">
+      <div className="border-t border-border p-2">
         <Button
           type="button"
           variant="ghost"
           size="sm"
           className={cn(
-            "w-full text-slate-400 hover:text-slate-200",
+            "w-full text-muted-foreground hover:text-foreground",
             collapsed ? "px-0" : "justify-start",
           )}
           onClick={toggle}

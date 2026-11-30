@@ -11,7 +11,7 @@ export function CommandStatusPill({ status }: { status: string }) {
   return (
     <Badge
       variant={commandStatusVariant(status)}
-      className={cn("font-mono text-[11px] uppercase tracking-wide", commandStatusPillClass(status))}
+      className={cn("font-mono text-compact uppercase tracking-wide", commandStatusPillClass(status))}
     >
       {status}
     </Badge>

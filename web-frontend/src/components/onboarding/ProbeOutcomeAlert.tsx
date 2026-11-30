@@ -12,16 +12,16 @@ export function ProbeOutcomeAlert({ body }: { body: OnboardingProbeResponse | nu
       role="alert"
     >
       {body.errorCode ? (
-        <p className="font-mono text-xs tabular-nums text-rose-300">{body.errorCode}</p>
+        <p className="font-mono text-sm tabular-nums text-rose-300">{body.errorCode}</p>
       ) : null}
       <p>{copy}</p>
       {body.security?.serverCertThumbprint ? (
-        <p className="mt-1 font-mono text-xs tabular-nums text-slate-400">
+        <p className="mt-1 font-mono text-sm tabular-nums text-muted-foreground">
           Server cert SHA-256: {body.security.serverCertThumbprint}
         </p>
       ) : null}
       {body.security?.negotiatedPolicy ? (
-        <p className="font-mono text-xs text-slate-500">Policy: {body.security.negotiatedPolicy}</p>
+        <p className="font-mono text-sm text-muted-foreground">Policy: {body.security.negotiatedPolicy}</p>
       ) : null}
     </div>
   );

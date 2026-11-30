@@ -21,7 +21,19 @@ export type AuthErrorResponse = {
   fieldErrors: { field: string; message: string }[];
 };
 
-export type RegistryLifecycle = "DRAFT" | "VERIFIED" | "ACTIVE";
+export type RegistryLifecycle = "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
+
+export type RegistryDeletePreview = {
+  siteCode: string;
+  lineCode: string | null;
+  lifecycle: RegistryLifecycle;
+  lineCount: number;
+  tagCount: number;
+  activeEdgeTokenCount: number;
+  edgeOnline: boolean;
+  logbookReadingCount: number;
+  blockers: string[];
+};
 export type SiteStatus = "ONLINE" | "DEGRADED" | "OFFLINE";
 export type SecurityMode = "None" | "Sign" | "SignAndEncrypt";
 
@@ -393,7 +405,7 @@ export type PreCutoverChecklistItem = {
   title: string;
   description: string;
   verificationMethod: string;
-  verificationCommand: string;
+  verificationCommand: string | null;
   passCriteria: string;
   severity: "CUTOVER_BLOCKER" | "DEV_ADVISORY";
   runnableInCurrentRelease: boolean;

@@ -59,7 +59,7 @@ export function TagValueRangeBar({
   addBand(warningHigh, criticalHigh, "bg-rose-500/25");
 
   return (
-    <div className="relative mt-1 h-1 w-full min-w-[5rem] max-w-[8rem] overflow-hidden rounded-full bg-slate-800">
+    <div className="relative mt-1 h-1 w-full min-w-[5rem] max-w-[8rem] overflow-hidden rounded-full bg-accent">
       {bands.map((band, i) => (
         <span
           key={i}

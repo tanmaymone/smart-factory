@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
+import { StatusLedBadge } from "@/components/ui/status-led-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatTimestamp, formatValue } from "@/lib/format";
@@ -16,13 +17,13 @@ export function AlarmBanner({
 }) {
   if (alarms.length === 0) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-4 py-2 text-sm text-slate-400">
+      <div className="flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm text-muted-foreground">
         <Badge variant="slate" className="font-mono tabular-nums">
           0
         </Badge>
-        <span>
-          Active Alarms — <span className="text-emerald-400/90">All tags within bounds</span>
-        </span>
+        <StatusLedBadge tone="good" className="font-normal normal-case tracking-normal">
+          All tags within bounds
+        </StatusLedBadge>
       </div>
     );
   }
@@ -42,12 +43,12 @@ export function AlarmBanner({
             <div
               key={alarm.tagCode}
               className={cn(
-                "flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800 bg-slate-950/60 px-3 py-2 border-l-4",
+                "flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background/60 px-3 py-2 border-l-4",
                 critical ? "border-l-rose-500 glow-red border-rose-500/40" : "border-l-amber-500",
               )}
             >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="mono font-mono text-sm tabular-nums text-slate-100">
+                <span className="mono font-mono text-sm tabular-nums text-foreground">
                   {alarm.tagCode}
                 </span>
                 <Badge variant={critical ? "rose" : "amber"}>{alarm.severity}</Badge>
@@ -56,7 +57,7 @@ export function AlarmBanner({
                 ) : null}
                 {alarm.alarmFrozen ? <Badge variant="amber">Frozen</Badge> : null}
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-sm text-slate-400">
+              <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                 <span className="mono font-mono tabular-nums text-cyan-400">
                   {formatValue(alarm.alarmValue ?? alarm.value, "")}
                 </span>

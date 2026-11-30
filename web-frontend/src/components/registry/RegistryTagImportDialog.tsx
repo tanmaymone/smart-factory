@@ -98,8 +98,8 @@ export function RegistryTagImportDialog({
         <DialogHeader>
           <DialogTitle>Import tags</DialogTitle>
           <DialogDescription>
-            Paste JSON or CSV for site <span className="font-mono text-slate-300">{siteId}</span> /{" "}
-            <span className="font-mono text-slate-300">{lineId}</span>. Rows default to DRAFT via batch
+            Paste JSON or CSV for site <span className="font-mono text-secondary-foreground">{siteId}</span> /{" "}
+            <span className="font-mono text-secondary-foreground">{lineId}</span>. Rows default to DRAFT via batch
             upsert. Include <span className="font-mono">endpointUrl</span> per row when not in the file.
           </DialogDescription>
         </DialogHeader>
@@ -126,7 +126,7 @@ export function RegistryTagImportDialog({
                 applyText(await file.text());
               }}
             />
-            <span className="self-center font-mono text-xs text-slate-400">
+            <span className="self-center font-mono text-sm text-muted-foreground">
               Parsed: {drafts.length} row{drafts.length === 1 ? "" : "s"}
             </span>
           </div>
@@ -137,9 +137,9 @@ export function RegistryTagImportDialog({
             placeholder='[{"tagCode":"TEMP_101", ...}] or CSV with batch header'
             onChange={(event) => applyText(event.target.value)}
           />
-          {parseError ? <p className="text-xs text-rose-400">{parseError}</p> : null}
+          {parseError ? <p className="text-sm text-rose-400">{parseError}</p> : null}
           {notice ? (
-            <p className={notice.tone === "ok" ? "text-xs text-emerald-400" : "text-xs text-rose-400"}>
+            <p className={notice.tone === "ok" ? "text-sm text-emerald-400" : "text-sm text-rose-400"}>
               {notice.text}
             </p>
           ) : null}

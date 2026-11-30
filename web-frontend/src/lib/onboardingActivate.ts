@@ -24,7 +24,7 @@ export type ActivateHooks = {
   catalogLineActive: boolean;
   catalogError: boolean;
   allowBad: boolean;
-  refreshCatalog: () => Promise<void>;
+  refreshCatalog: () => Promise<unknown>;
   onActivated: (codes: string[]) => void;
 };
 

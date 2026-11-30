@@ -104,7 +104,7 @@ export function RegistryTagForm({
                 {error.message}
               </p>
             ) : null}
-            <ul className="mt-1 list-inside list-disc text-xs">
+            <ul className="mt-1 list-inside list-disc text-sm">
               {[...clientIssues, ...(error?.fieldErrors ?? [])].map((item) => (
                 <li key={`${item.field}:${item.message}`}>
                   <span className="mono font-mono">{item.field}</span>: {item.message}

@@ -42,14 +42,14 @@ export function RegistryTagFilters({
   onImport?: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/80 px-4 py-3">
+    <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-border bg-card/80 px-4 py-3">
       <div className="flex flex-wrap items-end gap-3">
         {onOpenScopeSettings ? (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="mb-0.5 h-9 w-9 px-0 text-slate-400 hover:text-slate-100"
+            className="mb-0.5 h-9 w-9 px-0 text-muted-foreground hover:text-foreground"
             aria-label="Scope display words"
             onClick={onOpenScopeSettings}
           >

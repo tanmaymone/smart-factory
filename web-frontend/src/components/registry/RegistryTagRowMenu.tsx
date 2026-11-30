@@ -81,12 +81,12 @@ export function RegistryTagRowMenu({ onDelete }: Props) {
         id={menuId}
         role="menu"
         style={menuStyle}
-        className="rounded-lg border border-slate-800 bg-slate-950 py-1 shadow-lg"
+        className="rounded-lg border border-border bg-background py-1 "
       >
         <button
           type="button"
           role="menuitem"
-          className="w-full px-3 py-2 text-left text-xs text-rose-400 hover:bg-rose-500/10"
+          className="w-full px-3 py-2 text-left text-sm text-rose-400 hover:bg-rose-500/10"
           onClick={() => {
             setOpen(false);
             onDelete();
@@ -103,8 +103,8 @@ export function RegistryTagRowMenu({ onDelete }: Props) {
         ref={triggerRef}
         type="button"
         className={cn(
-          "inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400",
-          "hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-500/50",
+          "inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground",
+          "hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
         )}
         aria-haspopup="menu"
         aria-expanded={open}

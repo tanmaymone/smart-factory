@@ -1,31 +1,63 @@
 ---
-description: SCADA dark-slate styling paired selectively with shadcn/ui and Aceternity UI components
+description: SCADA carbon/graphite industrial styling with shadcn/ui (Palette 1)
 globs: ["**/*.tsx", "**/*.css"]
 alwaysApply: true
 ---
 
 # SCADA UI System Rule (shadcn/ui + Aceternity UI)
 
-## 1. Visual Tokens & Fonts
-- Default to the dark slate SCADA aesthetic (`bg-slate-950` ground, `bg-slate-900` elevated panels, `border-slate-800` hairline borders, `text-slate-100` primary text, `text-slate-400` secondary labels).
-- Load **Inter** for general UI text and **JetBrains Mono** for telemetry figures, counters, IDs, and logs. Always apply `font-mono tabular-nums` to live or numeric readouts so digits do not shift horizontally during updates.
-- Preserve semantic status colors consistently:
-  - **Cyan** (`cyan-400`/`500`): Primary process curve / AI telemetry
-  - **Indigo** (`indigo-400`/`500`): Secondary setpoint / manual control
-  - **Amber** (`amber-400`/`500`): Warnings, countdowns, secondary flow/rule targets
-  - **Emerald** (`emerald-400`/`500`): Connected, nominal, rule-enforced states
-  - **Rose/Red** (`rose-500`/`red-500`): Faults, threshold breaches, critical alarms
-- Define `.glow-green`, `.glow-amber`, `.glow-red`, and `.glow-blue` box-shadow utilities and apply them sparingly on active status badges or critical alerts rather than every card.
+## 1. Visual Tokens & Fonts (Carbon Graphite + Machined Titanium)
+
+- **Canvas:** `bg-background` (`#0A0B0D`). **Cards/panels:** `bg-card` (`#121418`). **Sidebar rail:** `bg-sidebar` (`#07080A`) with `border-sidebar-border` (`#232830`).
+- **Chrome text:** `text-foreground` (`#E6EAF0`), `text-muted-foreground` (`#96A0B0`). **Hairline borders:** `border-border` (`#262B33`); focus/hover emphasis `border-border-emphasis` (`#3F4756`).
+- **Primary actions:** titanium — `bg-primary text-primary-foreground` (`#E6EAF0` on `#0A0B0D`). **Never** solid cyan/teal button fills for navigation or routine CTAs.
+- **Main console canvas:** optional `.scada-grid-bg` (24px technical line grid) behind content; sidebar stays solid darker panel.
+- Load **Saira** (`font-sans`), **Chakra Petch** (`font-display`, uppercase tracking on headings/primary buttons/badges), **JetBrains Mono** (`font-mono` / `.mono`) with `tabular-nums slashed-zero` on telemetry readouts.
+- Prefer **2px** radius (`--radius-sm/md/lg` in `@theme`); avoid pill curves on control surfaces.
+- **Plant edge diagnostics** (`plant-edge-service/src/main/resources/static/index.html`): same Palette 1 CSS vars + fonts; offline WAN falls back to system faces.
+
+### Typography (control-room scale)
+
+Tokens in `globals.css` `@theme`: `text-xs` 12px (hard floor), `text-compact` 13px, `text-sm` 14px body.
+
+| Role | Utility |
+|------|---------|
+| Page title | `text-2xl font-semibold tracking-wide font-display` |
+| Sidebar nav | `text-sm font-medium` |
+| Sidebar section labels | `text-xs font-medium` |
+| Top bar / compact triggers | `text-sm` or `text-compact` |
+| Body, helpers, banners | `text-sm` |
+| Badges, sm buttons, table headers | `text-compact` (via primitives) |
+| Mono IDs | `text-sm font-mono` |
+| Micro footers only | `text-xs` — never `text-[10px]` / `text-[11px]` |
+
+### Reserve color for machine states (ISA-101)
+
+| State | Treatment |
+|-------|-----------|
+| Normal (ACTIVE, GOOD, ACKED, ONLINE, Live) | Neutral badge + **6px square LED dot** (`#22C55E`) — use `StatusLedBadge` / `statusGood`. No `glow-green` on nominal. |
+| Warning (WARNING, STALE, BACKOFF, …) | Amber text, `1px` amber border, ~10% amber tint (`statusWarn`). |
+| Fault (CRITICAL, BAD, OFFLINE, …) | Rose tint or solid alert; `glow-red` / `glow-amber` only for real problems. |
+| Inactive (IDLE, DRAFT, …) | `statusIdle` / zinc-muted text, dashed or hairline border. |
+
+### Telemetry vs chrome
+
+- **Cyan** (`cyan-400`/`500`): **process curves, live tag values, AI telemetry only** — not sidebar, buttons, or steppers.
+- **Indigo:** secondary setpoints / manual control where used.
+
+Define `.glow-green`, `.glow-amber`, `.glow-red`, `.glow-blue` in `@layer components`; use **sparingly** and **not** for nominal green states.
 
 ## 2. Component Selection (shadcn/ui First, Aceternity Only When Needed)
-- **Use `shadcn/ui` by default** for functional control-room UI: cards, sliders, buttons, badges, switches, selects, dialogs, tabs, tables, and sheets. Style them with the dark slate tokens above rather than introducing conflicting light/pastel themes.
-- **Use Aceternity UI selectively** only when visual depth or motion genuinely helps scannability or hierarchy (e.g., spotlight/border-beam cards for active AI/rule status, subtle grid/dot backgrounds on hero/overview surfaces, or smooth layout transitions).
-- **Do NOT use Aceternity UI** for high-frequency telemetry readouts, dense data tables, sliders, or log terminals where heavy animations or extra DOM wrappers could hurt readability or render performance.
+
+- **Use `shadcn/ui` by default** for control-room UI; style with carbon tokens above.
+- **Aceternity UI** only when motion/depth helps scannability (not on high-frequency telemetry tables).
+- **No drop shadows** on industrial panels — crisp `1px` borders instead.
 
 ## 3. Tailwind v4 & CSS Layer Hygiene
-- When using Tailwind v4 (`@import "tailwindcss";`), wrap custom classes (`.mono`, `.glow-green`, `.glow-amber`, `.glow-red`, `.glow-blue`) inside `@layer components` and register font/theme tokens cleanly instead of relying on unlayered CSS rules or CDN `<script>` tags that can override `shadcn/ui` utilities.
-- Keep `1px` borders and subtle glow/blur accents restrained so control panels stay crisp under continuous real-time updates.
+
+- Semantic colors live in `web-frontend/src/app/globals.css` (`:root` + `@theme inline`).
+- Custom utilities (`.mono`, `.scada-grid-bg`, glows) inside `@layer components`.
 
 ## 4. High-Frequency Telemetry & Re-render Isolation
-- Keep high-frequency (`1s` or faster tick) telemetry state isolated in small leaf components (such as individual KPI readouts, countdown timers, or chart series) rather than storing tick state at the top-level dashboard or wrapping ticking containers in heavy Aceternity animation components.
-- Avoid triggering expensive layout/spotlight animations on every telemetry tick; re-render only the specific readout or chart series that changed.
+
+- Isolate 1s+ tick state in leaf components; avoid animating whole containers on every telemetry update.

@@ -106,10 +106,10 @@ export function UserAccountMenu({ displayName, role, onSignOut }: Props) {
         id={menuId}
         role="menu"
         style={menuStyle}
-        className="rounded-lg border border-slate-800 bg-slate-950 p-3 shadow-lg"
+        className="rounded-lg border border-border bg-background p-3 "
       >
-        <p className="truncate text-sm font-medium text-slate-100">{displayName}</p>
-        <Badge variant="slate" className="mt-2 font-mono text-[10px] uppercase">
+        <p className="truncate text-sm font-medium text-foreground">{displayName}</p>
+        <Badge variant="slate" className="mt-2 font-mono text-compact uppercase">
           {role}
         </Badge>
         <Button
@@ -137,21 +137,21 @@ export function UserAccountMenu({ displayName, role, onSignOut }: Props) {
         aria-expanded={open}
         aria-controls={menuId}
         className={cn(
-          "flex h-8 items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-2 text-xs font-medium text-slate-200",
-          "hover:bg-slate-800/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-500/50",
+          "flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card/80 px-2 text-sm font-medium text-foreground",
+          "hover:bg-accent/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
         )}
         onClick={() => setOpen((value) => !value)}
       >
         <span
           aria-hidden
-          className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-800 font-mono text-[10px] text-cyan-400"
+          className="flex h-6 w-6 items-center justify-center rounded-md bg-accent font-mono text-compact text-cyan-400"
         >
           {monogram}
         </span>
         <span className="hidden max-w-[7rem] truncate sm:inline">{displayName}</span>
         <ChevronDown
           className={cn(
-            "h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform",
+            "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform",
             open && "rotate-180",
           )}
         />

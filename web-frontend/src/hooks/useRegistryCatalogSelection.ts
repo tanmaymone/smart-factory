@@ -6,6 +6,7 @@ import { listLines, listSites } from "@/lib/registryApi";
 import { normalizeLineCode, normalizeSiteCode } from "@/lib/registryNormalize";
 import { DEFAULT_LINE_LABEL, DEFAULT_SITE_LABEL } from "@/lib/entityLabels";
 import {
+  catalogForNavigation,
   resolveSelection,
   type LineInfo,
   type Selection,
@@ -53,18 +54,21 @@ export function useRegistryCatalogSelection() {
   const [catalogError, setCatalogError] = useState(false);
   const fetchGeneration = useRef(0);
 
-  const refreshCatalog = useCallback(async () => {
+  const refreshCatalog = useCallback(async (): Promise<SiteInfo[]> => {
     const generation = fetchGeneration.current + 1;
     fetchGeneration.current = generation;
     try {
       const siteRows = await listSites();
       const lineRows = await listLines();
-      if (fetchGeneration.current !== generation) return;
-      setSites(toCatalog(siteRows, lineRows));
+      if (fetchGeneration.current !== generation) return [];
+      const nextCatalog = toCatalog(siteRows, lineRows);
+      setSites(nextCatalog);
       setCatalogError(false);
+      return nextCatalog;
     } catch {
-      if (fetchGeneration.current !== generation) return;
+      if (fetchGeneration.current !== generation) return [];
       setCatalogError(true);
+      return [];
     } finally {
       if (fetchGeneration.current === generation) setCatalogLoading(false);
     }
@@ -76,8 +80,9 @@ export function useRegistryCatalogSelection() {
 
   const rawSite = searchParams.get("siteId");
   const rawLine = searchParams.get("lineId");
-  const selection = resolveSelection(rawSite, rawLine, sites);
-  const site = sites.find((entry) => entry.id === selection.siteId);
+  const navCatalog = catalogForNavigation(sites);
+  const selection = resolveSelection(rawSite, rawLine, navCatalog);
+  const site = navCatalog.find((entry) => entry.id === selection.siteId);
   const line = site?.lines.find((entry) => entry.id === selection.lineId);
   const hasValidLineSelection = Boolean(site && line);
   const preserveUrl = catalogError && Boolean(rawSite && rawLine);
@@ -85,7 +90,7 @@ export function useRegistryCatalogSelection() {
   useEffect(() => {
     if (catalogLoading || preserveUrl) return;
     if (!hasValidLineSelection) {
-      if (sites.length === 0) return;
+      if (navCatalog.length === 0) return;
       if (!rawSite && !rawLine) return;
     }
     if (rawSite === selection.siteId && rawLine === selection.lineId) return;
@@ -97,7 +102,7 @@ export function useRegistryCatalogSelection() {
     catalogLoading,
     preserveUrl,
     hasValidLineSelection,
-    sites.length,
+    navCatalog.length,
     rawSite,
     rawLine,
     selection.siteId,
@@ -108,21 +113,42 @@ export function useRegistryCatalogSelection() {
   ]);
 
   const replaceSelection = (siteId: string, lineId: string) => {
-    const next = resolveSelection(siteId, lineId, sites);
+    const next = resolveSelection(siteId, lineId, catalogForNavigation(sites));
     const params = new URLSearchParams(searchParams.toString());
     params.set("siteId", next.siteId);
     params.set("lineId", next.lineId);
     router.replace(`${pathname}?${params.toString()}`);
   };
 
+  const clearSelection = () => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("siteId");
+    params.delete("lineId");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname);
+  };
+
+  const advanceAfterScopeDelete = async () => {
+    const fresh = await refreshCatalog();
+    const nav = catalogForNavigation(fresh);
+    if (nav.length === 0) {
+      clearSelection();
+      return;
+    }
+    const next = resolveSelection(selection.siteId, selection.lineId, nav);
+    replaceSelection(next.siteId, next.lineId);
+  };
+
   return {
     selection: selection as Selection,
     sites,
-    catalog: sites.filter((entry) => entry.lines.length > 0),
+    catalog: navCatalog,
     catalogLoading,
     catalogError,
     hasValidLineSelection,
     refreshCatalog,
     replaceSelection,
+    clearSelection,
+    advanceAfterScopeDelete,
   };
 }

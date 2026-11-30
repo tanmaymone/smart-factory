@@ -107,8 +107,8 @@ function EquipmentTemplateBar(props: {
   onFilePick: (text: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-slate-800 bg-slate-950/50 p-3">
-      <p className="text-xs uppercase tracking-wide text-slate-400">Equipment tag templates</p>
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-background/50 p-3">
+      <p className="text-compact uppercase tracking-wide text-muted-foreground">Equipment tag templates</p>
       <div className="flex flex-wrap items-center gap-2">
         <Select
           value={props.templateKey}
@@ -157,8 +157,8 @@ function EquipmentTemplateBar(props: {
           }}
         />
       </div>
-      <div className="flex flex-wrap gap-2 font-mono text-xs text-slate-400">
-        <Badge variant="slate" className="border-slate-700 text-slate-300">
+      <div className="flex flex-wrap gap-2 font-mono text-sm text-muted-foreground">
+        <Badge variant="slate" className="border-border text-secondary-foreground">
           Parsed: {props.draftCount}
         </Badge>
         {props.selected ? (

@@ -91,7 +91,7 @@ export function RegistryTagFormFields({
         <Label htmlFor="endpoint">Endpoint URL</Label>
         <Input
           id="endpoint"
-          className="mono font-mono text-xs"
+          className="mono font-mono text-sm"
           value={form.endpointUrl}
           onChange={(e) => onPatch("endpointUrl", e.target.value)}
           disabled={submitting}

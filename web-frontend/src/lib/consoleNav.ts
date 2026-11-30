@@ -29,7 +29,7 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
       { href: "/", label: "Live Console", icon: Activity },
       { href: "/audit", label: "Audit Logbook", icon: FileText },
       {
-        label: "Round Logbook",
+        label: "Round Log",
         icon: ClipboardList,
         disabled: true,
         disabledReason: "Shipping in Milestone 5",

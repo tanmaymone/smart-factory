@@ -4,7 +4,7 @@ alwaysApply: true
 ---
 # Agent Rules
 
-- **Architecture context:** Read `.cursor/architecture.md` before broad exploration — single token-optimized map of stack, topology, data flow, MQTT topics (`site/{siteId}/line/{lineId}/...`), protocols, and egress.
+- **Architecture context:** Read `.cursor/architecture.md` before broad exploration — single token-optimized map of stack, topology, data flow, MQTT topics (`site/{siteId}/line/{lineId}/...`), protocols, and egress. For new features/refactors, follow `design-philosophy.mdc`; hard rules in `architecture.md` §1 *Design Philosophy*.
 - **Tokens are constrained:** Limit file reads. Do not read entire files >200 lines; use targeted symbol search instead.
 - **Code generation:** Output only modified blocks, no full-file rewrites. Break multi-file refactors into single-file steps.
 - **Execution:** Delete dead code before optimizing. Run tools concurrently when safe.

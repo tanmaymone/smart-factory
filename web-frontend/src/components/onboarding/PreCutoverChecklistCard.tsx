@@ -1,38 +1,52 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Badge } from "@/components/ui/badge";
+import { PreCutoverChecklistList } from "@/components/onboarding/PreCutoverChecklistList";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
-  CHECKLIST_CATEGORY_ORDER,
-  checklistCategoryLabel,
-  fetchPreCutoverChecklist,
-} from "@/lib/onboardingCatalogApi";
-import type { ChecklistCategory, PreCutoverChecklistItem } from "@/lib/types";
-
-const SIGN_OFF_KEY = "sf-m36-checklist-signoff";
-
-function signOffStorageKey(siteId: string, lineId: string): string {
-  return `${SIGN_OFF_KEY}:${siteId}:${lineId}`;
-}
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { fetchPreCutoverChecklist } from "@/lib/onboardingCatalogApi";
+import {
+  checklistProgress,
+  loadChecklistSignOff,
+  saveChecklistSignOff,
+  type ChecklistFilterMode,
+} from "@/lib/preCutoverChecklist";
+import type { PreCutoverChecklistItem } from "@/lib/types";
 
 export function PreCutoverChecklistCard({
   siteId,
   lineId,
+  wizardStep,
 }: {
   siteId: string;
   lineId: string;
+  wizardStep: 1 | 2 | 3 | 4;
 }) {
-  const [open, setOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [inlineOpen, setInlineOpen] = useState(wizardStep === 4);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<PreCutoverChecklistItem[]>([]);
   const [signed, setSigned] = useState<Record<string, boolean>>({});
+  const [filter, setFilter] = useState<ChecklistFilterMode>("all");
 
   useEffect(() => {
-    const raw = sessionStorage.getItem(signOffStorageKey(siteId, lineId));
-    setSigned(raw ? (JSON.parse(raw) as Record<string, boolean>) : {});
+    if (wizardStep === 4) {
+      setInlineOpen(true);
+    } else {
+      setInlineOpen(false);
+      setDrawerOpen(false);
+    }
+  }, [wizardStep]);
+
+  useEffect(() => {
+    setSigned(loadChecklistSignOff(siteId, lineId));
   }, [siteId, lineId]);
 
   useEffect(() => {
@@ -56,129 +70,78 @@ export function PreCutoverChecklistCard({
     };
   }, []);
 
-  const grouped = useMemo(() => {
-    const map = new Map<ChecklistCategory, PreCutoverChecklistItem[]>();
-    for (const category of CHECKLIST_CATEGORY_ORDER) {
-      map.set(category, []);
-    }
-    for (const item of items) {
-      const bucket = map.get(item.category) ?? [];
-      bucket.push(item);
-      map.set(item.category, bucket);
-    }
-    return map;
-  }, [items]);
+  const progress = useMemo(() => checklistProgress(items, signed), [items, signed]);
 
   const toggleSignOff = (id: string, checked: boolean) => {
     setSigned((current) => {
       const next = { ...current, [id]: checked };
-      sessionStorage.setItem(signOffStorageKey(siteId, lineId), JSON.stringify(next));
+      saveChecklistSignOff(siteId, next);
       return next;
     });
   };
 
-  return (
-    <section className="rounded-lg border border-slate-800 bg-slate-900/60 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <ChecklistCardTitle open={open} />
-        <Button type="button" variant="secondary" size="sm" onClick={() => setOpen((value) => !value)}>
-          {open ? "Collapse" : "Expand"}
-        </Button>
-      </div>
-      {open ? (
-        <div className="mt-4 flex flex-col gap-4">
-          {loading ? <p className="text-sm text-slate-400">Loading checklist…</p> : null}
-          {error ? <p className="text-sm text-rose-400">{error}</p> : null}
-          {!loading && !error
-            ? CHECKLIST_CATEGORY_ORDER.map((category) => {
-                const rows = grouped.get(category) ?? [];
-                if (rows.length === 0) return null;
-                return (
-                  <ChecklistDomainSection
-                    key={category}
-                    label={checklistCategoryLabel(category)}
-                    rows={rows}
-                    signed={signed}
-                    onToggle={toggleSignOff}
-                  />
-                );
-              })
-            : null}
-        </div>
-      ) : null}
-    </section>
-  );
-}
+  const progressLabel = `Pre-cutover checklist · ${progress.checked} / ${progress.total} verified`;
 
-function ChecklistCardTitle({ open }: { open: boolean }) {
-  return (
-    <div>
-      <h2 className="text-sm font-semibold text-slate-100">Pre-cutover checklist</h2>
-      <p className="text-xs text-slate-500">
-        {open ? "Five domains — runnable M3.6 checks vs. M4.x cutover gates" : "Collapsed"}
-      </p>
-    </div>
-  );
-}
+  const listProps = {
+    items,
+    signed,
+    filter,
+    onFilterChange: setFilter,
+    onToggle: toggleSignOff,
+    loading,
+    error,
+  };
 
-function ChecklistDomainSection({
-  label,
-  rows,
-  signed,
-  onToggle,
-}: {
-  label: string;
-  rows: PreCutoverChecklistItem[];
-  signed: Record<string, boolean>;
-  onToggle: (id: string, checked: boolean) => void;
-}) {
+  const showInline = wizardStep === 4 && inlineOpen;
+  const showSlimOnly = !showInline && !drawerOpen;
+
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</p>
-      <ul className="flex flex-col gap-3">
-        {rows.map((item) => (
-          <li
-            key={item.id}
-            className="rounded-md border border-slate-800 bg-slate-950/50 p-3"
-          >
-            <div className="flex flex-wrap items-start gap-2">
-              <Checkbox
-                id={`chk-${item.id}`}
-                checked={Boolean(signed[item.id])}
-                onCheckedChange={(value) => onToggle(item.id, value === true)}
-              />
-              <div className="min-w-0 flex-1">
-                <label htmlFor={`chk-${item.id}`} className="text-sm text-slate-100">
-                  {item.title}
-                </label>
-                <p className="mt-1 text-xs text-slate-500">{item.description}</p>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {item.runnableInCurrentRelease ? (
-                  <Badge className="border-emerald-500/40 bg-emerald-500/10 text-emerald-400">
-                    Runnable M3.6
-                  </Badge>
-                ) : (
-                  <Badge className="border-amber-500/40 bg-amber-500/10 text-amber-400">
-                    {item.milestoneGate ?? "M4 gate"}
-                  </Badge>
-                )}
-                {item.severity === "CUTOVER_BLOCKER" ? (
-                  <Badge className="border-rose-500/40 bg-rose-500/10 text-rose-400">Cutover blocker</Badge>
-                ) : null}
-              </div>
-            </div>
-            {item.verificationCommand ? (
-              <pre className="mono mt-2 overflow-x-auto rounded border border-slate-800 bg-slate-950 p-2 font-mono text-[11px] text-cyan-400">
-                {item.verificationCommand}
-              </pre>
-            ) : null}
-            <p className="mt-2 text-xs text-slate-500">
-              <span className="text-slate-400">Dev:</span> {item.currentDevPosture}
+    <>
+      <section className="rounded-lg border border-border bg-card/60 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">{progressLabel}</h2>
+            <p className="text-sm text-muted-foreground">
+              {wizardStep === 4
+                ? "Complete required checks before activation."
+                : "Reference anytime — wizard stays in view."}
             </p>
-          </li>
-        ))}
-      </ul>
-    </div>
+          </div>
+          {wizardStep < 4 ? (
+            <Button type="button" variant="secondary" size="sm" onClick={() => setDrawerOpen(true)}>
+              Expand
+            </Button>
+          ) : inlineOpen ? (
+            <Button type="button" variant="secondary" size="sm" onClick={() => setInlineOpen(false)}>
+              Collapse
+            </Button>
+          ) : (
+            <Button type="button" variant="secondary" size="sm" onClick={() => setInlineOpen(true)}>
+              Expand
+            </Button>
+          )}
+        </div>
+        {showInline ? (
+          <div className="mt-4 flex flex-col gap-4">
+            <PreCutoverChecklistList {...listProps} />
+          </div>
+        ) : null}
+        {showSlimOnly && wizardStep < 4 ? (
+          <p className="mt-2 text-xs text-muted-foreground">Collapsed — use Expand for the full checklist.</p>
+        ) : null}
+      </section>
+
+      <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <DialogContent className="left-auto right-0 top-0 h-full max-h-full w-[min(100%,28rem)] max-w-none translate-x-0 translate-y-0 flex-col rounded-none rounded-l-lg border-border">
+          <DialogHeader>
+            <DialogTitle>{progressLabel}</DialogTitle>
+            <DialogDescription>Five domains to verify before production cutover.</DialogDescription>
+          </DialogHeader>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+            <PreCutoverChecklistList {...listProps} />
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

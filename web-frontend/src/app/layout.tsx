@@ -1,16 +1,24 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Chakra_Petch, JetBrains_Mono, Saira } from "next/font/google";
 import { AuthProvider } from "@/components/AuthProvider";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-inter",
+const chakraPetch = Chakra_Petch({
   subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-chakra-petch",
+});
+
+const saira = Saira({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-saira",
 });
 
 const jetbrains = JetBrains_Mono({
-  variable: "--font-jetbrains",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-jetbrains",
 });
 
 export const metadata: Metadata = {
@@ -20,34 +28,13 @@ export const metadata: Metadata = {
   title: "Smart Factory · Live Console",
   description: "Multi-site live telemetry and alarm console",
   icons: {
-    icon: [
-      {
-        url: "/favicon-light.png",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/favicon-dark.png",
-        media: "(prefers-color-scheme: dark)",
-      },
-      { url: "/favicon-dark.png" },
-      { url: "/favicon.ico", sizes: "any" },
-    ],
-    apple: [
-      {
-        url: "/apple-touch-icon-light.png",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/apple-touch-icon-dark.png",
-        media: "(prefers-color-scheme: dark)",
-      },
-      { url: "/apple-touch-icon-dark.png" },
-    ],
+    icon: { url: "/smart-factory-logo.png", type: "image/png" },
+    apple: "/smart-factory-logo.png",
   },
   openGraph: {
     images: [
       {
-        url: "/smart-factory-logo-solid.png",
+        url: "/smart-factory-logo.png",
         alt: "Smart Factory",
       },
     ],
@@ -58,9 +45,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrains.variable} dark h-full antialiased`}
+      className={`${chakraPetch.variable} ${saira.variable} ${jetbrains.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full bg-background text-slate-100">
+      <body className="min-h-full bg-background font-sans text-foreground">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

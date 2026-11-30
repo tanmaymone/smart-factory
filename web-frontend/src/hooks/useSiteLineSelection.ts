@@ -13,5 +13,7 @@ export function useSiteLineSelection() {
     hasValidLineSelection: catalog.hasValidLineSelection,
     refreshCatalog: catalog.refreshCatalog,
     sites: catalog.sites,
+    clearSelection: catalog.clearSelection,
+    advanceAfterScopeDelete: catalog.advanceAfterScopeDelete,
   };
 }

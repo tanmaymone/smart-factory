@@ -156,7 +156,7 @@ export function WriteCommandModal({
           <DialogTitle>Governed write</DialogTitle>
           <DialogDescription>
             Confirm setpoint for{" "}
-            <span className="mono font-mono text-slate-200">{row?.tagCode}</span>
+            <span className="mono font-mono text-foreground">{row?.tagCode}</span>
           </DialogDescription>
         </DialogHeader>
 
@@ -169,7 +169,7 @@ export function WriteCommandModal({
           />
           <div className="flex flex-col gap-1.5">
             <Label>Operator</Label>
-            <p className="mono font-mono tabular-nums text-sm text-slate-200">
+            <p className="mono font-mono tabular-nums text-sm text-foreground">
               {operatorId || "—"}
             </p>
           </div>
@@ -183,7 +183,7 @@ export function WriteCommandModal({
               placeholder="Why is this write required?"
             />
           </div>
-          <label className="flex items-start gap-2 text-slate-300">
+          <label className="flex items-start gap-2 text-secondary-foreground">
             <Checkbox
               checked={confirmed}
               onCheckedChange={(value) => setConfirmed(value === true)}

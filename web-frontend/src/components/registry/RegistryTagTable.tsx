@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { StatusLedBadge } from "@/components/ui/status-led-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -82,7 +83,7 @@ export function RegistryTagTable({
           <TableBody>
             {tags.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-8 text-center text-slate-400">
+                <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                   {emptyMessage}
                 </TableCell>
               </TableRow>
@@ -91,29 +92,31 @@ export function RegistryTagTable({
                 <TableRow key={tag.id}>
                   <TableCell>
                     <div className="flex flex-col gap-0.5">
-                      <span className="mono font-mono text-sm tabular-nums text-slate-100">
+                      <span className="mono font-mono text-sm tabular-nums text-foreground">
                         {tag.tagCode}
                       </span>
-                      <span className="text-xs text-slate-400">{tag.description}</span>
+                      <span className="text-sm text-muted-foreground">{tag.description}</span>
                       <LifecycleBadge lifecycle={tag.lifecycle} />
                     </div>
                   </TableCell>
-                  <TableCell className="mono font-mono text-slate-300">
+                  <TableCell className="mono font-mono text-secondary-foreground">
                     {tag.protocol}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <RegistryAddressCell address={tag.externalAddress} />
                   </TableCell>
-                  <TableCell className="mono font-mono tabular-nums text-slate-300">
+                  <TableCell className="mono font-mono tabular-nums text-secondary-foreground">
                     {tag.minValue ?? "—"} … {tag.maxValue ?? "—"}
                   </TableCell>
-                  <TableCell className="mono font-mono tabular-nums text-slate-300">
+                  <TableCell className="mono font-mono tabular-nums text-secondary-foreground">
                     {tag.deadband}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={tag.writable ? "emerald" : "slate"}>
-                      {tag.writable ? "writable" : "read-only"}
-                    </Badge>
+                    {tag.writable ? (
+                      <StatusLedBadge tone="good">writable</StatusLedBadge>
+                    ) : (
+                      <Badge variant="slate">read-only</Badge>
+                    )}
                   </TableCell>
                   <TableCell>
                     {onEdit && onDelete ? (
@@ -124,7 +127,7 @@ export function RegistryTagTable({
                         <RegistryTagRowMenu onDelete={() => setPending(tag)} />
                       </div>
                     ) : (
-                      <span className="text-slate-600">—</span>
+                      <span className="text-muted-foreground">—</span>
                     )}
                   </TableCell>
                 </TableRow>
@@ -146,7 +149,7 @@ export function RegistryTagTable({
             <DialogTitle>Delete tag</DialogTitle>
             <DialogDescription>
               Remove{" "}
-              <span className="mono font-mono tabular-nums text-slate-200">
+              <span className="mono font-mono tabular-nums text-foreground">
                 {pending?.tagCode}
               </span>{" "}
               from the registry. Stored history and the command audit log stay.

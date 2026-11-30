@@ -15,7 +15,7 @@ type Props = {
   siteId: string;
   siteLabel: string;
   lineLabel: string;
-  onSaved: () => Promise<void>;
+  onSaved: () => void | Promise<void>;
 };
 
 export function RegistryScopeSettingsDialog({

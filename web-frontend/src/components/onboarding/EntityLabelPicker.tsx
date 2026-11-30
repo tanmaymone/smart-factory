@@ -28,11 +28,11 @@ export function EntityLabelPicker({ id, title, presets, value, disabled, onChang
   const customInvalid = mode === CUSTOM && value.trim().length > 0 && !entityLabelPatternOk(value);
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-slate-800 bg-slate-950/40 p-3">
-      <Label htmlFor={`${id}-preset`} className="text-xs uppercase tracking-wide text-slate-400">
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-background/40 p-3">
+      <Label htmlFor={`${id}-preset`} className="uppercase tracking-wide text-muted-foreground">
         {title}
       </Label>
-      <p className="text-xs text-slate-500">What you call this level in the control room (not the code id).</p>
+      <p className="text-sm text-muted-foreground">What you call this level in the control room (not the code id).</p>
       <Select
         value={mode}
         disabled={disabled}
@@ -67,7 +67,7 @@ export function EntityLabelPicker({ id, title, presets, value, disabled, onChang
         />
       ) : null}
       {customInvalid ? (
-        <p className="text-xs text-rose-400">Use 2–24 letters; spaces or hyphens between words only.</p>
+        <p className="text-sm text-rose-400">Use 2–24 letters; spaces or hyphens between words only.</p>
       ) : null}
     </div>
   );

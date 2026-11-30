@@ -1,0 +1,99 @@
+package com.factory.central.registry;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.factory.central.access.ActorContext;
+import com.factory.central.access.EdgeSiteCredentialRepository;
+import com.factory.central.cache.EdgeHealthCache;
+import com.factory.central.cache.StalenessProperties;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@Tag("SF-REG-DELETE")
+@ExtendWith(MockitoExtension.class)
+class RegistryScopeDeleteServiceTest {
+
+    @Mock
+    private SiteRepository siteRepository;
+
+    @Mock
+    private LineRepository lineRepository;
+
+    @Mock
+    private TagMappingRepository tagMappingRepository;
+
+    @Mock
+    private EdgeSiteCredentialRepository credentialRepository;
+
+    @Mock
+    private RegistryLivenessService livenessService;
+
+    @Mock
+    private SiteConfigRevisionService revisionService;
+
+    @Mock
+    private EdgeHealthCache edgeHealthCache;
+
+    @Mock
+    private LogbookRetentionGuard logbookRetentionGuard;
+
+    private RegistryScopeDeleteService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new RegistryScopeDeleteService(
+                siteRepository,
+                lineRepository,
+                tagMappingRepository,
+                credentialRepository,
+                livenessService,
+                revisionService,
+                edgeHealthCache,
+                new StalenessProperties(),
+                logbookRetentionGuard,
+                java.time.Clock.systemUTC());
+    }
+
+    @Test
+    void previewSiteFlagsActiveLifecycle() {
+        Site site = new Site("TEST", "Test", "UTC", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE, null, null);
+        when(siteRepository.findById("TEST")).thenReturn(Optional.of(site));
+        when(lineRepository.countBySiteId("TEST")).thenReturn(1L);
+        when(tagMappingRepository.countBySiteId("TEST")).thenReturn(2L);
+        when(credentialRepository.countActiveBySiteId("TEST")).thenReturn(0L);
+        when(edgeHealthCache.get("TEST")).thenReturn(Optional.empty());
+        when(logbookRetentionGuard.readingCount(eq("TEST"), any())).thenReturn(0L);
+
+        RegistryDeletePreviewResponse preview = service.previewSite("TEST", false);
+        assertThat(preview.blockers()).contains(RegistryErrorCode.REGISTRY_NOT_DRAFT);
+    }
+
+    @Test
+    void deleteLineRejectsActive() {
+        Line line = new Line("TEST", "LINE-A", "Line A", RegistryLifecycle.ACTIVE);
+        when(lineRepository.findById(new LineId("TEST", "LINE-A"))).thenReturn(Optional.of(line));
+        when(tagMappingRepository.countBySiteIdAndLineId("TEST", "LINE-A")).thenReturn(0L);
+        when(credentialRepository.countActiveBySiteId("TEST")).thenReturn(0L);
+        when(edgeHealthCache.get("TEST")).thenReturn(Optional.empty());
+        when(logbookRetentionGuard.readingCount("TEST", "LINE-A")).thenReturn(0L);
+
+        assertThatThrownBy(() -> service.deleteLine(ActorContext.anonymous(), "TEST", "LINE-A"))
+                .isInstanceOf(RegistryException.class)
+                .extracting(ex -> ((RegistryException) ex).getCode())
+                .isEqualTo(RegistryErrorCode.REGISTRY_NOT_DRAFT);
+
+        verify(lineRepository, never()).delete(any());
+    }
+}

@@ -38,7 +38,7 @@ function Sparkline({ values }: { values: number[] }) {
 
   if (!path) {
     return (
-      <p className="text-xs text-slate-500">Not enough numeric points for a trend.</p>
+      <p className="text-sm text-muted-foreground">Not enough numeric points for a trend.</p>
     );
   }
 
@@ -119,7 +119,7 @@ export function TelemetryTrendSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="fixed right-0 top-0 h-full max-h-full w-[min(100%,28rem)] translate-x-0 translate-y-0 rounded-none border-l border-slate-800">
+      <DialogContent className="fixed right-0 top-0 h-full max-h-full w-[min(100%,28rem)] translate-x-0 translate-y-0 rounded-none border-l border-border">
         <DialogHeader>
           <DialogTitle className="font-mono tabular-nums">
             {row?.tagCode ?? "Tag trend"}
@@ -129,23 +129,23 @@ export function TelemetryTrendSheet({
           </DialogDescription>
         </DialogHeader>
         {status === "loading" ? (
-          <p className="text-sm text-slate-400">Loading history…</p>
+          <p className="text-sm text-muted-foreground">Loading history…</p>
         ) : null}
         {status === "error" && message ? (
           <p className="text-sm text-amber-400">{message}</p>
         ) : null}
         {status === "ok" ? (
           <div className="flex flex-col gap-4">
-            <div className="rounded-md border border-slate-800 bg-slate-950/60 p-3">
+            <div className="rounded-md border border-border bg-background/60 p-3">
               <Sparkline values={spark} />
             </div>
-            <ul className="max-h-[50vh] space-y-1 overflow-y-auto text-xs">
+            <ul className="max-h-[50vh] space-y-1 overflow-y-auto text-sm">
               {recent.map((point) => (
                 <li
                   key={point.time}
-                  className="flex justify-between gap-2 font-mono tabular-nums text-slate-300"
+                  className="flex justify-between gap-2 font-mono tabular-nums text-secondary-foreground"
                 >
-                  <span className="text-slate-500">{formatTimestamp(point.time)}</span>
+                  <span className="text-muted-foreground">{formatTimestamp(point.time)}</span>
                   <span className="text-cyan-400">
                     {formatValue(
                       point.numericValue ?? point.booleanValue ?? point.stringValue,

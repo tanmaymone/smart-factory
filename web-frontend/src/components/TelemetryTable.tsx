@@ -77,7 +77,7 @@ export function TelemetryTable({
           <TableBody>
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={colSpan} className="py-8 text-center text-slate-400">
+                <TableCell colSpan={colSpan} className="py-8 text-center text-muted-foreground">
                   No tags for this site and line yet.
                 </TableCell>
               </TableRow>
@@ -88,7 +88,7 @@ export function TelemetryTable({
                   id={telemetryRowDomId(row.tagCode)}
                   className={cn(
                     row.hasSample && onRowOpenTrend
-                      ? "cursor-pointer hover:bg-slate-900/80"
+                      ? "cursor-pointer hover:bg-card/80"
                       : undefined,
                     highlightTagCode === row.tagCode
                       ? "ring-1 ring-inset ring-cyan-500/50"
@@ -102,10 +102,10 @@ export function TelemetryTable({
                 >
                   <TableCell>
                     <div className="flex flex-col gap-0.5">
-                      <span className="mono font-mono text-sm tabular-nums text-slate-100">
+                      <span className="mono font-mono text-sm tabular-nums text-foreground">
                         {row.tagCode}
                       </span>
-                      <span className="text-xs text-slate-400">
+                      <span className="text-sm text-muted-foreground">
                         {row.description || (row.registered ? "" : "Unregistered")}
                       </span>
                     </div>
@@ -134,7 +134,7 @@ export function TelemetryTable({
                       edgeHealth={edgeHealth}
                     />
                   </TableCell>
-                  <TableCell className="mono font-mono tabular-nums text-slate-300">
+                  <TableCell className="mono font-mono tabular-nums text-secondary-foreground">
                     {formatDeadband(row.deadband)}
                   </TableCell>
                   <TableCell>
@@ -153,7 +153,7 @@ export function TelemetryTable({
                           Write
                         </Button>
                       ) : (
-                        <span className="text-slate-600">—</span>
+                        <span className="text-muted-foreground">—</span>
                       )}
                     </TableCell>
                   ) : null}

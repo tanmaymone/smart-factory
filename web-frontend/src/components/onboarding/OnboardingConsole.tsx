@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ConsoleHeader, ConsoleHeaderFallback } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
@@ -8,6 +9,7 @@ import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
 
 export function OnboardingConsole() {
   const catalog = useSiteLineSelection();
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeader
@@ -16,6 +18,7 @@ export function OnboardingConsole() {
         lineId={catalog.selection.lineId}
         onSiteChange={(siteId) => catalog.replaceSelection(siteId, catalog.selection.lineId)}
         onLineChange={(lineId) => catalog.replaceSelection(catalog.selection.siteId, lineId)}
+        showStream={wizardStep === 4}
       />
       <ConsolePageTitle>Plant Onboarding</ConsolePageTitle>
       <OnboardingWizard
@@ -25,10 +28,13 @@ export function OnboardingConsole() {
         refreshCatalog={catalog.refreshCatalog}
         catalogError={catalog.catalogError}
         replaceSelection={catalog.replaceSelection}
+        onScopeDeleted={catalog.advanceAfterScopeDelete}
+        onStepChange={setWizardStep}
       />
       <PreCutoverChecklistCard
         siteId={catalog.selection.siteId}
         lineId={catalog.selection.lineId}
+        wizardStep={wizardStep}
       />
     </div>
   );
@@ -39,7 +45,7 @@ export function OnboardingConsoleFallback() {
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
       <ConsolePageTitle>Plant Onboarding</ConsolePageTitle>
-      <p className="text-sm text-slate-400">Loading onboarding…</p>
+      <p className="text-sm text-muted-foreground">Loading onboarding…</p>
     </div>
   );
 }

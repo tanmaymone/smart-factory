@@ -40,7 +40,7 @@ export function AuditFilters({
   onCustomToChange: (value: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900/80 px-4 py-3">
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card/80 px-4 py-3">
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex min-w-[11rem] flex-col gap-1.5">
           <Label>Date range</Label>

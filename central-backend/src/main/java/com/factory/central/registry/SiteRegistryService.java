@@ -94,7 +94,9 @@ public class SiteRegistryService {
         if (registryFieldsChanged) {
             revisionService.bump(saved.getId());
         }
-        if (wasActive && saved.getLifecycle() != RegistryLifecycle.ACTIVE) {
+        if (saved.getLifecycle() == RegistryLifecycle.ARCHIVED) {
+            livenessService.evictScope(saved.getId(), null);
+        } else if (wasActive && saved.getLifecycle() != RegistryLifecycle.ACTIVE) {
             // Parent demotion ⇒ every nested tag is non-live; skip per-tag DB checks.
             livenessService.evictScope(saved.getId(), null);
         }

@@ -16,7 +16,7 @@ type Props = {
   siteLabel: string;
   lineLabel: string;
   disabled?: boolean;
-  onSaved: () => Promise<void>;
+  onSaved: () => void | Promise<void>;
 };
 
 export function RegistryScopeLabelsForm({
@@ -59,8 +59,8 @@ export function RegistryScopeLabelsForm({
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-xs text-slate-500">
-        Vocabulary for site <span className="font-mono text-slate-300">{siteId}</span> in the header and tables. Codes
+      <p className="text-sm text-muted-foreground">
+        Vocabulary for site <span className="font-mono text-secondary-foreground">{siteId}</span> in the header and tables. Codes
         and MQTT paths stay <span className="font-mono">siteId</span> / <span className="font-mono">lineId</span>.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
@@ -82,7 +82,7 @@ export function RegistryScopeLabelsForm({
         />
       </div>
       {notice ? (
-        <p className={notice.tone === "ok" ? "text-xs text-emerald-400" : "text-xs text-rose-400"}>{notice.text}</p>
+        <p className={notice.tone === "ok" ? "text-sm text-emerald-400" : "text-sm text-rose-400"}>{notice.text}</p>
       ) : null}
       <Button
         variant="default"

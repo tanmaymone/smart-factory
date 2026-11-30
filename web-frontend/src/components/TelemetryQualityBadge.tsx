@@ -59,13 +59,13 @@ export function TelemetryQualityBadge({
   return (
     <div className="flex flex-col gap-0.5">
       {row.hasSample ? (
-        <Badge variant={opcVariant} className="font-mono text-[10px] uppercase tracking-wide">
+        <Badge variant={opcVariant} className="font-mono text-compact uppercase tracking-wide">
           {opcQualityLabel(row.quality)}
         </Badge>
       ) : (
         <Badge variant="slate">—</Badge>
       )}
-      <Badge variant={freshness.variant} className="text-[10px]">
+      <Badge variant={freshness.variant} className="text-compact">
         {freshness.label}
       </Badge>
     </div>

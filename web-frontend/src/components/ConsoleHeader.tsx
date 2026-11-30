@@ -16,6 +16,7 @@ function ConsoleHeaderBar({
   onLineChange,
   streamStatus,
   disableScope,
+  showStream = true,
 }: {
   catalog: SiteInfo[];
   siteId: string;
@@ -24,17 +25,18 @@ function ConsoleHeaderBar({
   onLineChange: (lineId: string) => void;
   streamStatus: ConnectionStatus;
   disableScope?: boolean;
+  showStream?: boolean;
 }) {
   const { state: authState, signOut } = useAuth();
 
   return (
-    <header className="h-12 shrink-0 rounded-lg border border-slate-800 bg-panel px-4">
+    <header className="h-12 shrink-0 rounded-lg border border-border bg-panel px-4">
       <div className="flex h-full min-w-0 items-center justify-end gap-3 overflow-x-auto overflow-y-hidden">
         <div className="flex shrink-0 items-center gap-3">
           {disableScope ? (
             <div
               aria-hidden
-              className="h-9 w-[17rem] shrink-0 rounded-lg border border-slate-800/60 bg-slate-900/40"
+              className="h-9 w-[17rem] shrink-0 rounded-lg border border-border/60 bg-card/40"
             />
           ) : (
             <SiteLineSwitcher
@@ -45,7 +47,7 @@ function ConsoleHeaderBar({
               onLineChange={onLineChange}
             />
           )}
-          <ConnectionHealth status={streamStatus} />
+          {showStream ? <ConnectionHealth status={streamStatus} /> : null}
           {authState.status === "authenticated" ? (
             <UserAccountMenu
               displayName={authState.user.displayName}
@@ -65,12 +67,14 @@ export function ConsoleHeader({
   lineId,
   onSiteChange,
   onLineChange,
+  showStream = true,
 }: {
   catalog: SiteInfo[];
   siteId: string;
   lineId: string;
   onSiteChange: (siteId: string) => void;
   onLineChange: (lineId: string) => void;
+  showStream?: boolean;
 }) {
   const streamStatus = useConsoleStreamStatus();
   return (
@@ -81,6 +85,7 @@ export function ConsoleHeader({
       onSiteChange={onSiteChange}
       onLineChange={onLineChange}
       streamStatus={streamStatus}
+      showStream={showStream}
     />
   );
 }
@@ -99,6 +104,7 @@ export function ConsoleHeaderFallback({
       onLineChange={() => {}}
       streamStatus={status}
       disableScope
+      showStream={false}
     />
   );
 }

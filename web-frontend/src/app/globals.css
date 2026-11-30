@@ -2,33 +2,94 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  --background: #0b1120;
-  --foreground: #f1f5f9;
-  --panel: #111827;
-  --border: #1e293b;
-  --muted: #94a3b8;
+html {
+  color-scheme: dark;
+}
+
+:root,
+.dark {
+  --background: #0a0b0d;
+  --foreground: #e6eaf0;
+
+  --card: #121418;
+  --panel: #121418;
+  --popover: #16191f;
+
+  --primary: #e6eaf0;
+  --primary-foreground: #0a0b0d;
+
+  --secondary: #1a1e24;
+  --secondary-foreground: #cbd2dc;
+
+  --muted: #16191f;
+  --muted-foreground: #96a0b0;
+
+  --accent: #1f242c;
+  --accent-foreground: #e6eaf0;
+
+  --sidebar: #07080a;
+  --sidebar-border: #232830;
+
+  --border: #262b33;
+  --border-emphasis: #3f4756;
+  --input: #262b33;
+  --ring: #38bdf8;
+
+  --radius: 0.125rem;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
   --color-panel: var(--panel);
-  --font-sans: var(--font-inter);
-  --font-mono: var(--font-jetbrains);
+  --color-popover: var(--popover);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-border: var(--border);
+  --color-border-emphasis: var(--border-emphasis);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-saira), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-chakra-petch), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  /* Control-room type scale: xs 12px floor, compact 13px, sm 14px body */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-compact: 0.8125rem;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.015em;
+}
+
+@layer base {
+  .font-mono {
+    font-variant-numeric: tabular-nums slashed-zero;
+    letter-spacing: 0;
+  }
 }
 
 @layer components {
   .mono {
     font-family: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums slashed-zero;
   }
 
+  /* Use glow-* only for fault/critical badges — not nominal ONLINE/live. */
   .glow-green {
     box-shadow: 0 0 0 1px rgb(52 211 153 / 0.35), 0 0 12px rgb(16 185 129 / 0.35);
   }
@@ -45,8 +106,19 @@ body {
     box-shadow: 0 0 0 1px rgb(34 211 238 / 0.35), 0 0 12px rgb(6 182 212 / 0.35);
   }
 
+  .scada-grid-bg {
+    background-color: var(--background);
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
   .dot-grid {
-    background-image: radial-gradient(circle at 1px 1px, rgb(51 65 85 / 0.55) 1px, transparent 0);
+    background-color: var(--background);
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
     background-size: 24px 24px;
   }
 }

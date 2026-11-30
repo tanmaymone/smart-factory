@@ -1,7 +1,7 @@
 export type LineInfo = {
   id: string;
   name: string;
-  lifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE";
+  lifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
 };
 
 export type SiteInfo = {
@@ -10,7 +10,7 @@ export type SiteInfo = {
   timezone: string;
   siteLabel?: string;
   lineLabel?: string;
-  lifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE";
+  lifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
   lines: LineInfo[];
 };
 
@@ -41,6 +41,17 @@ export function normalizeId(value: string | null | undefined): string {
   return (value ?? "").trim();
 }
 
+/** Omit archived scopes from header/onboarding site-line switchers. */
+export function catalogForNavigation(sites: SiteInfo[]): SiteInfo[] {
+  return sites
+    .filter((site) => site.lifecycle !== "ARCHIVED")
+    .map((site) => ({
+      ...site,
+      lines: site.lines.filter((line) => line.lifecycle !== "ARCHIVED"),
+    }))
+    .filter((site) => site.lines.length > 0);
+}
+
 export type Selection = {
   siteId: string;
   lineId: string;
@@ -66,9 +77,7 @@ export function resolveSelection(
   }
 
   const site =
-    catalog.find((entry) => entry.id === normalizedSite) ??
-    catalog.find((entry) => entry.id === DEFAULT_SITE_ID) ??
-    catalog[0];
+    catalog.find((entry) => entry.id === normalizedSite) ?? catalog[0];
 
   if (site.lines.length === 0) {
     const line = normalizedLine

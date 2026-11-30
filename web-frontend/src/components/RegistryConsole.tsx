@@ -10,6 +10,7 @@ import { RegistryScopeSettingsDialog } from "@/components/registry/RegistryScope
 import { RegistryTagFilters } from "@/components/registry/RegistryTagFilters";
 import { RegistryTagForm } from "@/components/registry/RegistryTagForm";
 import { RegistryTagImportDialog } from "@/components/registry/RegistryTagImportDialog";
+import { RegistrySitesLinesPanel } from "@/components/registry/RegistrySitesLinesPanel";
 import { RegistryTagTable } from "@/components/registry/RegistryTagTable";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
@@ -40,6 +41,7 @@ export function RegistryConsole() {
     catalogError,
     hasValidLineSelection,
     refreshCatalog,
+    advanceAfterScopeDelete,
   } = useSiteLineSelection();
   const [tags, setTags] = useState<TagMapping[]>([]);
   const [protocol, setProtocol] = useState("");
@@ -182,6 +184,10 @@ export function RegistryConsole() {
       />
       {consoleMountState({ catalogLoading, catalogError, hasValidLineSelection }) === "body" ? (
       <>
+      <RegistrySitesLinesPanel
+        canWrite={registryWrite}
+        onCatalogChange={advanceAfterScopeDelete}
+      />
       <RegistryTagFilters
         protocol={protocol}
         writableFilter={writableFilter}
@@ -212,7 +218,7 @@ export function RegistryConsole() {
           siteId={selection.siteId}
           siteLabel={scopeLabels.siteLabel}
           lineLabel={scopeLabels.lineLabel}
-          onSaved={refreshCatalog}
+          onSaved={() => void refreshCatalog()}
         />
       ) : null}
 
@@ -248,7 +254,7 @@ export function RegistryConsoleFallback() {
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
       <ConsolePageTitle>Tag Registry</ConsolePageTitle>
-      <div className="rounded-lg border border-slate-800 bg-slate-900 px-4 py-8 text-center text-sm text-slate-400">
+      <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
         Loading registry…
       </div>
     </div>

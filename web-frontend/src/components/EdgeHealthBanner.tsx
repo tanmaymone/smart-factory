@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
+import { StatusLedBadge } from "@/components/ui/status-led-badge";
 import {
   bufferBarTone,
   edgeHealthConfigTooltip,
@@ -24,7 +25,7 @@ const STATUS_VARIANT: Record<
 };
 
 const STATUS_GLOW: Record<EdgeHealthStatus, string> = {
-  ONLINE: "glow-green",
+  ONLINE: "",
   IDLE: "",
   BACKOFF: "glow-amber",
   SECURITY_REJECTED: "glow-red",
@@ -49,7 +50,7 @@ function HeartbeatAge({
     return null;
   }
   return (
-    <span className="mono font-mono text-xs tabular-nums text-slate-400">
+    <span className="mono font-mono text-sm tabular-nums text-muted-foreground">
       Heartbeat {label}
     </span>
   );
@@ -62,7 +63,7 @@ function BufferUtilizationBar({ edgeHealth }: { edgeHealth: EdgeHealthState }) {
   return (
     <div className="flex min-w-[10rem] flex-1 items-center gap-2">
       <div
-        className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800"
+        className="h-1.5 flex-1 overflow-hidden rounded-full bg-accent"
         role="progressbar"
         aria-valuenow={width}
         aria-valuemin={0}
@@ -73,7 +74,7 @@ function BufferUtilizationBar({ edgeHealth }: { edgeHealth: EdgeHealthState }) {
           style={{ width: `${width}%` }}
         />
       </div>
-      <span className="mono shrink-0 font-mono text-xs tabular-nums text-slate-400">
+      <span className="mono shrink-0 font-mono text-sm tabular-nums text-muted-foreground">
         {edgeHealth.bufferMaxCapacity != null
           ? `${edgeHealth.bufferedMessagesCount}/${edgeHealth.bufferMaxCapacity}`
           : edgeHealth.bufferedMessagesCount}
@@ -92,7 +93,7 @@ export function EdgeHealthBanner({
 }) {
   if (!edgeHealth) {
     return (
-      <div className="rounded-lg border border-slate-800 bg-slate-900 px-4 py-3 text-sm text-slate-400">
+      <div className="rounded-md border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
         Loading edge health…
       </div>
     );
@@ -103,18 +104,24 @@ export function EdgeHealthBanner({
   const configTitle = edgeHealthConfigTooltip(edgeHealth);
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900 px-4 py-3 text-sm">
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-card px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-3">
-        <Badge
-          variant={STATUS_VARIANT[status]}
-          className={cn("font-medium", STATUS_GLOW[status])}
-        >
-          {label}
-        </Badge>
+        {status === "ONLINE" ? (
+          <StatusLedBadge tone="good" className="font-medium">
+            {label}
+          </StatusLedBadge>
+        ) : (
+          <Badge
+            variant={STATUS_VARIANT[status]}
+            className={cn("font-medium", STATUS_GLOW[status])}
+          >
+            {label}
+          </Badge>
+        )}
         {edgeHealth.phase ? (
-          <span className="text-xs text-slate-500">
+          <span className="text-sm text-muted-foreground">
             Phase{" "}
-            <span className="mono font-mono tabular-nums text-slate-300">
+            <span className="mono font-mono tabular-nums text-secondary-foreground">
               {edgeHealth.phase}
             </span>
           </span>
@@ -126,7 +133,7 @@ export function EdgeHealthBanner({
       <div className="flex flex-wrap items-center gap-3">
         <BufferUtilizationBar edgeHealth={edgeHealth} />
         {edgeHealth.appliedVersion != null ? (
-          <Badge variant="slate" className="text-xs font-normal" title={configTitle}>
+          <Badge variant="slate" className="text-compact font-normal" title={configTitle}>
             Config v{edgeHealth.appliedVersion}
           </Badge>
         ) : null}

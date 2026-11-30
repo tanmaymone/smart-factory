@@ -11,7 +11,7 @@ import { resolveEntityLabels } from "@/lib/entityLabels";
 import type { SiteInfo } from "@/lib/sites";
 
 const COMPACT_TRIGGER =
-  "h-8 w-auto max-w-[9.5rem] rounded-lg border border-slate-800 bg-slate-900/80 px-2 text-xs font-medium shadow-none";
+  "h-8 w-auto max-w-[9.5rem] rounded-lg border border-border bg-card/80 px-2 text-sm font-medium shadow-none";
 
 type Props = {
   catalog: SiteInfo[];
@@ -53,7 +53,7 @@ export function SiteLineSwitcher({
           ))}
         </SelectContent>
       </Select>
-      <span className="px-0.5 text-slate-600">/</span>
+      <span className="px-0.5 text-muted-foreground">/</span>
       <Select
         value={lineValue}
         onValueChange={onLineChange}

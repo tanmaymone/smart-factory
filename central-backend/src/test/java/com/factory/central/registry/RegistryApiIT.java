@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.UUID;
 import com.factory.central.access.AuthTestSupport;
+import com.factory.central.registry.LineId;
 import jakarta.servlet.http.Cookie;
 import org.eclipse.paho.client.mqttv3.IMqttClient;
 import org.junit.jupiter.api.BeforeEach;
@@ -599,6 +600,54 @@ class RegistryApiIT {
                 tag.getCriticalHigh(),
                 tag.getInterlockRuleKey(),
                 tag.getLifecycle());
+    }
+
+    @Test
+    @Tag("SF-REG-DELETE")
+    void deleteDraftSiteAndLineHierarchy() throws Exception {
+        mockMvc.perform(post("/api/registry/sites")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"siteCode":"SITE-DEL","name":"Delete Me","timezone":"Asia/Kolkata","lifecycle":"DRAFT"}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/registry/lines")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"siteCode":"SITE-DEL","lineCode":"LINE-DEL","name":"Delete line","lifecycle":"DRAFT"}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/registry/sites/SITE-DEL/delete-preview"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.blockers").isEmpty())
+                .andExpect(jsonPath("$.tagCount").value(0));
+
+        mockMvc.perform(delete("/api/registry/sites/SITE-DEL"))
+                .andExpect(status().isNoContent());
+
+        assertThat(siteRepository.findById("SITE-DEL")).isEmpty();
+        assertThat(lineRepository.findById(new LineId("SITE-DEL", "LINE-DEL"))).isEmpty();
+    }
+
+    @Test
+    @Tag("SF-REG-DELETE")
+    void deleteActiveSeedSiteReturnsNotDraft() throws Exception {
+        mockMvc.perform(delete("/api/registry/sites/INDORE"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(RegistryErrorCode.REGISTRY_NOT_DRAFT));
+        assertThat(siteRepository.findById("INDORE")).isPresent();
+    }
+
+    @Test
+    @Tag("SF-REG-DELETE")
+    void demoClearRemovesSeededSitesThenReseeds() throws Exception {
+        mockMvc.perform(post("/api/registry/demo/clear")).andExpect(status().isNoContent());
+        assertThat(siteRepository.findById("INDORE")).isEmpty();
+        assertThat(siteRepository.findById("PUNE")).isEmpty();
+        registrySeedRunner.run();
+        assertThat(siteRepository.findById("INDORE")).isPresent();
     }
 
     private static TagMappingRequest sampleRequest(

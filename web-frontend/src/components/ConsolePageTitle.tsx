@@ -9,8 +9,10 @@ export function ConsolePageTitle({
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-2">
-      <h1 className="text-xl font-semibold text-slate-100">{children}</h1>
-      {aside ? <div className="text-sm text-slate-400">{aside}</div> : null}
+      <h1 className="font-display text-2xl font-semibold uppercase tracking-wide text-foreground">
+        {children}
+      </h1>
+      {aside ? <div className="text-sm text-muted-foreground">{aside}</div> : null}
     </div>
   );
 }

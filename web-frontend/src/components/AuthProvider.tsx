@@ -117,7 +117,7 @@ function AuthSearchParamsEffects({
 
 function ViewLoadingShell({ message }: { message: string }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background text-slate-400">
+    <div className="flex min-h-screen items-center justify-center bg-background text-muted-foreground">
       <p className="text-sm">{message}</p>
     </div>
   );

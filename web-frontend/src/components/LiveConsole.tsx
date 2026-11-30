@@ -67,7 +67,7 @@ export function LiveConsole() {
         <EdgeHealthBanner edgeHealth={edgeHealth} />
       ) : null}
       {mount === "body" && !parentsActive ? (
-        <p className="rounded-lg border border-slate-800 bg-slate-900 px-4 py-6 text-sm text-slate-300">
+        <p className="rounded-lg border border-border bg-card px-4 py-6 text-sm text-secondary-foreground">
           Pending Activation.
           <Link className="ml-2 text-cyan-400" href={`/onboarding?siteId=${selection.siteId}&lineId=${selection.lineId}`}>
             Open Onboarding
@@ -100,8 +100,8 @@ function LiveConsoleBody({
 }: {
   siteId: string;
   lineId: string;
-  siteLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE";
-  lineLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE";
+  siteLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
+  lineLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
   edgeHealth: EdgeHealthState | null;
   stream: ReturnType<typeof useTelemetryStream>;
   onLiveEdgeHealth: (state: EdgeHealthState | null) => void;
@@ -138,7 +138,7 @@ function LiveConsoleBody({
 
   return (
     <>
-      {hidden > 0 ? <p className="text-xs text-slate-400">{hidden} tags not activated</p> : null}
+      {hidden > 0 ? <p className="text-xs text-muted-foreground">{hidden} tags not activated</p> : null}
       <AlarmBanner alarms={stream.alarms} onJumpToTag={jumpToTag} />
       <TelemetryTable
         rows={rows}
@@ -186,7 +186,7 @@ export function LiveConsoleFallback() {
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
       <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
-      <div className="rounded-lg border border-slate-800 bg-slate-900 px-4 py-8 text-center text-sm text-slate-400">
+      <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
         Connecting to control plane…
       </div>
     </div>

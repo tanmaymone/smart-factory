@@ -67,8 +67,8 @@ export function AuditLogTable({
             {rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="py-10 text-center">
-                  <p className="text-sm text-slate-400">No audit entries for this filter.</p>
-                  <p className="mt-2 text-xs text-slate-500">
+                  <p className="text-sm text-muted-foreground">No audit entries for this filter.</p>
+                  <p className="mt-2 text-sm text-muted-foreground">
                     Active: {activeFilters || "none"}
                   </p>
                   <Button
@@ -86,16 +86,16 @@ export function AuditLogTable({
               rows.map((row) => (
                 <TableRow
                   key={row.commandId}
-                  className="cursor-pointer hover:bg-slate-800/50"
+                  className="cursor-pointer hover:bg-accent/50"
                   onClick={() => onRowSelect(row)}
                 >
-                  <TableCell className="font-mono tabular-nums text-slate-300">
+                  <TableCell className="font-mono tabular-nums text-secondary-foreground">
                     {formatTimestamp(row.createdAt)}
                   </TableCell>
-                  <TableCell className="font-mono tabular-nums text-slate-300">
+                  <TableCell className="font-mono tabular-nums text-secondary-foreground">
                     {row.siteId}/{row.lineId}
                   </TableCell>
-                  <TableCell className="font-mono tabular-nums text-slate-100">
+                  <TableCell className="font-mono tabular-nums text-foreground">
                     {row.tagCode}
                   </TableCell>
                   <TableCell className="font-mono tabular-nums text-cyan-300">
@@ -105,7 +105,7 @@ export function AuditLogTable({
                       row.appliedValue,
                     )}
                   </TableCell>
-                  <TableCell className="text-slate-300">{row.requestedBy}</TableCell>
+                  <TableCell className="text-secondary-foreground">{row.requestedBy}</TableCell>
                   <TableCell>
                     <CommandStatusPill status={row.status} />
                   </TableCell>
