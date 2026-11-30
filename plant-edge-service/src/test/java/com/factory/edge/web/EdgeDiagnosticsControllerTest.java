@@ -113,6 +113,9 @@ class EdgeDiagnosticsControllerTest {
                 .andExpect(content().string(Matchers.containsString("Plant Edge Diagnostics")))
                 .andExpect(content().string(Matchers.containsString("Last observed")))
                 .andExpect(content().string(Matchers.containsString("Central Config Sync")))
+                .andExpect(content().string(Matchers.containsString("health-strip")))
+                .andExpect(content().string(Matchers.containsString("tagsTableWrap")))
+                .andExpect(content().string(Matchers.containsString("max-width: 1280px")))
                 .andExpect(content().string(Matchers.containsString("/api/edge/status")))
                 .andExpect(content().string(Matchers.containsString("/smart-factory-logo.png")));
 
