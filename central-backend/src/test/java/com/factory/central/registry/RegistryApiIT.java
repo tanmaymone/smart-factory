@@ -14,6 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.factory.central.cache.AlarmDirection;
 import com.factory.central.cache.AlarmSeverity;
+import com.factory.central.cache.EdgeHealthCache;
+import com.factory.central.cache.EdgeHealthState;
 import com.factory.central.cache.LatestTagCache;
 import com.factory.central.cache.LatestTagState;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -113,6 +115,26 @@ class RegistryApiIT {
 
     @Autowired
     private IMqttClient mqttClient;
+
+    @Autowired
+    private RegistryProperties registryProperties;
+
+    @Autowired
+    private EdgeHealthCache edgeHealthCache;
+
+    @Test
+    @Tag("SF-REG-SEED")
+    void seedBaselinePresentWhenEnabled() {
+        assertThat(registryProperties.isSeedEnabled()).isTrue();
+        assertThat(siteRepository.count()).isEqualTo(2);
+        assertThat(lineRepository.count()).isEqualTo(3);
+        assertThat(tagMappingRepository.count()).isEqualTo(7);
+
+        Site indore = siteRepository.findById("INDORE").orElseThrow();
+        Site pune = siteRepository.findById("PUNE").orElseThrow();
+        assertThat(indore.getLifecycle()).isEqualTo(RegistryLifecycle.ACTIVE);
+        assertThat(pune.getLifecycle()).isEqualTo(RegistryLifecycle.ACTIVE);
+    }
 
     @Test
     void listsTagsWithOptionalFiltersAndFullValve201Fields() throws Exception {
@@ -642,12 +664,50 @@ class RegistryApiIT {
 
     @Test
     @Tag("SF-REG-DELETE")
-    void demoClearRemovesSeededSitesThenReseeds() throws Exception {
+    void demoClearRemovesActiveSeedSitesThenReseeds() throws Exception {
+        assertThat(siteRepository.findById("INDORE").orElseThrow().getLifecycle())
+                .isEqualTo(RegistryLifecycle.ACTIVE);
+        assertThat(siteRepository.findById("PUNE").orElseThrow().getLifecycle())
+                .isEqualTo(RegistryLifecycle.ACTIVE);
+
         mockMvc.perform(post("/api/registry/demo/clear")).andExpect(status().isNoContent());
         assertThat(siteRepository.findById("INDORE")).isEmpty();
         assertThat(siteRepository.findById("PUNE")).isEmpty();
         registrySeedRunner.run();
         assertThat(siteRepository.findById("INDORE")).isPresent();
+        assertThat(tagMappingRepository.count()).isEqualTo(7);
+    }
+
+    @Test
+    @Tag("SF-REG-DELETE")
+    void demoClearBlocksWhenEdgeOnline() throws Exception {
+        Instant now = Instant.now();
+        edgeHealthCache.put(new EdgeHealthState(
+                "INDORE", now, now, true, "UP", 1L, "OPC_UA", "opc.tcp://localhost", 0));
+
+        mockMvc.perform(post("/api/registry/demo/clear"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(RegistryErrorCode.EDGE_ONLINE));
+
+        assertThat(siteRepository.findById("INDORE")).isPresent();
+        assertThat(siteRepository.findById("PUNE")).isPresent();
+
+        Instant stale = Instant.now().minusSeconds(120);
+        edgeHealthCache.put(new EdgeHealthState(
+                "INDORE", stale, stale, false, "STOPPED", 1L, "OPC_UA", "opc.tcp://localhost", 0));
+    }
+
+    @Test
+    @Tag("SF-REG-DELETE")
+    void demoClearIsIdempotentWhenSeedAbsent() throws Exception {
+        mockMvc.perform(post("/api/registry/demo/clear")).andExpect(status().isNoContent());
+        assertThat(siteRepository.findById("INDORE")).isEmpty();
+        assertThat(siteRepository.findById("PUNE")).isEmpty();
+
+        mockMvc.perform(post("/api/registry/demo/clear")).andExpect(status().isNoContent());
+
+        registrySeedRunner.run();
+        assertThat(tagMappingRepository.count()).isEqualTo(7);
     }
 
     private static TagMappingRequest sampleRequest(

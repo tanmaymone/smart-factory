@@ -13,12 +13,15 @@ const LABELS: Record<ConnectionStatus, string> = {
   "at-capacity": "At capacity",
 };
 
+const badgeLayout =
+  "w-fit min-w-[7.75rem] max-w-full shrink-0 justify-center whitespace-nowrap font-medium";
+
 export function ConnectionHealth({ status }: { status: ConnectionStatus }) {
   if (status === "live") {
     return (
       <StatusLedBadge
         tone="good"
-        className="w-[7.75rem] shrink-0 justify-center font-medium"
+        className={badgeLayout}
         data-testid="connection-health"
         data-status={status}
       >
@@ -44,10 +47,7 @@ export function ConnectionHealth({ status }: { status: ConnectionStatus }) {
   return (
     <Badge
       variant={variant}
-      className={cn(
-        "w-[7.75rem] shrink-0 justify-center gap-1.5 font-medium",
-        glow,
-      )}
+      className={cn(badgeLayout, "gap-1.5", glow)}
       data-testid="connection-health"
       data-status={status}
     >

@@ -11,7 +11,9 @@ import static org.mockito.Mockito.when;
 import com.factory.central.access.ActorContext;
 import com.factory.central.access.EdgeSiteCredentialRepository;
 import com.factory.central.cache.EdgeHealthCache;
+import com.factory.central.cache.EdgeHealthState;
 import com.factory.central.cache.StalenessProperties;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,5 +97,54 @@ class RegistryScopeDeleteServiceTest {
                 .isEqualTo(RegistryErrorCode.REGISTRY_NOT_DRAFT);
 
         verify(lineRepository, never()).delete(any());
+    }
+
+    @Test
+    void clearDemoDataRemovesActiveSeedSites() {
+        Site indore = new Site("INDORE", "Indore", "UTC", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE, null, null);
+        when(siteRepository.findById("INDORE")).thenReturn(Optional.of(indore));
+        when(siteRepository.findById("PUNE")).thenReturn(Optional.empty());
+        when(lineRepository.countBySiteId("INDORE")).thenReturn(1L);
+        when(tagMappingRepository.countBySiteId("INDORE")).thenReturn(1L);
+        when(credentialRepository.countActiveBySiteId("INDORE")).thenReturn(0L);
+        when(edgeHealthCache.get("INDORE")).thenReturn(Optional.empty());
+        when(logbookRetentionGuard.readingCount(eq("INDORE"), any())).thenReturn(0L);
+        when(lineRepository.findBySiteId("INDORE")).thenReturn(List.of());
+        when(credentialRepository.findBySiteIdOrderByCreatedAtDesc("INDORE")).thenReturn(List.of());
+
+        service.clearDemoData(ActorContext.anonymous());
+
+        verify(siteRepository).delete(indore);
+    }
+
+    @Test
+    void clearDemoDataBlocksWhenEdgeOnline() {
+        Site indore = new Site("INDORE", "Indore", "UTC", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE, null, null);
+        when(siteRepository.findById("INDORE")).thenReturn(Optional.of(indore));
+        when(lineRepository.countBySiteId("INDORE")).thenReturn(0L);
+        when(tagMappingRepository.countBySiteId("INDORE")).thenReturn(0L);
+        when(credentialRepository.countActiveBySiteId("INDORE")).thenReturn(0L);
+        Instant now = Instant.now();
+        when(edgeHealthCache.get("INDORE"))
+                .thenReturn(Optional.of(new EdgeHealthState(
+                        "INDORE", now, now, true, "UP", 1L, "OPC_UA", "opc.tcp://localhost", 0)));
+        when(logbookRetentionGuard.readingCount(eq("INDORE"), any())).thenReturn(0L);
+
+        assertThatThrownBy(() -> service.clearDemoData(ActorContext.anonymous()))
+                .isInstanceOf(RegistryException.class)
+                .extracting(ex -> ((RegistryException) ex).getCode())
+                .isEqualTo(RegistryErrorCode.EDGE_ONLINE);
+
+        verify(siteRepository, never()).delete(any());
+    }
+
+    @Test
+    void clearDemoDataNoOpWhenSeedSitesAbsent() {
+        when(siteRepository.findById("INDORE")).thenReturn(Optional.empty());
+        when(siteRepository.findById("PUNE")).thenReturn(Optional.empty());
+
+        service.clearDemoData(ActorContext.anonymous());
+
+        verify(siteRepository, never()).delete(any());
     }
 }
