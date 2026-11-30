@@ -72,6 +72,7 @@ export function RegistryTagTable({
           <TableHeader>
             <TableRow>
               <TableHead>Tag</TableHead>
+              <TableHead className="w-[6.5rem]">Status</TableHead>
               <TableHead>Protocol</TableHead>
               <TableHead>Address</TableHead>
               <TableHead>Bounds</TableHead>
@@ -83,7 +84,7 @@ export function RegistryTagTable({
           <TableBody>
             {tags.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
                   {emptyMessage}
                 </TableCell>
               </TableRow>
@@ -96,8 +97,10 @@ export function RegistryTagTable({
                         {tag.tagCode}
                       </span>
                       <span className="text-sm text-muted-foreground">{tag.description}</span>
-                      <LifecycleBadge lifecycle={tag.lifecycle} />
                     </div>
+                  </TableCell>
+                  <TableCell className="align-middle">
+                    <LifecycleBadge lifecycle={tag.lifecycle} />
                   </TableCell>
                   <TableCell className="mono font-mono text-secondary-foreground">
                     {tag.protocol}

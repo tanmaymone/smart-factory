@@ -90,15 +90,27 @@ export function RegistrySitesLinesPanel({
         <p className="text-sm text-muted-foreground">No sites registered yet.</p>
       ) : (
         <ul className="divide-y divide-border text-sm">
+          <li className="grid grid-cols-[minmax(0,1fr)_6.5rem_auto] items-center gap-x-3 pb-1 text-xs font-medium text-muted-foreground">
+            <span>Scope</span>
+            <span>Status</span>
+            <span className="text-right">{canWrite ? "Actions" : null}</span>
+          </li>
           {rows.map((row) =>
             row.kind === "site" ? (
-              <li key={`site-${row.site.siteCode}`} className="flex flex-wrap items-center gap-2 py-2">
-                <span className="font-mono tabular-nums text-foreground">{row.site.siteCode}</span>
-                <span className="text-muted-foreground">·</span>
-                <span className="text-secondary-foreground">{row.site.name}</span>
-                <LifecycleBadge lifecycle={row.site.lifecycle} />
+              <li
+                key={`site-${row.site.siteCode}`}
+                className="grid grid-cols-[minmax(0,1fr)_6.5rem_auto] items-center gap-x-3 gap-y-2 py-2"
+              >
+                <span className="min-w-0">
+                  <span className="font-mono tabular-nums text-foreground">{row.site.siteCode}</span>
+                  <span className="text-muted-foreground"> · </span>
+                  <span className="text-secondary-foreground">{row.site.name}</span>
+                </span>
+                <span className="flex items-center">
+                  <LifecycleBadge lifecycle={row.site.lifecycle} />
+                </span>
                 {canWrite ? (
-                  <span className="ml-auto flex flex-wrap gap-1">
+                  <span className="flex flex-wrap justify-end gap-1">
                     <Button
                       type="button"
                       variant="ghost"
@@ -132,14 +144,18 @@ export function RegistrySitesLinesPanel({
             ) : (
               <li
                 key={`line-${row.line.siteCode}-${row.line.lineCode}`}
-                className="flex flex-wrap items-center gap-2 py-2 pl-4"
+                className="grid grid-cols-[minmax(0,1fr)_6.5rem_auto] items-center gap-x-3 gap-y-2 py-2"
               >
-                <span className="font-mono tabular-nums text-foreground">{row.line.lineCode}</span>
-                <span className="text-muted-foreground">·</span>
-                <span className="text-muted-foreground">{row.line.name}</span>
-                <LifecycleBadge lifecycle={row.line.lifecycle} />
+                <span className="min-w-0 pl-4">
+                  <span className="font-mono tabular-nums text-foreground">{row.line.lineCode}</span>
+                  <span className="text-muted-foreground"> · </span>
+                  <span className="text-muted-foreground">{row.line.name}</span>
+                </span>
+                <span className="flex items-center">
+                  <LifecycleBadge lifecycle={row.line.lifecycle} />
+                </span>
                 {canWrite ? (
-                  <span className="ml-auto flex flex-wrap gap-1">
+                  <span className="flex flex-wrap justify-end gap-1">
                     <Button
                       type="button"
                       variant="ghost"
