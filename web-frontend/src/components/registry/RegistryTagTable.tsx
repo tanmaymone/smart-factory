@@ -72,7 +72,7 @@ export function RegistryTagTable({
             <TableRow>
               <TableHead>Tag</TableHead>
               <TableHead>Protocol</TableHead>
-              <TableHead className="max-w-[14rem]">Address</TableHead>
+              <TableHead>Address</TableHead>
               <TableHead>Bounds</TableHead>
               <TableHead>Deadband</TableHead>
               <TableHead>Writable</TableHead>
@@ -101,7 +101,7 @@ export function RegistryTagTable({
                   <TableCell className="mono font-mono text-slate-300">
                     {tag.protocol}
                   </TableCell>
-                  <TableCell className="max-w-[14rem]">
+                  <TableCell className="whitespace-nowrap">
                     <RegistryAddressCell address={tag.externalAddress} />
                   </TableCell>
                   <TableCell className="mono font-mono tabular-nums text-slate-300">

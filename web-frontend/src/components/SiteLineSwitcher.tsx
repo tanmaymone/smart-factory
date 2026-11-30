@@ -11,7 +11,7 @@ import { resolveEntityLabels } from "@/lib/entityLabels";
 import type { SiteInfo } from "@/lib/sites";
 
 const COMPACT_TRIGGER =
-  "h-8 w-auto max-w-[9.5rem] border-0 bg-transparent px-2 text-xs font-medium shadow-none focus:ring-0";
+  "h-8 w-auto max-w-[9.5rem] rounded-lg border border-slate-800 bg-slate-900/80 px-2 text-xs font-medium shadow-none";
 
 type Props = {
   catalog: SiteInfo[];
@@ -36,7 +36,7 @@ export function SiteLineSwitcher({
   const lineValue = lines.some((entry) => entry.id === lineId) ? lineId : undefined;
 
   return (
-    <div className="flex shrink-0 items-center rounded-lg border border-slate-800 bg-slate-900/80 px-1 py-0.5">
+    <div className="flex shrink-0 items-center gap-1.5">
       <Select
         value={siteValue}
         onValueChange={onSiteChange}

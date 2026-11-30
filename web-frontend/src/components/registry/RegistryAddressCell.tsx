@@ -20,18 +20,15 @@ export function RegistryAddressCell({ address }: { address: string }) {
   };
 
   return (
-    <div className="flex max-w-[14rem] items-center gap-1">
-      <span
-        className="min-w-0 flex-1 font-mono text-xs text-slate-300"
-        title={address}
-      >
+    <div className="inline-flex items-center gap-1 whitespace-nowrap">
+      <span className="font-mono text-xs text-slate-300" title={address}>
         {display}
       </span>
       <Button
         type="button"
         variant="ghost"
         size="sm"
-        className="h-7 w-7 shrink-0 px-0 text-slate-500 hover:text-slate-200"
+        className="h-6 w-6 shrink-0 px-0 text-slate-500 hover:text-slate-200"
         aria-label="Copy address"
         onClick={() => void onCopy()}
       >
