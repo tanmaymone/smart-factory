@@ -2,6 +2,8 @@
 
 Practical dry-run checklist and configuration guide for the Smart Factory stack: TimescaleDB + MQTT, Prosys OPC UA, plant-edge service, Spring Boot backend, and Next.js UI.
 
+**Stack already up in Docker?** Start with [USING_THE_APP.md](USING_THE_APP.md) (HTTPS console, login, Live / Audit / first write).
+
 For **empty-DB plant onboarding**, downloadable tag templates, and the five-domain pre-cutover checklist, use [PLANT_ONBOARDING_PLAYBOOK.md](PLANT_ONBOARDING_PLAYBOOK.md).
 
 Use `curl.exe` in PowerShell so the shell does not invoke the `Invoke-WebRequest` alias named `curl`. Prefer `--data-binary "@file.json"` (or `.\scripts\Prepare-Demo.ps1`) for request bodies; inline `-d "{...}"` is easy to mangle under PowerShell quoting.
@@ -128,7 +130,7 @@ docker compose -f docker-compose.cloud.yml up -d --build
 docker compose -f docker-compose.edge.yml up -d --build
 ```
 
-UI: `http://localhost:3000/?siteId=INDORE&lineId=LINE-01`. Edge diagnostics: `http://127.0.0.1:8081/`. A container cannot use `localhost` for Prosys; use `host.docker.internal` or set `OPC_UA_ENDPOINT`.
+**Dev compose UI:** `https://localhost/?siteId=INDORE&lineId=LINE-01` (Caddy TLS; run `.\scripts\Generate-DevTls.ps1` once). Login defaults: `admin@factory.local` / `admin-dev` — see [USING_THE_APP.md](USING_THE_APP.md). Edge diagnostics: `http://127.0.0.1:8081/`. A container cannot use `localhost` for Prosys; use `host.docker.internal` or set `OPC_UA_ENDPOINT`.
 
 ### 1.2 Sites, lines, and the shared-node warning
 

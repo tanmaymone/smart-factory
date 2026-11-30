@@ -2,6 +2,8 @@
 
 Local development stack for the central control plane (TimescaleDB + MQTT).
 
+After `docker compose -f docker-compose.dev.yml up`, see **[USING_THE_APP.md](USING_THE_APP.md)** (login, URLs, Live / Audit / Registry).
+
 For a full end-to-end dry run (Docker → Prosys → edge → backend → Next.js), rejection checks, live ACK, and tag/PLC cutover steps, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md) and `.\scripts\Prepare-Demo.ps1`.
 
 ## Local infrastructure
@@ -79,10 +81,11 @@ Edge diagnostics stay on that PC: `http://127.0.0.1:8081/`. The SQLite store-and
 Laptop demo with both units, Prosys still on the Windows host (`host.docker.internal` from the edge container):
 
 ```powershell
+.\scripts\Generate-DevTls.ps1   # first time only
 docker compose -f docker-compose.dev.yml up -d --build
 ```
 
-`OPC_UA_ENDPOINT` overrides the simulator URL when Prosys advertises a hostname. From inside a container use `host.docker.internal`, not `localhost`.
+Then open **https://localhost** and sign in — details in [USING_THE_APP.md](USING_THE_APP.md). `OPC_UA_ENDPOINT` overrides the simulator URL when Prosys advertises a hostname. From inside a container use `host.docker.internal`, not `localhost`.
 
 Stop a unit with the same `-f` file and `down`. Add `-v` only when you mean to drop database or edge-buffer data.
 
