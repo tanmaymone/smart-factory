@@ -60,10 +60,31 @@ public class AuthService {
                     java.util.List.of());
         }
         ActorEntity actor = actorRepository.findById(actorId).orElseThrow();
+        return mintSessionForVerifiedActor(actorId, httpRequest, response);
+    }
+
+    @Transactional
+    public AuthUserResponse mintSessionForVerifiedActor(
+            String actorId, HttpServletRequest httpRequest, HttpServletResponse response) {
+        String normalizedActorId = actorId == null ? "" : actorId.trim();
+        ActorEntity actor = actorRepository
+                .findById(normalizedActorId)
+                .orElseThrow(() -> new AccessException(
+                        AccessErrorCode.UNAUTHENTICATED,
+                        AccessPolicy.UNAUTHENTICATED_MESSAGE,
+                        HttpStatus.UNAUTHORIZED,
+                        java.util.List.of()));
+        if (!actor.isEnabled()) {
+            throw new AccessException(
+                    AccessErrorCode.ACCOUNT_DISABLED,
+                    "Account is disabled",
+                    HttpStatus.FORBIDDEN,
+                    java.util.List.of());
+        }
         String rawToken = newSessionToken();
         Instant now = clock.instant();
         Instant expires = now.plus(Duration.ofSeconds(authProperties.getSessionTtlSeconds()));
-        sessionRepository.save(new AuthSessionEntity(TokenHashing.sha256Hex(rawToken), actorId, now, expires));
+        sessionRepository.save(new AuthSessionEntity(TokenHashing.sha256Hex(rawToken), normalizedActorId, now, expires));
         sessionRepository.deleteExpiredOrRevoked(now.minus(Duration.ofDays(7)));
         writeSessionCookie(httpRequest, response, rawToken, authProperties.getSessionTtlSeconds());
         return AuthUserResponse.from(actor.toContext());

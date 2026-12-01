@@ -87,7 +87,61 @@ public final class AccessRoute {
         if (isActuatorRead(normalizedPath, normalizedMethod)) {
             return Optional.of(new AccessRouteMatch(AccessAction.OPEN, Optional.empty()));
         }
+        Optional<AccessAction> logbook = classifyLogbook(normalizedPath, normalizedMethod);
+        if (logbook.isPresent()) {
+            return Optional.of(new AccessRouteMatch(logbook.get(), Optional.empty()));
+        }
         return Optional.empty();
+    }
+
+    static Optional<AccessAction> classifyLogbook(String path, String method) {
+        if ("POST".equals(method)) {
+            if ("/api/logbook/field/auth/challenge".equals(path)
+                    || "/api/logbook/field/auth/verify".equals(path)
+                    || "/api/logbook/field/credentials/register/options".equals(path)
+                    || "/api/logbook/field/credentials/register/verify".equals(path)) {
+                return Optional.of(AccessAction.OPEN);
+            }
+            if ("/api/logbook/readings".equals(path)) {
+                return Optional.of(AccessAction.LOGBOOK_WRITE);
+            }
+        }
+        if ("/api/logbook/readings/history".equals(path) && ("GET".equals(method) || "HEAD".equals(method))) {
+            return Optional.of(AccessAction.LOGBOOK_READ);
+        }
+        if ("/api/logbook/readings/series".equals(path) && ("GET".equals(method) || "HEAD".equals(method))) {
+            return Optional.of(AccessAction.LOGBOOK_READ);
+        }
+        if ("/api/logbook/monitor".equals(path) && ("GET".equals(method) || "HEAD".equals(method))) {
+            return Optional.of(AccessAction.LOGBOOK_READ);
+        }
+        if (startsWith(path, "/api/logbook/monitor/")
+                && ("GET".equals(method) || "HEAD".equals(method))) {
+            return Optional.of(AccessAction.LOGBOOK_READ);
+        }
+        Optional<AccessAction> byQr = classifyEquipmentByQr(path, method);
+        if (byQr.isPresent()) {
+            return byQr;
+        }
+        if ("/api/logbook/admin".equals(path) || startsWith(path, "/api/logbook/admin/")) {
+            return Optional.of(AccessAction.LOGBOOK_ADMIN);
+        }
+        return Optional.empty();
+    }
+
+    static Optional<AccessAction> classifyEquipmentByQr(String path, String method) {
+        if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            return Optional.empty();
+        }
+        final String prefix = "/api/logbook/equipment/by-qr/";
+        if (!path.startsWith(prefix)) {
+            return Optional.empty();
+        }
+        String token = path.substring(prefix.length());
+        if (token.isEmpty() || token.contains("/")) {
+            return Optional.empty();
+        }
+        return Optional.of(AccessAction.LOGBOOK_READ);
     }
 
     static Optional<String> extractEdgeConfigSiteId(String normalizedPath) {

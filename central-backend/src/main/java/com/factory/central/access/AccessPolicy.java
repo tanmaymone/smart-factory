@@ -62,7 +62,18 @@ public final class AccessPolicy {
         if (action == AccessAction.EDGE_CONFIG_READ) {
             return new Allow(ActorContext.anonymous());
         }
+        if (isLogbookAction(action)) {
+            return new Deny(HttpStatus.FORBIDDEN, AccessErrorCode.FORBIDDEN, FORBIDDEN_MESSAGE);
+        }
         return new Deny(HttpStatus.FORBIDDEN, AccessErrorCode.FORBIDDEN, FORBIDDEN_MESSAGE);
+    }
+
+    private static boolean isLogbookAction(AccessAction action) {
+        return action == AccessAction.LOGBOOK_READ
+                || action == AccessAction.LOGBOOK_WRITE
+                || action == AccessAction.LOGBOOK_ADMIN
+                || action == AccessAction.LOGBOOK_CORRECTION_REQUEST
+                || action == AccessAction.LOGBOOK_CORRECTION_APPROVE;
     }
 
     private static Decision evaluateActor(AccessAction action, ActorContext actor) {
@@ -75,6 +86,11 @@ public final class AccessPolicy {
                             role == ActorRole.ONBOARDING_ADMIN;
                     case COMMAND_WRITE -> role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
                     case EDGE_CONFIG_READ -> false;
+                    case LOGBOOK_READ -> role != null;
+                    case LOGBOOK_WRITE, LOGBOOK_CORRECTION_REQUEST ->
+                            role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
+                    case LOGBOOK_ADMIN, LOGBOOK_CORRECTION_APPROVE ->
+                            role == ActorRole.ONBOARDING_ADMIN;
                 };
         if (allowed) {
             return new Allow(actor);

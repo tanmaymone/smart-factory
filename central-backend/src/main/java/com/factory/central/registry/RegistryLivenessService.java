@@ -34,6 +34,18 @@ public class RegistryLivenessService {
     }
 
     @Transactional(readOnly = true)
+    public boolean isLineLive(String siteId, String lineId) {
+        Site site = siteRepository.findById(siteId).orElse(null);
+        Line line = lineRepository.findById(new LineId(siteId, lineId)).orElse(null);
+        return RegistryLiveness.isLineLive(site, line);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isLineLive(Site site, Line line) {
+        return RegistryLiveness.isLineLive(site, line);
+    }
+
+    @Transactional(readOnly = true)
     public boolean isLive(TagMapping tag) {
         if (tag == null) {
             return false;

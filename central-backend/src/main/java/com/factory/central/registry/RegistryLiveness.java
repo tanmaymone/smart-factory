@@ -12,4 +12,11 @@ public final class RegistryLiveness {
                 && line.getLifecycle() == RegistryLifecycle.ACTIVE
                 && tag.getLifecycle() == RegistryLifecycle.ACTIVE;
     }
+
+    public static boolean isLineLive(Site site, Line line) {
+        return site != null
+                && line != null
+                && site.getLifecycle() == RegistryLifecycle.ACTIVE
+                && line.getLifecycle() == RegistryLifecycle.ACTIVE;
+    }
 }

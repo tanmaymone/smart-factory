@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,7 +15,9 @@ import com.factory.central.access.EdgeSiteCredentialRepository;
 import com.factory.central.cache.EdgeHealthCache;
 import com.factory.central.cache.EdgeHealthState;
 import com.factory.central.cache.StalenessProperties;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,7 +80,7 @@ class RegistryScopeDeleteServiceTest {
         when(tagMappingRepository.countBySiteId("TEST")).thenReturn(2L);
         when(credentialRepository.countActiveBySiteId("TEST")).thenReturn(0L);
         when(edgeHealthCache.get("TEST")).thenReturn(Optional.empty());
-        when(logbookRetentionGuard.readingCount(eq("TEST"), any())).thenReturn(0L);
+        when(logbookRetentionGuard.readingCount(eq("TEST"), isNull())).thenReturn(0L);
 
         RegistryDeletePreviewResponse preview = service.previewSite("TEST", false);
         assertThat(preview.blockers()).contains(RegistryErrorCode.REGISTRY_NOT_DRAFT);
@@ -108,7 +112,7 @@ class RegistryScopeDeleteServiceTest {
         when(tagMappingRepository.countBySiteId("INDORE")).thenReturn(1L);
         when(credentialRepository.countActiveBySiteId("INDORE")).thenReturn(0L);
         when(edgeHealthCache.get("INDORE")).thenReturn(Optional.empty());
-        when(logbookRetentionGuard.readingCount(eq("INDORE"), any())).thenReturn(0L);
+        when(logbookRetentionGuard.readingCount(eq("INDORE"), isNull())).thenReturn(0L);
         when(lineRepository.findBySiteId("INDORE")).thenReturn(List.of());
         when(credentialRepository.findBySiteIdOrderByCreatedAtDesc("INDORE")).thenReturn(List.of());
 
@@ -119,16 +123,29 @@ class RegistryScopeDeleteServiceTest {
 
     @Test
     void clearDemoDataBlocksWhenEdgeOnline() {
+        Instant now = Instant.parse("2026-06-01T12:00:00Z");
+        service = new RegistryScopeDeleteService(
+                siteRepository,
+                lineRepository,
+                tagMappingRepository,
+                credentialRepository,
+                livenessService,
+                revisionService,
+                edgeHealthCache,
+                new StalenessProperties(),
+                logbookRetentionGuard,
+                Clock.fixed(now, ZoneOffset.UTC));
+
         Site indore = new Site("INDORE", "Indore", "UTC", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE, null, null);
         when(siteRepository.findById("INDORE")).thenReturn(Optional.of(indore));
+        lenient().when(siteRepository.findById("PUNE")).thenReturn(Optional.empty());
         when(lineRepository.countBySiteId("INDORE")).thenReturn(0L);
         when(tagMappingRepository.countBySiteId("INDORE")).thenReturn(0L);
         when(credentialRepository.countActiveBySiteId("INDORE")).thenReturn(0L);
-        Instant now = Instant.now();
         when(edgeHealthCache.get("INDORE"))
                 .thenReturn(Optional.of(new EdgeHealthState(
                         "INDORE", now, now, true, "UP", 1L, "OPC_UA", "opc.tcp://localhost", 0)));
-        when(logbookRetentionGuard.readingCount(eq("INDORE"), any())).thenReturn(0L);
+        when(logbookRetentionGuard.readingCount(eq("INDORE"), isNull())).thenReturn(0L);
 
         assertThatThrownBy(() -> service.clearDemoData(ActorContext.anonymous()))
                 .isInstanceOf(RegistryException.class)

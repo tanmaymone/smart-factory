@@ -13,6 +13,7 @@ public final class AccessErrorCode {
     public static final String PASSWORD_REQUIRED = "PASSWORD_REQUIRED";
     public static final String SITE_NOT_FOUND = "SITE_NOT_FOUND";
     public static final String CREDENTIAL_NOT_FOUND = "CREDENTIAL_NOT_FOUND";
+    public static final String CSRF_TOKEN_INVALID = "CSRF_TOKEN_INVALID";
 
     private AccessErrorCode() {}
 }

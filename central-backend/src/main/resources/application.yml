@@ -7,6 +7,11 @@ server:
 spring:
   application:
     name: central-backend
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
+      resolve-lazily: true
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:smart_factory}
     username: ${POSTGRES_USER:smartfactory}
@@ -83,6 +88,26 @@ app:
     max-subscribers: 32
     dispatch-pool-size: 2
     dispatch-queue-capacity: 64
+  logbook:
+    public-base-url: ${PUBLIC_BASE_URL:http://localhost:3000}
+    webauthn:
+      rp-id: ${LOGBOOK_WEBAUTHN_RP_ID:localhost}
+      rp-name: ${LOGBOOK_WEBAUTHN_RP_NAME:Smart Factory Round}
+      allowed-origins: ${LOGBOOK_WEBAUTHN_ALLOWED_ORIGINS:http://localhost:3000}
+      challenge-ttl-seconds: ${LOGBOOK_WEBAUTHN_CHALLENGE_TTL_SECONDS:120}
+      max-pending-challenges: ${LOGBOOK_WEBAUTHN_MAX_PENDING_CHALLENGES:1024}
+    step-up:
+      cookie-name: ${LOGBOOK_STEP_UP_COOKIE:SF_ROUND_STEPUP}
+      ttl-seconds: ${LOGBOOK_STEP_UP_TTL_SECONDS:900}
+      secret: ${LOGBOOK_STEP_UP_SECRET:}
+    enrollment:
+      token-ttl-seconds: ${LOGBOOK_ENROLLMENT_TOKEN_TTL_SECONDS:900}
+    catalog:
+      max-upload-bytes: ${LOGBOOK_CATALOG_MAX_UPLOAD_BYTES:2097152}
+      max-rows: ${LOGBOOK_CATALOG_MAX_ROWS:2000}
+      zip-min-inflate-ratio: ${LOGBOOK_CATALOG_ZIP_MIN_INFLATE_RATIO:0.01}
+      zip-max-entry-bytes: ${LOGBOOK_CATALOG_ZIP_MAX_ENTRY_BYTES:5242880}
+      zip-max-text-size: ${LOGBOOK_CATALOG_ZIP_MAX_TEXT_SIZE:10485760}
 
 management:
   endpoints:

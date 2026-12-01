@@ -128,6 +128,7 @@ smart-factory-platform/
 │   ├── pom.xml / build.gradle
 │   └── src/main/java/com/factory/central/
 │       ├── registry/               # Site, Line, TagMapping CRUD & seed data
+│       ├── logbook/                # M5 digital logbook catalog, WebAuthn field credentials (CLOSED)
 │       ├── ingestion/              # MQTT subscriber, alarm evaluator, Timescale writer
 │       ├── cache/                  # Redis / in-memory latest tag state store
 │       ├── command/                # RBAC, bounds check, interlock engine, audit log, MQTT publisher
@@ -316,11 +317,13 @@ smart-factory-platform/
 
    * Flyway `V4__command_audit_logs.sql`; identity columns insert-only (trigger); ACK/publish-failure transition only via `UPDATE ... WHERE status='VALIDATED_DISPATCHED'` → `ACKED`|`FAILED_EDGE`; SSE `COMMAND_UPDATE` only when update count=1. Edge ACK status `REJECTED` stored as `FAILED_EDGE`. MQTT publish failure → same conditional `FAILED_EDGE` + `rejection_reason` `MQTT publish failed: …` + SSE when transitioned. REST: `POST /api/commands` (202 / 422 / 503; gated `OPERATOR`|`SUPERVISOR`); `GET /api/commands/audit` → paginated `{items,page,size,totalElements,totalPages}`; query `siteId|lineId|tagCode|status|requestedBy|createdFrom|createdTo|page|size` (`requestedBy` substring; ISO instants); no update/delete endpoints. MQTT `issuedBy` = same actor id as `requested_by`.
 
-5. **`actors`** + **`auth_sessions`** + **`edge_site_credentials`** (Flyway `V6` + `V9`): BCrypt `password_hash`, `enabled`, roles incl. `ONBOARDING_ADMIN`. Human auth: `POST /api/auth/login` → `SF_SESSION` HttpOnly cookie; headless edge: `Authorization: Bearer sf_edge_*` hashed in `edge_site_credentials`. REST: `GET|POST /api/access/actors`, `GET|POST /api/access/edge-credentials`, `DELETE /api/access/edge-credentials/{id}` (`ONBOARDING_ADMIN` only). `SecurityContextActorResolver` + `AccessInterceptor`/`AccessPolicy` sole RBAC; legacy `X-Setup-Token`/`X-Actor-Id` ignored (401). `GET|HEAD /api/edge/{siteId}/config` → `EDGE_CONFIG_READ` (edge token site-bound only). Next.js same-origin cookie; no client bootstrap token.
+5. **Digital logbook catalog & field credentials (M5.1, Flyway `V12__digital_logbook.sql`):** `logbook_area` / `logbook_equipment` (`qr_token` UUID, natural upsert `(site_id,line_id,business_id)`, FK → `lines` ON DELETE CASCADE) / `logbook_parameter` (`linked_tag_id` → `tag_mappings` ON DELETE SET NULL, same-scope validated in service); `actor_webauthn_credentials` + `actor_face_reference` (metadata only) + `logbook_credential_enrollment_tokens` (hashed single-use). UUIDv7 PKs via Java `uuid-creator`. REST under `/api/logbook/**` with `AccessAction` `LOGBOOK_READ` | `LOGBOOK_ADMIN` | OPEN field enrollment; `spring.servlet.multipart.resolve-lazily: true` on catalog import. `LogbookRetentionGuardNoOp` unchanged until M5.2 `logbook_reading`. Tests `SF-M51`.
+
+6. **`actors`** + **`auth_sessions`** + **`edge_site_credentials`** (Flyway `V6` + `V9`): BCrypt `password_hash`, `enabled`, roles incl. `ONBOARDING_ADMIN`. Human auth: `POST /api/auth/login` → `SF_SESSION` HttpOnly cookie; headless edge: `Authorization: Bearer sf_edge_*` hashed in `edge_site_credentials`. REST: `GET|POST /api/access/actors`, `GET|POST /api/access/edge-credentials`, `DELETE /api/access/edge-credentials/{id}` (`ONBOARDING_ADMIN` only). `SecurityContextActorResolver` + `AccessInterceptor`/`AccessPolicy` sole RBAC; legacy `X-Setup-Token`/`X-Actor-Id` ignored (401). `GET|HEAD /api/edge/{siteId}/config` → `EDGE_CONFIG_READ` (edge token site-bound only). Next.js same-origin cookie; no client bootstrap token.
 
 ### 6.2 Time-Series Hypertable (TimescaleDB)
 
-6. **`telemetry_history`** (Flyway `V3__telemetry_history.sql`; Timescale hypertable on `time`):
+7. **`telemetry_history`** (Flyway `V3__telemetry_history.sql`; Timescale hypertable on `time`):
 
    * `time` (TIMESTAMPTZ NOT NULL — partitioning column)
 

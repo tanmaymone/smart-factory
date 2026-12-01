@@ -71,6 +71,26 @@ class AccessPolicyTest {
                 AccessPolicy.evaluate(AccessAction.COMMAND_WRITE, indore), HttpStatus.FORBIDDEN);
     }
 
+    @Test
+    void logbookRoleMatrix() {
+        ActorContext viewer = new ActorContext("viewer", "Viewer", ActorRole.VIEWER);
+        ActorContext operator = new ActorContext("op", "Op", ActorRole.OPERATOR);
+        ActorContext admin = new ActorContext("admin", "Admin", ActorRole.ONBOARDING_ADMIN);
+
+        assertThat(AccessPolicy.evaluate(AccessAction.LOGBOOK_READ, new ActorResolution.Resolved(viewer)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.LOGBOOK_ADMIN, new ActorResolution.Resolved(viewer)),
+                HttpStatus.FORBIDDEN);
+        assertThat(AccessPolicy.evaluate(AccessAction.LOGBOOK_WRITE, new ActorResolution.Resolved(operator)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertThat(AccessPolicy.evaluate(AccessAction.LOGBOOK_ADMIN, new ActorResolution.Resolved(admin)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.LOGBOOK_READ, new ActorResolution.EdgeSite(UUID.randomUUID(), "INDORE")),
+                HttpStatus.FORBIDDEN);
+    }
+
     private static void assertDenied(AccessPolicy.Decision decision, HttpStatus status) {
         assertThat(decision).isInstanceOf(AccessPolicy.Deny.class);
         AccessPolicy.Deny deny = (AccessPolicy.Deny) decision;

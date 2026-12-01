@@ -50,7 +50,7 @@ public class SessionCookieAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
         Optional<ActorEntity> actor = actorRepository.findById(session.get().getActorId());
-        if (actor.isEmpty() || !actor.get().isEnabled() || actor.get().getPasswordHash() == null) {
+        if (actor.isEmpty() || !actor.get().isEnabled()) {
             request.setAttribute(AuthRequestAttributes.REJECTED, Boolean.TRUE);
             filterChain.doFilter(request, response);
             return;
@@ -68,7 +68,17 @@ public class SessionCookieAuthenticationFilter extends OncePerRequestFilter {
                 org.springframework.web.util.ServletRequestPathUtils.getParsedRequestPath(request)
                         .pathWithinApplication()
                         .value());
-        return "/api/auth/login".equals(path) || "/api/auth/logout".equals(path);
+        if ("/api/auth/login".equals(path) || "/api/auth/logout".equals(path)) {
+            return true;
+        }
+        return isLogbookFieldAuthExempt(path);
+    }
+
+    static boolean isLogbookFieldAuthExempt(String path) {
+        return "/api/logbook/field/auth/challenge".equals(path)
+                || "/api/logbook/field/auth/verify".equals(path)
+                || "/api/logbook/field/credentials/register/options".equals(path)
+                || "/api/logbook/field/credentials/register/verify".equals(path);
     }
 
     private static String readCookie(HttpServletRequest request, String name) {
