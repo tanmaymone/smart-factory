@@ -1,0 +1,269 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  ConsoleHeader,
+  ConsoleHeaderFallback,
+} from "@/components/ConsoleHeader";
+import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { CatalogNotice } from "@/components/CatalogNotice";
+import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
+import { useAuth } from "@/components/AuthProvider";
+import { canAdminLogbook } from "@/lib/authPolicy";
+import {
+  deleteLogbookEquipment,
+  deleteLogbookParameter,
+  downloadCatalogExport,
+  downloadCatalogTemplate,
+  importCatalog,
+  listLogbookEquipment,
+  updateLogbookParameter,
+} from "@/lib/logbookApi";
+import type { LogbookEquipmentResponse, LogbookParameterResponse } from "@/lib/logbookTypes";
+
+export function LogbookCatalogConsole() {
+  const {
+    selection,
+    catalog,
+    catalogLoading,
+    catalogError,
+    hasValidLineSelection,
+    replaceSelection,
+    refreshCatalog,
+  } = useRegistryCatalogSelection();
+  const { state } = useAuth();
+  const role = state.status === "authenticated" ? state.user.role : null;
+  const admin = canAdminLogbook(role);
+  const [rows, setRows] = useState<LogbookEquipmentResponse[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [editParam, setEditParam] = useState<LogbookParameterResponse | null>(null);
+
+  const reload = useCallback(async () => {
+    if (!admin || !hasValidLineSelection) return;
+    const data = await listLogbookEquipment(selection.siteId, selection.lineId);
+    setRows(data);
+  }, [admin, hasValidLineSelection, selection.lineId, selection.siteId]);
+
+  useEffect(() => {
+    if (!admin) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- catalog list fetch on scope
+    void reload().catch((err) => setMessage(err instanceof Error ? err.message : "Load failed"));
+  }, [admin, reload]);
+
+  if (!admin) {
+    return (
+      <div className="rounded-md border border-border bg-card p-6 text-sm text-muted-foreground">
+        Admin access required for round logbook catalog.
+      </div>
+    );
+  }
+
+  const saveParam = async () => {
+    if (!editParam) return;
+    const original = rows.flatMap((e) => e.parameters).find((p) => p.id === editParam.id);
+    if (!original) return;
+    await updateLogbookParameter(editParam.id, {
+      unit: editParam.unit,
+      minValue: editParam.minValue,
+      maxValue: editParam.maxValue,
+      active: editParam.active,
+      linkedTagId: original.linkedTagId,
+      discrepancyDelta: original.discrepancyDelta,
+    });
+    setEditParam(null);
+    await reload();
+    setMessage("Parameter updated.");
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      {catalogLoading ? (
+        <ConsoleHeaderFallback />
+      ) : (
+        <ConsoleHeader
+          catalog={catalog}
+          siteId={selection.siteId}
+          lineId={selection.lineId}
+          onSiteChange={(siteId) => replaceSelection(siteId, selection.lineId)}
+          onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
+          showStream={false}
+        />
+      )}
+      <ConsolePageTitle>Round catalog</ConsolePageTitle>
+      <LogbookConsoleNav />
+      <CatalogNotice
+        catalogLoading={catalogLoading}
+        catalogError={catalogError}
+        hasValidLineSelection={hasValidLineSelection}
+        siteId={selection.siteId}
+        onRetry={() => void refreshCatalog()}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          onClick={() =>
+            void downloadCatalogTemplate().then((blob) => downloadBlob(blob, "logbook-catalog-template.xlsx"))
+          }
+        >
+          Template
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={!hasValidLineSelection}
+          onClick={() =>
+            void downloadCatalogExport(selection.siteId, selection.lineId).then((blob) =>
+              downloadBlob(blob, `logbook-${selection.siteId}-${selection.lineId}.xlsx`),
+            )
+          }
+        >
+          Export
+        </Button>
+        <label className="inline-flex cursor-pointer items-center rounded-md border border-border px-3 py-1.5 text-sm">
+          Import .xlsx
+          <input
+            type="file"
+            accept=".xlsx"
+            className="sr-only"
+            disabled={!hasValidLineSelection}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              void importCatalog(selection.siteId, selection.lineId, file)
+                .then((summary) => {
+                  setMessage(
+                    `Import: ${summary.equipmentCreated} created, ${summary.equipmentUpdated} updated.`,
+                  );
+                  return reload();
+                })
+                .catch((err) => setMessage(err instanceof Error ? err.message : "Import failed"));
+            }}
+          />
+        </label>
+      </div>
+      {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
+      <EquipmentTable
+        rows={rows}
+        onEdit={setEditParam}
+        onDeleteEquipment={(id) =>
+          void deleteLogbookEquipment(id).then(reload).then(() => setMessage("Equipment removed/deactivated."))
+        }
+        onDeleteParameter={(id) =>
+          void deleteLogbookParameter(id).then(reload).then(() => setMessage("Parameter removed/deactivated."))
+        }
+      />
+      {editParam ? (
+        <div className="rounded-md border border-border bg-card p-4">
+          <p className="font-display text-sm uppercase text-foreground">Edit {editParam.name}</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <Input
+              value={editParam.unit ?? ""}
+              onChange={(e) => setEditParam({ ...editParam, unit: e.target.value })}
+              placeholder="Unit"
+            />
+            <Input
+              type="number"
+              value={editParam.minValue ?? ""}
+              onChange={(e) =>
+                setEditParam({
+                  ...editParam,
+                  minValue: e.target.value === "" ? null : Number(e.target.value),
+                })
+              }
+              placeholder="Min"
+            />
+            <Input
+              type="number"
+              value={editParam.maxValue ?? ""}
+              onChange={(e) =>
+                setEditParam({
+                  ...editParam,
+                  maxValue: e.target.value === "" ? null : Number(e.target.value),
+                })
+              }
+              placeholder="Max"
+            />
+          </div>
+          <div className="mt-3 flex gap-2">
+            <Button type="button" size="sm" onClick={() => void saveParam()}>
+              Save
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setEditParam(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function EquipmentTable({
+  rows,
+  onEdit,
+  onDeleteEquipment,
+  onDeleteParameter,
+}: {
+  rows: LogbookEquipmentResponse[];
+  onEdit: (p: LogbookParameterResponse) => void;
+  onDeleteEquipment: (id: string) => void;
+  onDeleteParameter: (id: string) => void;
+}) {
+  return (
+    <div className="w-full overflow-x-auto rounded-md border border-border text-sm">
+      <table className="w-full">
+        <thead className="bg-muted text-left text-compact uppercase text-muted-foreground">
+          <tr>
+            <th className="p-2">Equipment</th>
+            <th className="p-2">Parameter</th>
+            <th className="p-2">Bounds</th>
+            <th className="p-2 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((eq) =>
+            eq.parameters.map((param, index) => (
+              <tr key={param.id} className="border-t border-border">
+                <td className="p-2 font-mono text-compact">
+                  {index === 0 ? (
+                    <div className="flex flex-col gap-1">
+                      <span>{eq.businessId}</span>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => onDeleteEquipment(eq.id)}>
+                        Remove equipment
+                      </Button>
+                    </div>
+                  ) : null}
+                </td>
+                <td className="p-2">{param.name}</td>
+                <td className="p-2 font-mono text-compact">
+                  {param.minValue ?? "—"} – {param.maxValue ?? "—"} {param.unit ?? ""}
+                </td>
+                <td className="p-2 text-right">
+                  <Button type="button" size="sm" variant="secondary" onClick={() => onEdit(param)}>
+                    Edit
+                  </Button>{" "}
+                  <Button type="button" size="sm" variant="ghost" onClick={() => onDeleteParameter(param.id)}>
+                    Delete
+                  </Button>
+                </td>
+              </tr>
+            )),
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

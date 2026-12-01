@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  canAdminLogbook,
+  canApproveLogbookCorrection,
   canManageRegistry,
   canReadConsole,
+  canReadLogbook,
   canRunOnboardingProbe,
   canWriteCommands,
+  canWriteLogbook,
 } from "@/lib/authPolicy";
 
 describe("SF-M42 auth policy", () => {
@@ -16,5 +20,15 @@ describe("SF-M42 auth policy", () => {
     expect(canRunOnboardingProbe("ONBOARDING_ADMIN")).toBe(true);
     expect(canReadConsole("VIEWER")).toBe(true);
     expect(canReadConsole(null)).toBe(false);
+  });
+
+  it("SF-M54 gates logbook capabilities by role", () => {
+    expect(canReadLogbook("VIEWER")).toBe(true);
+    expect(canWriteLogbook("VIEWER")).toBe(false);
+    expect(canWriteLogbook("OPERATOR")).toBe(true);
+    expect(canAdminLogbook("SUPERVISOR")).toBe(false);
+    expect(canAdminLogbook("ONBOARDING_ADMIN")).toBe(true);
+    expect(canApproveLogbookCorrection("ONBOARDING_ADMIN")).toBe(true);
+    expect(canReadLogbook(null)).toBe(false);
   });
 });

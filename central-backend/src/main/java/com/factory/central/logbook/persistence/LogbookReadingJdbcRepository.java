@@ -158,6 +158,9 @@ public class LogbookReadingJdbcRepository {
 
     private static ReadingHistoryItem mapHistoryItem(ResultSet rs, String businessId) throws SQLException {
         String evidenceKey = rs.getString("evidence_object_key");
+        boolean hasEvidence = evidenceKey != null && !evidenceKey.isBlank();
+        UUID readingId = rs.getObject("id", UUID.class);
+        String evidenceUrl = hasEvidence ? "/api/logbook/readings/" + readingId + "/evidence" : null;
         Timestamp clientCaptured = rs.getTimestamp("client_captured_at");
         return new ReadingHistoryItem(
                 rs.getObject("id", UUID.class),
@@ -175,7 +178,8 @@ public class LogbookReadingJdbcRepository {
                 rs.getString("recorded_by"),
                 rs.getTimestamp("recorded_at").toInstant(),
                 clientCaptured == null ? null : clientCaptured.toInstant(),
-                evidenceKey != null && !evidenceKey.isBlank(),
+                hasEvidence,
+                evidenceUrl,
                 rs.getString("updated_by"),
                 null);
     }

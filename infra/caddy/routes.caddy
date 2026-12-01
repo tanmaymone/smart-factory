@@ -11,6 +11,9 @@ handle /api/stream/* {
 }
 
 handle /api/* {
+	request_body {
+		max_size 12MB
+	}
 	reverse_proxy central-backend:8080
 }
 

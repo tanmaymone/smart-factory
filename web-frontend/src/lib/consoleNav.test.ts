@@ -13,10 +13,16 @@ describe("SF-UX-NAV isConsoleNavActive", () => {
     expect(isConsoleNavActive("/onboarding", "/registry")).toBe(false);
   });
 
-  it("uses short Round Log label for the disabled stub", () => {
+  it("links Round logbook to monitor path", () => {
     const item = CONSOLE_NAV_GROUPS.find((g) => g.id === "operations")?.items.find(
-      (entry) => entry.disabled,
+      (entry) => entry.label === "Round logbook",
     );
-    expect(item?.label).toBe("Round Log");
+    expect(item?.href).toBe("/logbook/monitor");
+    expect(item?.disabled).toBeFalsy();
+  });
+
+  it("highlights logbook sub-routes from monitor nav item", () => {
+    expect(isConsoleNavActive("/logbook/catalog", "/logbook/monitor")).toBe(true);
+    expect(isConsoleNavActive("/round", "/logbook/monitor")).toBe(false);
   });
 });

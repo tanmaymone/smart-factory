@@ -41,7 +41,8 @@ public final class LogbookReadingDtos {
                 Double valueNumeric,
                 Instant recordedAt,
                 Instant clientCapturedAt,
-                boolean hasEvidence) {}
+                boolean hasEvidence,
+                String evidenceUrl) {}
     }
 
     public record ReadingHistoryPageResponse(
@@ -64,6 +65,7 @@ public final class LogbookReadingDtos {
                 Instant recordedAt,
                 Instant clientCapturedAt,
                 boolean hasEvidence,
+                String evidenceUrl,
                 String updatedBy,
                 String correctionRequestStatus) {}
     }

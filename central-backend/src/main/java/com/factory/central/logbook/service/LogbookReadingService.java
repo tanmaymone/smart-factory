@@ -15,6 +15,8 @@ import com.factory.central.logbook.persistence.LogbookReadingRepository;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingHistoryPageResponse;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesResponse;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.SubmitRoundReadingsRequest;
+import com.factory.central.logbook.storage.LogbookObjectStorage.ObjectMetadata;
+import com.factory.central.logbook.storage.LogbookObjectStorage.StoredObject;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.SubmitRoundReadingsResponse;
 import com.factory.central.registry.RegistryLivenessService;
 import java.time.Clock;
@@ -40,7 +42,7 @@ public class LogbookReadingService {
     private final LogbookReadingJdbcRepository readingJdbcRepository;
     private final RegistryLivenessService livenessService;
     private final ReadingValueParser valueParser;
-    private final LogbookEvidenceSeam evidenceSeam;
+    private final LogbookEvidenceService evidenceService;
     private final LogbookIdGenerator idGenerator;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
@@ -52,7 +54,7 @@ public class LogbookReadingService {
             LogbookReadingJdbcRepository readingJdbcRepository,
             RegistryLivenessService livenessService,
             ReadingValueParser valueParser,
-            LogbookEvidenceSeam evidenceSeam,
+            LogbookEvidenceService evidenceService,
             LogbookIdGenerator idGenerator,
             Clock clock,
             TransactionTemplate transactionTemplate) {
@@ -62,7 +64,7 @@ public class LogbookReadingService {
         this.readingJdbcRepository = readingJdbcRepository;
         this.livenessService = livenessService;
         this.valueParser = valueParser;
-        this.evidenceSeam = evidenceSeam;
+        this.evidenceService = evidenceService;
         this.idGenerator = idGenerator;
         this.clock = clock;
         this.transactionTemplate = transactionTemplate;
@@ -72,73 +74,184 @@ public class LogbookReadingService {
             ActorContext actor, SubmitRoundReadingsRequest request, String idempotencyHeader, MultipartFile evidence) {
         String actorId = requireActorId(actor);
         String idempotencyKey = resolveIdempotencyKey(request, idempotencyHeader);
-        String evidenceKey = evidenceSeam.storeIfPresent(evidence);
-        return transactionTemplate.execute(status -> {
-            readingJdbcRepository.acquireIdempotencyKeyLock(idempotencyKey);
-            LogbookEquipment equipment = equipmentRepository
-                    .findById(request.equipmentId())
-                    .orElseThrow(() -> new LogbookException(
-                            LogbookErrorCode.EQUIPMENT_NOT_FOUND, "Logbook equipment not found", HttpStatus.NOT_FOUND));
-            if (!equipment.isActive()) {
-                throw new LogbookException(
-                        LogbookErrorCode.EQUIPMENT_INACTIVE,
-                        "Logbook equipment is inactive",
-                        HttpStatus.UNPROCESSABLE_ENTITY,
-                        List.of(new LogbookErrorResponse.FieldErrorDetail("equipmentId", "equipment must be active")));
+        PreflightContext preflight = transactionTemplate.execute(
+                status -> runPreflight(actorId, request, idempotencyKey));
+        boolean hasEvidenceFile = evidence != null && !evidence.isEmpty();
+        String evidenceKey = preflight.existingEvidenceKey();
+        String uploadedKey = null;
+        try {
+            if (hasEvidenceFile && preflight.idempotencyCommitted()) {
+                // Idempotent retry: never upload a duplicate object.
+            } else if (hasEvidenceFile) {
+                uploadedKey = evidenceService.processAndStore(
+                        preflight.equipment().getSiteId(),
+                        preflight.equipment().getLineId(),
+                        preflight.equipment().getId(),
+                        evidence);
+                evidenceKey = uploadedKey;
             }
-            if (!livenessService.isLineLive(equipment.getSiteId(), equipment.getLineId())) {
-                throw new LogbookException(
-                        LogbookErrorCode.LINE_NOT_ACTIVE,
-                        "Site and line must be ACTIVE for round reading submissions",
-                        HttpStatus.UNPROCESSABLE_ENTITY);
-            }
-            List<LogbookReading> existing =
-                    readingRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
-            boolean conflict = existing.stream()
-                    .anyMatch(r -> !r.getRecordedBy().equals(actorId) || !r.getEquipmentId().equals(equipment.getId()));
-            if (conflict) {
-                throw new LogbookException(
-                        LogbookErrorCode.IDEMPOTENCY_KEY_CONFLICT,
-                        "Idempotency key already used for a different actor or equipment",
-                        HttpStatus.CONFLICT);
-            }
-            Map<UUID, LogbookParameter> parameterById = loadParameters(equipment.getId());
-            List<PreparedEntry> prepared = prepareEntries(request, equipment, parameterById);
-            if (prepared.isEmpty()) {
-                throw new LogbookException(
-                        LogbookErrorCode.EMPTY_READING_SUBMISSION,
-                        "At least one non-empty reading value is required",
-                        HttpStatus.UNPROCESSABLE_ENTITY,
-                        List.of(new LogbookErrorResponse.FieldErrorDetail(
-                                "entries", "must contain at least one non-blank value")));
-            }
-            Instant recordedAt = clock.instant();
-            int inserted = 0;
-            int deduplicated = 0;
-            for (PreparedEntry entry : prepared) {
-                boolean ok = readingJdbcRepository.insertReading(
-                        idGenerator.newId(),
-                        equipment.getSiteId(),
-                        equipment.getLineId(),
-                        equipment.getId(),
-                        entry.parameterId(),
-                        entry.valueText(),
-                        entry.valueNumeric(),
+            final String keyForInsert = evidenceKey;
+            SubmitRoundReadingsResponse response = transactionTemplate.execute(status -> {
+                readingJdbcRepository.acquireIdempotencyKeyLock(idempotencyKey);
+                LogbookEquipment equipment = equipmentRepository
+                        .findById(request.equipmentId())
+                        .orElseThrow(() -> new LogbookException(
+                                LogbookErrorCode.EQUIPMENT_NOT_FOUND,
+                                "Logbook equipment not found",
+                                HttpStatus.NOT_FOUND));
+                if (!equipment.isActive()) {
+                    throw new LogbookException(
+                            LogbookErrorCode.EQUIPMENT_INACTIVE,
+                            "Logbook equipment is inactive",
+                            HttpStatus.UNPROCESSABLE_ENTITY,
+                            List.of(new LogbookErrorResponse.FieldErrorDetail(
+                                    "equipmentId", "equipment must be active")));
+                }
+                if (!livenessService.isLineLive(equipment.getSiteId(), equipment.getLineId())) {
+                    throw new LogbookException(
+                            LogbookErrorCode.LINE_NOT_ACTIVE,
+                            "Site and line must be ACTIVE for round reading submissions",
+                            HttpStatus.UNPROCESSABLE_ENTITY);
+                }
+                List<LogbookReading> existing =
+                        readingRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
+                boolean conflict = existing.stream()
+                        .anyMatch(r -> !r.getRecordedBy().equals(actorId)
+                                || !r.getEquipmentId().equals(equipment.getId()));
+                if (conflict) {
+                    throw new LogbookException(
+                            LogbookErrorCode.IDEMPOTENCY_KEY_CONFLICT,
+                            "Idempotency key already used for a different actor or equipment",
+                            HttpStatus.CONFLICT);
+                }
+                Instant recordedAt = clock.instant();
+                int inserted = 0;
+                int deduplicated = 0;
+                for (PreparedEntry entry : preflight.prepared()) {
+                    boolean ok = readingJdbcRepository.insertReading(
+                            idGenerator.newId(),
+                            equipment.getSiteId(),
+                            equipment.getLineId(),
+                            equipment.getId(),
+                            entry.parameterId(),
+                            entry.valueText(),
+                            entry.valueNumeric(),
+                            actorId,
+                            recordedAt,
+                            request.clientCapturedAt(),
+                            keyForInsert,
+                            idempotencyKey);
+                    if (ok) {
+                        inserted++;
+                    } else {
+                        deduplicated++;
+                    }
+                }
+                List<LogbookReading> saved =
+                        readingRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
+                return buildSubmitResponse(
+                        idempotencyKey,
+                        equipment,
                         actorId,
                         recordedAt,
-                        request.clientCapturedAt(),
-                        evidenceKey,
-                        idempotencyKey);
-                if (ok) {
-                    inserted++;
-                } else {
-                    deduplicated++;
-                }
+                        inserted,
+                        deduplicated,
+                        saved,
+                        preflight.parameterById());
+            });
+            if (response != null
+                    && uploadedKey != null
+                    && response.insertedCount() == 0
+                    && response.deduplicatedCount() > 0) {
+                evidenceService.deleteQuietly(uploadedKey);
             }
-            List<LogbookReading> saved =
-                    readingRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
-            return buildSubmitResponse(idempotencyKey, equipment, actorId, recordedAt, inserted, deduplicated, saved, parameterById);
+            return response;
+        } catch (RuntimeException ex) {
+            if (uploadedKey != null) {
+                evidenceService.deleteQuietly(uploadedKey);
+            }
+            throw ex;
+        }
+    }
+
+    public StoredObject openEvidence(UUID readingId) {
+        String objectKey = transactionTemplate.execute(status -> {
+            LogbookReading reading = readingRepository
+                    .findById(readingId)
+                    .orElseThrow(() -> new LogbookException(
+                            LogbookErrorCode.READING_NOT_FOUND, "Reading not found", HttpStatus.NOT_FOUND));
+            String key = reading.getEvidenceObjectKey();
+            if (key == null || key.isBlank()) {
+                throw new LogbookException(
+                        LogbookErrorCode.EVIDENCE_NOT_FOUND, "No evidence for this reading", HttpStatus.NOT_FOUND);
+            }
+            return key;
         });
+        return evidenceService.openEvidence(objectKey);
+    }
+
+    public ObjectMetadata statEvidence(UUID readingId) {
+        String objectKey = transactionTemplate.execute(status -> {
+            LogbookReading reading = readingRepository
+                    .findById(readingId)
+                    .orElseThrow(() -> new LogbookException(
+                            LogbookErrorCode.READING_NOT_FOUND, "Reading not found", HttpStatus.NOT_FOUND));
+            String key = reading.getEvidenceObjectKey();
+            if (key == null || key.isBlank()) {
+                throw new LogbookException(
+                        LogbookErrorCode.EVIDENCE_NOT_FOUND, "No evidence for this reading", HttpStatus.NOT_FOUND);
+            }
+            return key;
+        });
+        return evidenceService.statEvidence(objectKey);
+    }
+
+    private PreflightContext runPreflight(
+            String actorId, SubmitRoundReadingsRequest request, String idempotencyKey) {
+        LogbookEquipment equipment = equipmentRepository
+                .findById(request.equipmentId())
+                .orElseThrow(() -> new LogbookException(
+                        LogbookErrorCode.EQUIPMENT_NOT_FOUND, "Logbook equipment not found", HttpStatus.NOT_FOUND));
+        if (!equipment.isActive()) {
+            throw new LogbookException(
+                    LogbookErrorCode.EQUIPMENT_INACTIVE,
+                    "Logbook equipment is inactive",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    List.of(new LogbookErrorResponse.FieldErrorDetail("equipmentId", "equipment must be active")));
+        }
+        if (!livenessService.isLineLive(equipment.getSiteId(), equipment.getLineId())) {
+            throw new LogbookException(
+                    LogbookErrorCode.LINE_NOT_ACTIVE,
+                    "Site and line must be ACTIVE for round reading submissions",
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        List<LogbookReading> existing =
+                readingRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
+        boolean conflict = existing.stream()
+                .anyMatch(r -> !r.getRecordedBy().equals(actorId) || !r.getEquipmentId().equals(equipment.getId()));
+        if (conflict) {
+            throw new LogbookException(
+                    LogbookErrorCode.IDEMPOTENCY_KEY_CONFLICT,
+                    "Idempotency key already used for a different actor or equipment",
+                    HttpStatus.CONFLICT);
+        }
+        Map<UUID, LogbookParameter> parameterById = loadParameters(equipment.getId());
+        List<PreparedEntry> prepared = prepareEntries(request, equipment, parameterById);
+        if (prepared.isEmpty()) {
+            throw new LogbookException(
+                    LogbookErrorCode.EMPTY_READING_SUBMISSION,
+                    "At least one non-empty reading value is required",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    List.of(new LogbookErrorResponse.FieldErrorDetail(
+                            "entries", "must contain at least one non-blank value")));
+        }
+        boolean idempotencyCommitted = !existing.isEmpty();
+        String existingEvidenceKey = existing.stream()
+                .map(LogbookReading::getEvidenceObjectKey)
+                .filter(k -> k != null && !k.isBlank())
+                .findFirst()
+                .orElse(null);
+        return new PreflightContext(equipment, parameterById, prepared, idempotencyCommitted, existingEvidenceKey);
     }
 
     public ReadingHistoryPageResponse history(
@@ -262,6 +375,9 @@ public class LogbookReadingService {
                 .map(row -> {
                     LogbookParameter param = parameterById.get(row.getParameterId());
                     String name = param == null ? null : param.getName();
+                    boolean hasEvidence =
+                            row.getEvidenceObjectKey() != null && !row.getEvidenceObjectKey().isBlank();
+                    String evidenceUrl = hasEvidence ? evidenceUrl(row.getId()) : null;
                     return new SubmitRoundReadingsResponse.RecordedReadingItem(
                             row.getId(),
                             row.getParameterId(),
@@ -270,7 +386,8 @@ public class LogbookReadingService {
                             row.getValueNumeric(),
                             row.getRecordedAt(),
                             row.getClientCapturedAt(),
-                            row.getEvidenceObjectKey() != null && !row.getEvidenceObjectKey().isBlank());
+                            hasEvidence,
+                            evidenceUrl);
                 })
                 .toList();
         return new SubmitRoundReadingsResponse(
@@ -323,5 +440,16 @@ public class LogbookReadingService {
         return key;
     }
 
+    private static String evidenceUrl(UUID readingId) {
+        return "/api/logbook/readings/" + readingId + "/evidence";
+    }
+
     private record PreparedEntry(UUID parameterId, String valueText, Double valueNumeric) {}
+
+    private record PreflightContext(
+            LogbookEquipment equipment,
+            Map<UUID, LogbookParameter> parameterById,
+            List<PreparedEntry> prepared,
+            boolean idempotencyCommitted,
+            String existingEvidenceKey) {}
 }

@@ -28,12 +28,7 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
     items: [
       { href: "/", label: "Live Console", icon: Activity },
       { href: "/audit", label: "Audit Logbook", icon: FileText },
-      {
-        label: "Round Log",
-        icon: ClipboardList,
-        disabled: true,
-        disabledReason: "Shipping in Milestone 5",
-      },
+      { href: "/logbook/monitor", label: "Round logbook", icon: ClipboardList },
     ],
   },
   {
@@ -48,5 +43,6 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
 
 export function isConsoleNavActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
+  if (href === "/logbook/monitor") return pathname.startsWith("/logbook/");
   return pathname.startsWith(href);
 }

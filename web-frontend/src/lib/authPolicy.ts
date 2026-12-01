@@ -20,3 +20,19 @@ export function canReadConsole(role: ActorRole | null | undefined): boolean {
     role === "ONBOARDING_ADMIN"
   );
 }
+
+export function canReadLogbook(role: ActorRole | null | undefined): boolean {
+  return canReadConsole(role);
+}
+
+export function canWriteLogbook(role: ActorRole | null | undefined): boolean {
+  return role === "OPERATOR" || role === "SUPERVISOR";
+}
+
+export function canAdminLogbook(role: ActorRole | null | undefined): boolean {
+  return role === "ONBOARDING_ADMIN";
+}
+
+export function canApproveLogbookCorrection(role: ActorRole | null | undefined): boolean {
+  return role === "ONBOARDING_ADMIN";
+}

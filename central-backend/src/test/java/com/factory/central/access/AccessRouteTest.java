@@ -41,7 +41,17 @@ class AccessRouteTest {
         assertThat(AccessRoute.classify("POST", "/api/logbook/readings")).contains(AccessAction.LOGBOOK_WRITE);
         assertThat(AccessRoute.classify("GET", "/api/logbook/readings/history")).contains(AccessAction.LOGBOOK_READ);
         assertThat(AccessRoute.classify("GET", "/api/logbook/readings/series")).contains(AccessAction.LOGBOOK_READ);
+        assertThat(AccessRoute.classify("GET", "/api/logbook/readings/550e8400-e29b-41d4-a716-446655440000/evidence"))
+                .contains(AccessAction.LOGBOOK_READ);
+        assertThat(AccessRoute.classify("HEAD", "/api/logbook/readings/550e8400-e29b-41d4-a716-446655440000/evidence"))
+                .contains(AccessAction.LOGBOOK_READ);
+        assertThat(AccessRoute.classify("POST", "/api/logbook/readings/550e8400-e29b-41d4-a716-446655440000/evidence"))
+                .isEmpty();
+        assertThat(AccessRoute.classify("GET", "/api/logbook/readings/history/extra/evidence")).isEmpty();
         assertThat(AccessRoute.classify("GET", "/api/logbook/monitor/overview")).contains(AccessAction.LOGBOOK_READ);
+        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/qr/550e8400-e29b-41d4-a716-446655440000.png"))
+                .contains(AccessAction.LOGBOOK_ADMIN);
+        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/qr/batch")).contains(AccessAction.LOGBOOK_ADMIN);
     }
 
     @Test

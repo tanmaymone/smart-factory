@@ -70,5 +70,8 @@ ensure_env MQTT_USERNAME "$EDGE_USER"
 ensure_env MQTT_EDGE_USERNAME "$EDGE_USER"
 ensure_env MQTT_EDGE_PASSWORD "$EDGE_PASS"
 ensure_env MQTT_HEALTH_PASSWORD "$HEALTH_PASS"
+ensure_env LOGBOOK_OBJECT_ACCESS_KEY "minioadmin"
+ensure_env LOGBOOK_OBJECT_SECRET_KEY "minioadmin-dev"
+ensure_env LOGBOOK_OBJECT_BUCKET "smart-factory-logbook"
 
 echo "Dev TLS generated under infra/certs; passwd and acl under infra/mosquitto."

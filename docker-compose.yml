@@ -53,6 +53,54 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  minio:
+    image: alpine/minio:RELEASE.2025-10-15T17-29-55Z
+    container_name: smart-factory-minio
+    user: "0:0"
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${LOGBOOK_OBJECT_ACCESS_KEY:-${MINIO_ROOT_USER:-minioadmin}}
+      MINIO_ROOT_PASSWORD: ${LOGBOOK_OBJECT_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-minioadmin-dev}}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - smart-factory
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+
+  minio-init:
+    image: amazon/aws-cli:2.22.35
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - smart-factory
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          memory: 192M
+    environment:
+      AWS_ACCESS_KEY_ID: ${LOGBOOK_OBJECT_ACCESS_KEY:-${MINIO_ROOT_USER:-minioadmin}}
+      AWS_SECRET_ACCESS_KEY: ${LOGBOOK_OBJECT_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-minioadmin-dev}}
+      AWS_DEFAULT_REGION: ${LOGBOOK_OBJECT_REGION:-us-east-1}
+      LOGBOOK_OBJECT_BUCKET: ${LOGBOOK_OBJECT_BUCKET:-smart-factory-logbook}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - aws --endpoint-url http://minio:9000 s3api head-bucket --bucket "$$LOGBOOK_OBJECT_BUCKET" 2>/dev/null || aws --endpoint-url http://minio:9000 s3 mb "s3://$$LOGBOOK_OBJECT_BUCKET"
+
 networks:
   smart-factory:
     driver: bridge
@@ -61,3 +109,4 @@ volumes:
   timescale_data:
   mosquitto_data:
   mosquitto_log:
+  minio_data:

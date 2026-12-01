@@ -49,6 +49,17 @@ public final class LogbookErrorCode {
     public static final String EMPTY_READING_SUBMISSION = "EMPTY_READING_SUBMISSION";
     public static final String INVALID_NUMERIC_VALUE = "INVALID_NUMERIC_VALUE";
     public static final String IDEMPOTENCY_KEY_CONFLICT = "IDEMPOTENCY_KEY_CONFLICT";
+    public static final String EVIDENCE_UNSUPPORTED_MEDIA_TYPE = "EVIDENCE_UNSUPPORTED_MEDIA_TYPE";
+    public static final String EVIDENCE_DIMENSIONS_EXCEEDED = "EVIDENCE_DIMENSIONS_EXCEEDED";
+    public static final String EVIDENCE_IMAGE_CORRUPT = "EVIDENCE_IMAGE_CORRUPT";
+    public static final String EVIDENCE_FILE_TOO_LARGE = "EVIDENCE_FILE_TOO_LARGE";
+    public static final String EVIDENCE_PROCESSOR_BUSY = "EVIDENCE_PROCESSOR_BUSY";
+    public static final String EVIDENCE_STORAGE_UNAVAILABLE = "EVIDENCE_STORAGE_UNAVAILABLE";
+    public static final String EVIDENCE_NOT_FOUND = "EVIDENCE_NOT_FOUND";
+    public static final String READING_NOT_FOUND = "READING_NOT_FOUND";
+    public static final String QR_BATCH_LIMIT_EXCEEDED = "QR_BATCH_LIMIT_EXCEEDED";
+    public static final String QR_BATCH_EMPTY = "QR_BATCH_EMPTY";
+    public static final String QR_GENERATION_FAILED = "QR_GENERATION_FAILED";
 
     private LogbookErrorCode() {}
 }

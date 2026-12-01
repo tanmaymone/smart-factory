@@ -12,6 +12,7 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { fetchCurrentUser, logoutSession, sanitizeNextPath } from "@/lib/authApi";
+import { isFieldRoundPath, isFieldSignInPath } from "@/lib/fieldAuthPaths";
 import type { AuthUser } from "@/lib/types";
 
 type AuthState =
@@ -22,7 +23,7 @@ type AuthState =
 type AuthContextValue = {
   state: AuthState;
   refresh: () => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: (redirectTo?: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -35,9 +36,12 @@ export function useAuth(): AuthContextValue {
   return ctx;
 }
 
+function isAuthBypassPath(pathname: string): boolean {
+  return pathname === "/login" || isFieldSignInPath(pathname);
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: "loading", user: null });
-  const pathname = usePathname();
   const router = useRouter();
 
   const refresh = useCallback(async () => {
@@ -49,13 +53,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: "anonymous", user: null });
   }, []);
 
-  const signOut = useCallback(async () => {
-    await logoutSession();
-    setState({ status: "anonymous", user: null });
-    router.replace("/login");
-  }, [router]);
+  const signOut = useCallback(
+    async (redirectTo = "/login") => {
+      await logoutSession();
+      setState({ status: "anonymous", user: null });
+      router.replace(redirectTo);
+    },
+    [router],
+  );
 
   useEffect(() => {
+    // Session probe on mount; refresh updates auth state from /api/me.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- bootstrap only
     void refresh();
   }, [refresh]);
 
@@ -68,20 +77,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [state, refresh, signOut],
   );
 
+  return (
+    <AuthContext.Provider value={value}>
+      <Suspense fallback={<ViewLoadingShell message="Checking session…" />}>
+        <AuthPathnameGate state={state}>{children}</AuthPathnameGate>
+      </Suspense>
+    </AuthContext.Provider>
+  );
+}
+
+function AuthPathnameGate({
+  state,
+  children,
+}: {
+  state: AuthState;
+  children: ReactNode;
+}) {
+  const pathname = usePathname();
+
   let body: ReactNode = children;
-  if (state.status === "loading" && pathname !== "/login") {
+  if (state.status === "loading" && !isAuthBypassPath(pathname)) {
     body = <ViewLoadingShell message="Checking session…" />;
-  } else if (state.status === "anonymous" && pathname !== "/login") {
+  } else if (state.status === "anonymous" && !isAuthBypassPath(pathname)) {
     body = <ViewLoadingShell message="Redirecting to sign in…" />;
   }
 
   return (
-    <AuthContext.Provider value={value}>
-      <Suspense fallback={null}>
-        <AuthSearchParamsEffects state={state} pathname={pathname} />
-      </Suspense>
+    <>
+      <AuthSearchParamsEffects state={state} pathname={pathname} />
       {body}
-    </AuthContext.Provider>
+    </>
   );
 }
 
@@ -106,8 +131,15 @@ function AuthSearchParamsEffects({
       }
       return;
     }
+    if (isFieldSignInPath(pathname)) {
+      return;
+    }
     if (state.status === "anonymous") {
       const next = encodeURIComponent(`${pathname}?${searchParams.toString()}`);
+      if (isFieldRoundPath(pathname)) {
+        router.replace(`/round/sign-in?next=${next}`);
+        return;
+      }
       router.replace(`/login?next=${next}`);
     }
   }, [state.status, pathname, router, searchParams]);

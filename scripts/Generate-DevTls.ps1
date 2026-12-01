@@ -131,6 +131,9 @@ $keys = @{
     "APP_ADMIN_DISPLAY_NAME"     = "Dev Admin"
     "APP_EDGE_BOOTSTRAP_TOKENS"  = "INDORE:$EdgeConfigToken"
     "EDGE_CONFIG_TOKEN"          = $EdgeConfigToken
+    "LOGBOOK_OBJECT_ACCESS_KEY"  = "minioadmin"
+    "LOGBOOK_OBJECT_SECRET_KEY"  = "minioadmin-dev"
+    "LOGBOOK_OBJECT_BUCKET"      = "smart-factory-logbook"
 }
 
 $content = Get-Content $EnvPath -Raw -ErrorAction SilentlyContinue

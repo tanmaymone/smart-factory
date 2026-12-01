@@ -106,6 +106,10 @@ public final class AccessRoute {
                 return Optional.of(AccessAction.LOGBOOK_WRITE);
             }
         }
+        Optional<AccessAction> evidence = classifyReadingEvidence(path, method);
+        if (evidence.isPresent()) {
+            return evidence;
+        }
         if ("/api/logbook/readings/history".equals(path) && ("GET".equals(method) || "HEAD".equals(method))) {
             return Optional.of(AccessAction.LOGBOOK_READ);
         }
@@ -127,6 +131,22 @@ public final class AccessRoute {
             return Optional.of(AccessAction.LOGBOOK_ADMIN);
         }
         return Optional.empty();
+    }
+
+    static Optional<AccessAction> classifyReadingEvidence(String path, String method) {
+        if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            return Optional.empty();
+        }
+        final String prefix = "/api/logbook/readings/";
+        final String suffix = "/evidence";
+        if (!path.startsWith(prefix) || !path.endsWith(suffix)) {
+            return Optional.empty();
+        }
+        String middle = path.substring(prefix.length(), path.length() - suffix.length());
+        if (middle.isEmpty() || middle.contains("/")) {
+            return Optional.empty();
+        }
+        return Optional.of(AccessAction.LOGBOOK_READ);
     }
 
     static Optional<AccessAction> classifyEquipmentByQr(String path, String method) {

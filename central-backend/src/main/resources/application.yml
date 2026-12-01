@@ -3,14 +3,15 @@ server:
   tomcat:
     threads:
       max: 20
+    max-swallow-size: 12MB
 
 spring:
   application:
     name: central-backend
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 5MB
+      max-file-size: 10MB
+      max-request-size: 11MB
       resolve-lazily: true
   datasource:
     url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:smart_factory}
@@ -102,12 +103,33 @@ app:
       secret: ${LOGBOOK_STEP_UP_SECRET:}
     enrollment:
       token-ttl-seconds: ${LOGBOOK_ENROLLMENT_TOKEN_TTL_SECONDS:900}
+    qr:
+      size-px: ${LOGBOOK_QR_SIZE_PX:320}
+      batch-max-count: ${LOGBOOK_QR_BATCH_MAX_COUNT:200}
     catalog:
       max-upload-bytes: ${LOGBOOK_CATALOG_MAX_UPLOAD_BYTES:2097152}
       max-rows: ${LOGBOOK_CATALOG_MAX_ROWS:2000}
       zip-min-inflate-ratio: ${LOGBOOK_CATALOG_ZIP_MIN_INFLATE_RATIO:0.01}
       zip-max-entry-bytes: ${LOGBOOK_CATALOG_ZIP_MAX_ENTRY_BYTES:5242880}
       zip-max-text-size: ${LOGBOOK_CATALOG_ZIP_MAX_TEXT_SIZE:10485760}
+    object-storage:
+      endpoint: ${LOGBOOK_OBJECT_ENDPOINT:http://127.0.0.1:9000}
+      bucket: ${LOGBOOK_OBJECT_BUCKET:smart-factory-logbook}
+      access-key: ${LOGBOOK_OBJECT_ACCESS_KEY:minioadmin}
+      secret-key: ${LOGBOOK_OBJECT_SECRET_KEY:minioadmin-dev}
+      region: ${LOGBOOK_OBJECT_REGION:us-east-1}
+      path-style: ${LOGBOOK_OBJECT_PATH_STYLE:true}
+      connect-timeout-ms: ${LOGBOOK_OBJECT_CONNECT_TIMEOUT_MS:3000}
+      socket-timeout-ms: ${LOGBOOK_OBJECT_SOCKET_TIMEOUT_MS:10000}
+      call-timeout-ms: ${LOGBOOK_OBJECT_CALL_TIMEOUT_MS:15000}
+    evidence:
+      max-upload-bytes: ${LOGBOOK_EVIDENCE_MAX_UPLOAD_BYTES:10485760}
+      max-input-dimension-px: ${LOGBOOK_EVIDENCE_MAX_INPUT_DIMENSION_PX:10000}
+      max-input-pixels: ${LOGBOOK_EVIDENCE_MAX_INPUT_PIXELS:16000000}
+      max-output-dimension-px: ${LOGBOOK_EVIDENCE_MAX_OUTPUT_DIMENSION_PX:1600}
+      jpeg-quality: ${LOGBOOK_EVIDENCE_JPEG_QUALITY:0.82}
+      max-concurrent-transcodes: ${LOGBOOK_EVIDENCE_MAX_CONCURRENT_TRANSCODES:2}
+      transcode-acquire-timeout-ms: ${LOGBOOK_EVIDENCE_TRANSCODE_ACQUIRE_TIMEOUT_MS:5000}
 
 management:
   endpoints:

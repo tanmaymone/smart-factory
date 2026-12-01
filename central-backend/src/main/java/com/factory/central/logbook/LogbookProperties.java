@@ -11,7 +11,9 @@ public class LogbookProperties {
     private final WebAuthn webauthn = new WebAuthn();
     private final Enrollment enrollment = new Enrollment();
     private final Catalog catalog = new Catalog();
+    private final Evidence evidence = new Evidence();
     private final StepUp stepUp = new StepUp();
+    private final Qr qr = new Qr();
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
@@ -33,8 +35,16 @@ public class LogbookProperties {
         return catalog;
     }
 
+    public Evidence getEvidence() {
+        return evidence;
+    }
+
     public StepUp getStepUp() {
         return stepUp;
+    }
+
+    public Qr getQr() {
+        return qr;
     }
 
     public List<String> allowedOriginsList() {
@@ -145,6 +155,117 @@ public class LogbookProperties {
 
         public void setTokenTtlSeconds(long tokenTtlSeconds) {
             this.tokenTtlSeconds = tokenTtlSeconds;
+        }
+    }
+
+    public static class Evidence {
+        private long maxUploadBytes = 10_485_760;
+        private int maxInputDimensionPx = 10_000;
+        private long maxInputPixels = 16_000_000L;
+        private int maxOutputDimensionPx = 1_600;
+        private float jpegQuality = 0.82f;
+        private int maxConcurrentTranscodes = 2;
+        private long transcodeAcquireTimeoutMs = 5_000;
+
+        public long getMaxUploadBytes() {
+            return maxUploadBytes < 1 ? 10_485_760 : maxUploadBytes;
+        }
+
+        public void setMaxUploadBytes(long maxUploadBytes) {
+            this.maxUploadBytes = maxUploadBytes;
+        }
+
+        public int getMaxInputDimensionPx() {
+            return maxInputDimensionPx < 1 ? 10_000 : maxInputDimensionPx;
+        }
+
+        public void setMaxInputDimensionPx(int maxInputDimensionPx) {
+            this.maxInputDimensionPx = maxInputDimensionPx;
+        }
+
+        public long getMaxInputPixels() {
+            return maxInputPixels < 1 ? 16_000_000L : maxInputPixels;
+        }
+
+        public void setMaxInputPixels(long maxInputPixels) {
+            this.maxInputPixels = maxInputPixels;
+        }
+
+        public int getMaxOutputDimensionPx() {
+            return maxOutputDimensionPx < 1 ? 1_600 : maxOutputDimensionPx;
+        }
+
+        public void setMaxOutputDimensionPx(int maxOutputDimensionPx) {
+            this.maxOutputDimensionPx = maxOutputDimensionPx;
+        }
+
+        public float getJpegQuality() {
+            if (jpegQuality < 0.4f) {
+                return 0.4f;
+            }
+            if (jpegQuality > 0.95f) {
+                return 0.95f;
+            }
+            return jpegQuality;
+        }
+
+        public void setJpegQuality(float jpegQuality) {
+            this.jpegQuality = jpegQuality;
+        }
+
+        public int getMaxConcurrentTranscodes() {
+            if (maxConcurrentTranscodes < 1) {
+                return 1;
+            }
+            if (maxConcurrentTranscodes > 4) {
+                return 4;
+            }
+            return maxConcurrentTranscodes;
+        }
+
+        public void setMaxConcurrentTranscodes(int maxConcurrentTranscodes) {
+            this.maxConcurrentTranscodes = maxConcurrentTranscodes;
+        }
+
+        public long getTranscodeAcquireTimeoutMs() {
+            return transcodeAcquireTimeoutMs < 1 ? 5_000 : transcodeAcquireTimeoutMs;
+        }
+
+        public void setTranscodeAcquireTimeoutMs(long transcodeAcquireTimeoutMs) {
+            this.transcodeAcquireTimeoutMs = transcodeAcquireTimeoutMs;
+        }
+    }
+
+    public static class Qr {
+        private int sizePx = 320;
+        private int batchMaxCount = 200;
+
+        public int getSizePx() {
+            if (sizePx < 128) {
+                return 128;
+            }
+            if (sizePx > 1024) {
+                return 1024;
+            }
+            return sizePx;
+        }
+
+        public void setSizePx(int sizePx) {
+            this.sizePx = sizePx;
+        }
+
+        public int getBatchMaxCount() {
+            if (batchMaxCount < 1) {
+                return 1;
+            }
+            if (batchMaxCount > 1000) {
+                return 1000;
+            }
+            return batchMaxCount;
+        }
+
+        public void setBatchMaxCount(int batchMaxCount) {
+            this.batchMaxCount = batchMaxCount;
         }
     }
 
