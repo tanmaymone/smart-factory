@@ -1,0 +1,280 @@
+package com.factory.central.logbook.service;
+
+import com.factory.central.logbook.LogbookProperties;
+import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository;
+import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository.RecentFeedRow;
+import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository.WindowSummaryRow;
+import com.factory.central.logbook.web.dto.LogbookMonitorDtos.CatalogRow;
+import com.factory.central.logbook.web.dto.LogbookMonitorDtos.LatestReadingRow;
+import com.factory.central.logbook.web.dto.LogbookMonitorDtos.LogbookMonitorOverviewResponse;
+import com.factory.central.logbook.web.dto.LogbookMonitorDtos.LogbookMonitorOverviewResponse.MonitorEquipmentItem;
+import com.factory.central.logbook.web.dto.LogbookMonitorDtos.LogbookMonitorOverviewResponse.MonitorParameterLatest;
+import com.factory.central.logbook.web.dto.LogbookMonitorDtos.LogbookMonitorOverviewResponse.MonitorRecentReadingItem;
+import com.factory.central.logbook.web.dto.LogbookMonitorDtos.LogbookMonitorOverviewResponse.MonitorSummary;
+import com.factory.central.logbook.web.dto.LogbookMonitorDtos.ValidatedScope;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class LogbookMonitorService {
+
+    private final LogbookMonitorJdbcRepository monitorRepository;
+    private final LogbookProperties properties;
+
+    public LogbookMonitorService(LogbookMonitorJdbcRepository monitorRepository, LogbookProperties properties) {
+        this.monitorRepository = monitorRepository;
+        this.properties = properties;
+    }
+
+    @Transactional(readOnly = true)
+    public LogbookMonitorOverviewResponse overview(ValidatedScope scope) {
+        List<CatalogRow> catalogRows = monitorRepository.findActiveCatalog(scope.siteId(), scope.lineId());
+        Map<UUID, EquipmentBuilder> equipmentBuilders = assembleEquipment(catalogRows);
+        List<UUID> parameterIds = catalogRows.stream()
+                .map(CatalogRow::parameterId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        Map<UUID, LatestReadingRow> latestByParameter = new HashMap<>();
+        if (!parameterIds.isEmpty()) {
+            for (LatestReadingRow row :
+                    monitorRepository.findLatestReadingsPerParameter(
+                            scope.siteId(), scope.lineId(), parameterIds, scope.from(), scope.to())) {
+                latestByParameter.put(row.parameterId(), row);
+            }
+        }
+        int okCount = 0;
+        int outOfRangeCount = 0;
+        int noReadingCount = 0;
+        for (EquipmentBuilder builder : equipmentBuilders.values()) {
+            for (ParameterBuilder param : builder.parameters()) {
+                LatestReadingRow latest = latestByParameter.get(param.parameterId());
+                String status = classifyStatus(param.minValue(), param.maxValue(), latest);
+                param.setLatest(latest, status);
+                switch (status) {
+                    case "ok" -> okCount++;
+                    case "out_of_range" -> outOfRangeCount++;
+                    case "no_reading" -> noReadingCount++;
+                    default -> {}
+                }
+            }
+        }
+        WindowSummaryRow summaryRow =
+                monitorRepository.countWindowSummary(scope.siteId(), scope.lineId(), scope.from(), scope.to());
+        int feedLimit = properties.getMonitor().getRecentFeedLimit();
+        List<MonitorRecentReadingItem> recent = monitorRepository
+                .findRecentFeed(scope.siteId(), scope.lineId(), scope.from(), scope.to(), feedLimit)
+                .stream()
+                .map(this::toRecentItem)
+                .toList();
+        MonitorSummary summary = new MonitorSummary(
+                summaryRow.readingsCount(),
+                summaryRow.operatorsCount(),
+                parameterIds.size(),
+                okCount,
+                outOfRangeCount,
+                noReadingCount);
+        List<MonitorEquipmentItem> equipment = equipmentBuilders.values().stream()
+                .map(EquipmentBuilder::build)
+                .filter(item -> !item.parameters().isEmpty())
+                .toList();
+        return new LogbookMonitorOverviewResponse(
+                scope.siteId(), scope.lineId(), scope.from(), scope.to(), summary, equipment, recent);
+    }
+
+    static String classifyStatus(Double minValue, Double maxValue, LatestReadingRow latest) {
+        if (latest == null) {
+            return "no_reading";
+        }
+        Double numeric = latest.valueNumeric();
+        if (numeric != null) {
+            if (minValue != null && numeric < minValue) {
+                return "out_of_range";
+            }
+            if (maxValue != null && numeric > maxValue) {
+                return "out_of_range";
+            }
+        }
+        return "ok";
+    }
+
+    private MonitorRecentReadingItem toRecentItem(RecentFeedRow row) {
+        String status = classifyStatus(row.minValue(), row.maxValue(), new LatestReadingRow(
+                row.id(),
+                row.parameterId(),
+                row.equipmentId(),
+                row.valueText(),
+                row.valueNumeric(),
+                row.recordedBy(),
+                row.recordedAt(),
+                row.evidenceObjectKey()));
+        boolean hasEvidence = row.evidenceObjectKey() != null && !row.evidenceObjectKey().isBlank();
+        String evidenceUrl = hasEvidence ? "/api/logbook/readings/" + row.id() + "/evidence" : null;
+        return new MonitorRecentReadingItem(
+                row.id(),
+                row.siteId(),
+                row.lineId(),
+                row.areaName(),
+                row.equipmentId(),
+                row.equipmentBusinessId(),
+                row.equipmentQrToken(),
+                row.parameterId(),
+                row.parameterName(),
+                row.unit(),
+                row.minValue(),
+                row.maxValue(),
+                status,
+                row.valueText(),
+                row.valueNumeric(),
+                row.recordedBy(),
+                row.recordedAt(),
+                hasEvidence,
+                evidenceUrl);
+    }
+
+    private static Map<UUID, EquipmentBuilder> assembleEquipment(List<CatalogRow> rows) {
+        Map<UUID, EquipmentBuilder> builders = new LinkedHashMap<>();
+        for (CatalogRow row : rows) {
+            EquipmentBuilder equipment = builders.computeIfAbsent(
+                    row.equipmentId(),
+                    id -> new EquipmentBuilder(
+                            row.equipmentId(),
+                            row.siteId(),
+                            row.lineId(),
+                            row.areaName(),
+                            row.businessId(),
+                            row.qrToken()));
+            if (row.parameterId() != null) {
+                equipment.addParameter(new ParameterBuilder(
+                        row.parameterId(),
+                        row.parameterName(),
+                        row.unit(),
+                        row.minValue(),
+                        row.maxValue()));
+            }
+        }
+        return builders;
+    }
+
+    private static final class EquipmentBuilder {
+        private final UUID equipmentId;
+        private final String siteId;
+        private final String lineId;
+        private final String areaName;
+        private final String businessId;
+        private final UUID qrToken;
+        private final List<ParameterBuilder> parameters = new ArrayList<>();
+
+        EquipmentBuilder(
+                UUID equipmentId,
+                String siteId,
+                String lineId,
+                String areaName,
+                String businessId,
+                UUID qrToken) {
+            this.equipmentId = equipmentId;
+            this.siteId = siteId;
+            this.lineId = lineId;
+            this.areaName = areaName;
+            this.businessId = businessId;
+            this.qrToken = qrToken;
+        }
+
+        void addParameter(ParameterBuilder parameter) {
+            parameters.add(parameter);
+        }
+
+        List<ParameterBuilder> parameters() {
+            return parameters;
+        }
+
+        MonitorEquipmentItem build() {
+            return new MonitorEquipmentItem(
+                    equipmentId,
+                    siteId,
+                    lineId,
+                    areaName,
+                    businessId,
+                    qrToken,
+                    parameters.stream().map(ParameterBuilder::build).toList());
+        }
+    }
+
+    private static final class ParameterBuilder {
+        private final UUID parameterId;
+        private final String parameterName;
+        private final String unit;
+        private final Double minValue;
+        private final Double maxValue;
+        private LatestReadingRow latest;
+        private String status;
+
+        ParameterBuilder(
+                UUID parameterId, String parameterName, String unit, Double minValue, Double maxValue) {
+            this.parameterId = parameterId;
+            this.parameterName = parameterName;
+            this.unit = unit;
+            this.minValue = minValue;
+            this.maxValue = maxValue;
+        }
+
+        Double minValue() {
+            return minValue;
+        }
+
+        Double maxValue() {
+            return maxValue;
+        }
+
+        UUID parameterId() {
+            return parameterId;
+        }
+
+        void setLatest(LatestReadingRow latest, String status) {
+            this.latest = latest;
+            this.status = status;
+        }
+
+        MonitorParameterLatest build() {
+            if (latest == null) {
+                return new MonitorParameterLatest(
+                        parameterId,
+                        parameterName,
+                        unit,
+                        minValue,
+                        maxValue,
+                        status,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        null);
+            }
+            boolean hasEvidence = latest.evidenceObjectKey() != null && !latest.evidenceObjectKey().isBlank();
+            String evidenceUrl = hasEvidence ? "/api/logbook/readings/" + latest.id() + "/evidence" : null;
+            return new MonitorParameterLatest(
+                    parameterId,
+                    parameterName,
+                    unit,
+                    minValue,
+                    maxValue,
+                    status,
+                    latest.id(),
+                    latest.valueText(),
+                    latest.valueNumeric(),
+                    latest.recordedBy(),
+                    latest.recordedAt(),
+                    hasEvidence,
+                    evidenceUrl);
+        }
+    }
+}

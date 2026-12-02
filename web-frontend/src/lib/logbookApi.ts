@@ -9,6 +9,8 @@ import type {
   IssueEnrollmentTokenRequest,
   LogbookEquipmentResponse,
   LogbookErrorResponse,
+  LogbookExportCountResponse,
+  LogbookMonitorOverviewResponse,
   LogbookParameterResponse,
   ReadingHistoryPageResponse,
   ReadingSeriesResponse,
@@ -17,6 +19,14 @@ import type {
   UpdateLogbookParameterRequest,
   WebAuthnRegisterOptionsResponse,
   WebAuthnRegisterVerifyRequest,
+  CreateCorrectionRequest,
+  CreateCorrectionRequestResponse,
+  CorrectionRequestItem,
+  CorrectionRequestPageResponse,
+  ReviewCorrectionRequest,
+  OperatorSupervisorAssignmentResponse,
+  CreateAssignmentRequest,
+  LogbookAuditPageResponse,
 } from "@/lib/logbookTypes";
 
 const fetchInit: RequestInit = { credentials: "same-origin", cache: "no-store" };
@@ -223,7 +233,7 @@ export async function fetchReadingHistory(
 }
 
 export async function fetchReadingSeries(
-  query: { qrToken: string; parameterId: string; limit?: number },
+  query: { qrToken: string; parameterId: string; limit?: number; from?: string; to?: string },
   signal?: AbortSignal,
 ): Promise<ReadingSeriesResponse> {
   const params = new URLSearchParams({
@@ -231,6 +241,8 @@ export async function fetchReadingSeries(
     parameterId: query.parameterId,
     limit: String(query.limit ?? 500),
   });
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
   const response = await fetch(`/api/logbook/readings/series?${params}`, { ...fetchInit, signal });
   if (!response.ok) {
     throw Object.assign(new Error("Series failed"), {
@@ -419,9 +431,233 @@ export function equipmentQrPngUrl(equipmentId: string): string {
   return `/api/logbook/admin/qr/${equipmentId}.png`;
 }
 
+export async function fetchMonitorOverview(
+  query: { siteId: string; lineId?: string; from?: string; to?: string },
+  signal?: AbortSignal,
+): Promise<LogbookMonitorOverviewResponse> {
+  const params = new URLSearchParams({ siteId: query.siteId });
+  if (query.lineId) params.set("lineId", query.lineId);
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  const response = await fetch(`/api/logbook/monitor/overview?${params}`, { ...fetchInit, signal });
+  if (!response.ok) {
+    throw Object.assign(new Error("Monitor overview failed"), {
+      ...parseLogbookError(await response.json().catch(() => null)),
+      status: response.status,
+    });
+  }
+  return (await response.json()) as LogbookMonitorOverviewResponse;
+}
+
+export async function fetchExportCount(
+  query: { siteId: string; lineId?: string; from?: string; to?: string },
+  signal?: AbortSignal,
+): Promise<LogbookExportCountResponse> {
+  const params = new URLSearchParams({ siteId: query.siteId });
+  if (query.lineId) params.set("lineId", query.lineId);
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  const response = await fetch(`/api/logbook/admin/readings/export/count?${params}`, {
+    ...fetchInit,
+    signal,
+  });
+  if (!response.ok) {
+    throw Object.assign(new Error("Export count failed"), {
+      ...parseLogbookError(await response.json().catch(() => null)),
+      status: response.status,
+    });
+  }
+  return (await response.json()) as LogbookExportCountResponse;
+}
+
+export function readingsExportCsvUrl(query: {
+  siteId: string;
+  lineId?: string;
+  from?: string;
+  to?: string;
+}): string {
+  const params = new URLSearchParams({ siteId: query.siteId });
+  if (query.lineId) params.set("lineId", query.lineId);
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  return `/api/logbook/admin/readings/export?${params}`;
+}
+
 export function batchQrZipUrl(siteId: string, lineId?: string, area?: string): string {
   const params = new URLSearchParams({ siteId });
   if (lineId) params.set("lineId", lineId);
   if (area) params.set("area", area);
   return `/api/logbook/admin/qr/batch?${params}`;
+}
+
+export async function createCorrectionRequest(body: CreateCorrectionRequest, signal?: AbortSignal) {
+  const response = await fetch("/api/logbook/correction-requests", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    ...fetchInit,
+    signal,
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error("Correction request failed"), {
+      ...parseLogbookError(payload),
+      status: response.status,
+    });
+  }
+  return payload as CreateCorrectionRequestResponse;
+}
+
+export async function fetchAdminCorrectionRequests(
+  query: { status?: string; siteId?: string; lineId?: string; page?: number; size?: number },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (query.status) params.set("status", query.status);
+  if (query.siteId) params.set("siteId", query.siteId);
+  if (query.lineId) params.set("lineId", query.lineId);
+  params.set("page", String(query.page ?? 0));
+  params.set("size", String(query.size ?? 50));
+  const response = await fetch(`/api/logbook/admin/correction-requests?${params}`, { ...fetchInit, signal });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error("Correction queue failed"), {
+      ...parseLogbookError(payload),
+      status: response.status,
+    });
+  }
+  return payload as CorrectionRequestPageResponse;
+}
+
+export async function approveCorrectionRequest(
+  id: string,
+  body?: ReviewCorrectionRequest,
+  signal?: AbortSignal,
+) {
+  const response = await fetch(`/api/logbook/admin/correction-requests/${id}/approve`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+    ...fetchInit,
+    signal,
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error("Approve failed"), {
+      ...parseLogbookError(payload),
+      status: response.status,
+    });
+  }
+  return payload as CorrectionRequestItem;
+}
+
+export async function rejectCorrectionRequest(
+  id: string,
+  body?: ReviewCorrectionRequest,
+  signal?: AbortSignal,
+) {
+  const response = await fetch(`/api/logbook/admin/correction-requests/${id}/reject`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+    ...fetchInit,
+    signal,
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error("Reject failed"), {
+      ...parseLogbookError(payload),
+      status: response.status,
+    });
+  }
+  return payload as CorrectionRequestItem;
+}
+
+export async function fetchAdminAssignments(
+  query?: { siteId?: string; supervisorActorId?: string; operatorActorId?: string },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (query?.siteId) params.set("siteId", query.siteId);
+  if (query?.supervisorActorId) params.set("supervisorActorId", query.supervisorActorId);
+  if (query?.operatorActorId) params.set("operatorActorId", query.operatorActorId);
+  const response = await fetch(`/api/logbook/admin/assignments?${params}`, { ...fetchInit, signal });
+  if (!response.ok) {
+    throw Object.assign(new Error("Assignments failed"), {
+      ...parseLogbookError(await response.json().catch(() => null)),
+      status: response.status,
+    });
+  }
+  return (await response.json()) as OperatorSupervisorAssignmentResponse[];
+}
+
+export async function createAdminAssignment(body: CreateAssignmentRequest,
+  signal?: AbortSignal,
+) {
+  const response = await fetch("/api/logbook/admin/assignments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    ...fetchInit,
+    signal,
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error("Create assignment failed"), {
+      ...parseLogbookError(payload),
+      status: response.status,
+    });
+  }
+  return payload as OperatorSupervisorAssignmentResponse;
+}
+
+export async function deleteAdminAssignment(
+  query: { operatorActorId: string; supervisorActorId: string; siteId: string },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams(query);
+  const response = await fetch(`/api/logbook/admin/assignments?${params}`, {
+    method: "DELETE",
+    ...fetchInit,
+    signal,
+  });
+  if (response.status !== 204) {
+    throw Object.assign(new Error("Delete assignment failed"), {
+      ...parseLogbookError(await response.json().catch(() => null)),
+      status: response.status,
+    });
+  }
+}
+
+export async function fetchLogbookAudit(
+  query: {
+    kind?: string;
+    siteId?: string;
+    lineId?: string;
+    actorId?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+    size?: number;
+  },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (query.kind) params.set("kind", query.kind);
+  if (query.siteId) params.set("siteId", query.siteId);
+  if (query.lineId) params.set("lineId", query.lineId);
+  if (query.actorId) params.set("actorId", query.actorId);
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  params.set("page", String(query.page ?? 0));
+  params.set("size", String(query.size ?? 50));
+  const response = await fetch(`/api/logbook/admin/audit?${params}`, { ...fetchInit, signal });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error("Audit feed failed"), {
+      ...parseLogbookError(payload),
+      status: response.status,
+    });
+  }
+  return payload as LogbookAuditPageResponse;
 }

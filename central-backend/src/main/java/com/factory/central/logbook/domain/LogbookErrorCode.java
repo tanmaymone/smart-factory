@@ -60,6 +60,18 @@ public final class LogbookErrorCode {
     public static final String QR_BATCH_LIMIT_EXCEEDED = "QR_BATCH_LIMIT_EXCEEDED";
     public static final String QR_BATCH_EMPTY = "QR_BATCH_EMPTY";
     public static final String QR_GENERATION_FAILED = "QR_GENERATION_FAILED";
+    public static final String CORRECTION_SCOPE_FORBIDDEN = "CORRECTION_SCOPE_FORBIDDEN";
+    public static final String CORRECTION_SELF_APPROVAL_FORBIDDEN = "CORRECTION_SELF_APPROVAL_FORBIDDEN";
+    public static final String CORRECTION_REQUEST_NOT_FOUND = "CORRECTION_REQUEST_NOT_FOUND";
+    public static final String CORRECTION_ALREADY_PENDING = "CORRECTION_ALREADY_PENDING";
+    public static final String CORRECTION_REQUEST_NOT_PENDING = "CORRECTION_REQUEST_NOT_PENDING";
+    public static final String CORRECTION_ACTION_INVALID = "CORRECTION_ACTION_INVALID";
+    public static final String CORRECTION_PROPOSED_VALUE_REQUIRED = "CORRECTION_PROPOSED_VALUE_REQUIRED";
+    public static final String CORRECTION_REASON_REQUIRED = "CORRECTION_REASON_REQUIRED";
+    public static final String ASSIGNMENT_ROLE_INVALID = "ASSIGNMENT_ROLE_INVALID";
+    public static final String ASSIGNMENT_ALREADY_EXISTS = "ASSIGNMENT_ALREADY_EXISTS";
+    public static final String ASSIGNMENT_NOT_FOUND = "ASSIGNMENT_NOT_FOUND";
+    public static final String SITE_NOT_FOUND = "SITE_NOT_FOUND";
 
     private LogbookErrorCode() {}
 }

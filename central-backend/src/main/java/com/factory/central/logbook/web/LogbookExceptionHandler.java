@@ -24,7 +24,13 @@ import org.springframework.web.multipart.MultipartException;
             LogbookFieldCredentialRegistrationController.class,
             LogbookFieldAuthController.class,
             LogbookReadingController.class,
-            LogbookQrAdminController.class
+            LogbookQrAdminController.class,
+            LogbookMonitorController.class,
+            LogbookExportAdminController.class,
+            LogbookCorrectionController.class,
+            LogbookCorrectionAdminController.class,
+            LogbookAssignmentAdminController.class,
+            LogbookAuditAdminController.class
         })
 public class LogbookExceptionHandler {
 

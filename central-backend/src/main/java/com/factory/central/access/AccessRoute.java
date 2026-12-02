@@ -105,6 +105,9 @@ public final class AccessRoute {
             if ("/api/logbook/readings".equals(path)) {
                 return Optional.of(AccessAction.LOGBOOK_WRITE);
             }
+            if ("/api/logbook/correction-requests".equals(path)) {
+                return Optional.of(AccessAction.LOGBOOK_CORRECTION_REQUEST);
+            }
         }
         Optional<AccessAction> evidence = classifyReadingEvidence(path, method);
         if (evidence.isPresent()) {
@@ -127,8 +130,37 @@ public final class AccessRoute {
         if (byQr.isPresent()) {
             return byQr;
         }
+        Optional<AccessAction> adminCorrection = classifyAdminCorrectionRequests(path, method);
+        if (adminCorrection.isPresent()) {
+            return adminCorrection;
+        }
         if ("/api/logbook/admin".equals(path) || startsWith(path, "/api/logbook/admin/")) {
             return Optional.of(AccessAction.LOGBOOK_ADMIN);
+        }
+        return Optional.empty();
+    }
+
+    static Optional<AccessAction> classifyAdminCorrectionRequests(String path, String method) {
+        final String prefix = "/api/logbook/admin/correction-requests";
+        if ("/api/logbook/admin/correction-requests".equals(path)
+                && ("GET".equals(method) || "HEAD".equals(method))) {
+            return Optional.of(AccessAction.LOGBOOK_CORRECTION_APPROVE);
+        }
+        if (!path.startsWith(prefix + "/")) {
+            return Optional.empty();
+        }
+        String rest = path.substring((prefix + "/").length());
+        if ("POST".equals(method) && rest.endsWith("/approve")) {
+            String middle = rest.substring(0, rest.length() - "/approve".length());
+            if (!middle.isEmpty() && !middle.contains("/")) {
+                return Optional.of(AccessAction.LOGBOOK_CORRECTION_APPROVE);
+            }
+        }
+        if ("POST".equals(method) && rest.endsWith("/reject")) {
+            String middle = rest.substring(0, rest.length() - "/reject".length());
+            if (!middle.isEmpty() && !middle.contains("/")) {
+                return Optional.of(AccessAction.LOGBOOK_CORRECTION_APPROVE);
+            }
         }
         return Optional.empty();
     }

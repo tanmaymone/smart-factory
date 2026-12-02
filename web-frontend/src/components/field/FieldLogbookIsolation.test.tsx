@@ -59,7 +59,7 @@ const historyPage: ReadingHistoryPageResponse = {
       maxValue: 20,
       valueText: "12",
       valueNumeric: 12,
-      recordedBy: "op",
+      recordedBy: "op@x",
       recordedAt: "2026-01-01T12:00:00Z",
       clientCapturedAt: null,
       hasEvidence: false,
@@ -80,7 +80,7 @@ const historyPage: ReadingHistoryPageResponse = {
       maxValue: 20,
       valueText: "11",
       valueNumeric: 11,
-      recordedBy: "op",
+      recordedBy: "op@x",
       recordedAt: "2026-01-01T11:00:00Z",
       clientCapturedAt: null,
       hasEvidence: false,
@@ -160,9 +160,8 @@ describe("SF-M54-02 Field logbook isolation", () => {
   it("history is read-only with correction badges", async () => {
     render(<RoundEquipmentTabs qrToken="tok-abc" />);
     expect(await screen.findByText("PENDING")).toBeInTheDocument();
-    const correctionButtons = screen.getAllByRole("button", { name: /Request correction/i });
-    expect(correctionButtons.length).toBeGreaterThan(0);
-    correctionButtons.forEach((btn) => expect(btn).toBeDisabled());
+    expect(screen.getByRole("button", { name: /Request pending/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Request correction" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /delete/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /edit/i })).not.toBeInTheDocument();
   });

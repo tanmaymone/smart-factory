@@ -36,3 +36,7 @@ export function canAdminLogbook(role: ActorRole | null | undefined): boolean {
 export function canApproveLogbookCorrection(role: ActorRole | null | undefined): boolean {
   return role === "ONBOARDING_ADMIN";
 }
+
+export function canRequestLogbookCorrection(role: ActorRole | null | undefined): boolean {
+  return role === "OPERATOR" || role === "SUPERVISOR";
+}

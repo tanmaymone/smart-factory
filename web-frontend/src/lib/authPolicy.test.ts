@@ -8,6 +8,7 @@ import {
   canRunOnboardingProbe,
   canWriteCommands,
   canWriteLogbook,
+  canRequestLogbookCorrection,
 } from "@/lib/authPolicy";
 
 describe("SF-M42 auth policy", () => {
@@ -30,5 +31,8 @@ describe("SF-M42 auth policy", () => {
     expect(canAdminLogbook("ONBOARDING_ADMIN")).toBe(true);
     expect(canApproveLogbookCorrection("ONBOARDING_ADMIN")).toBe(true);
     expect(canReadLogbook(null)).toBe(false);
+    expect(canRequestLogbookCorrection("OPERATOR")).toBe(true);
+    expect(canRequestLogbookCorrection("SUPERVISOR")).toBe(true);
+    expect(canRequestLogbookCorrection("VIEWER")).toBe(false);
   });
 });

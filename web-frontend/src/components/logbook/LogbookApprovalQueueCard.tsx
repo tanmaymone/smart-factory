@@ -1,0 +1,88 @@
+"use client";
+
+import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { approveCorrectionRequest, rejectCorrectionRequest } from "@/lib/logbookApi";
+import type { CorrectionRequestItem } from "@/lib/logbookTypes";
+
+type ReviewError = { code?: string; message?: string };
+
+type Props = {
+  row: CorrectionRequestItem;
+  currentActorId: string;
+  onReviewed: () => void;
+};
+
+export function LogbookApprovalQueueCard({ row, currentActorId, onReviewed }: Props) {
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const selfReview = row.requestedBy === currentActorId;
+  const pending = row.status === "PENDING";
+
+  const runReview = async (action: "approve" | "reject") => {
+    setBusy(true);
+    setError(null);
+    try {
+      const call = action === "approve" ? approveCorrectionRequest : rejectCorrectionRequest;
+      await call(row.id, { reviewNote: note.trim() || null });
+      onReviewed();
+    } catch (err) {
+      const e = err as ReviewError;
+      setError(e.message ?? "Review failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const prior = row.priorValueText ?? "—";
+  const after =
+    row.action === "DELETE" ? "(delete reading)" : (row.proposedValueText ?? row.newValueText ?? "—");
+
+  return (
+    <li className="rounded-md border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-display text-sm uppercase tracking-wide">
+          {row.equipmentBusinessId ?? "—"} · {row.parameterName ?? "—"}
+        </span>
+        <Badge variant={row.status === "PENDING" ? "amber" : row.status === "APPROVED" ? "emerald" : "slate"}>
+          {row.status}
+        </Badge>
+      </div>
+      <p className="mt-2 font-mono text-lg tabular-nums slashed-zero text-cyan-400">
+        {prior} → {after}
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">Reason: {row.reason}</p>
+      <p className="font-mono text-xs text-muted-foreground">Requested by {row.requestedBy}</p>
+      {row.evidenceUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={row.evidenceUrl} alt="Evidence" className="mt-2 max-h-28 rounded border border-border" />
+      ) : null}
+      {pending ? (
+        <>
+          <label className="mt-3 flex flex-col gap-1 text-sm text-muted-foreground">
+            Review note
+            <textarea
+              className="min-h-16 rounded-md border border-border bg-background px-2 py-2 text-foreground"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </label>
+          {selfReview ? (
+            <p className="mt-2 text-sm text-amber-300">You requested this correction; another admin must review.</p>
+          ) : null}
+          {error ? <p className="mt-2 text-sm text-rose-300">{error}</p> : null}
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" disabled={busy || selfReview} onClick={() => void runReview("approve")}>
+              Approve
+            </Button>
+            <Button size="sm" variant="secondary" disabled={busy || selfReview} onClick={() => void runReview("reject")}>
+              Reject
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </li>
+  );
+}

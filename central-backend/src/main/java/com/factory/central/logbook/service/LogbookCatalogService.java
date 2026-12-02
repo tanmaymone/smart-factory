@@ -53,6 +53,7 @@ public class LogbookCatalogService {
     private final CatalogXlsxWriter catalogWriter;
     private final LogbookIdGenerator idGenerator;
     private final LogbookProperties properties;
+    private final LogbookAuditService auditService;
     private final Clock clock;
 
     public LogbookCatalogService(
@@ -66,6 +67,7 @@ public class LogbookCatalogService {
             CatalogXlsxWriter catalogWriter,
             LogbookIdGenerator idGenerator,
             LogbookProperties properties,
+            LogbookAuditService auditService,
             Clock clock) {
         this.areaRepository = areaRepository;
         this.equipmentRepository = equipmentRepository;
@@ -77,6 +79,7 @@ public class LogbookCatalogService {
         this.catalogWriter = catalogWriter;
         this.idGenerator = idGenerator;
         this.properties = properties;
+        this.auditService = auditService;
         this.clock = clock;
     }
 
@@ -229,7 +232,7 @@ public class LogbookCatalogService {
                 parametersCreated++;
             }
         }
-        return new CatalogImportResponse(
+        CatalogImportResponse response = new CatalogImportResponse(
                 normalizedSite,
                 normalizedLine,
                 rows.size(),
@@ -238,6 +241,37 @@ public class LogbookCatalogService {
                 equipmentUpdated,
                 parametersCreated,
                 parametersUpdated);
+        if (areasCreated > 0) {
+            auditService.recordCurrentActor(
+                    "area",
+                    "CREATED",
+                    normalizedSite,
+                    normalizedLine,
+                    normalizedSite + "|" + normalizedLine,
+                    "Imported logbook areas (" + areasCreated + " created)",
+                    Map.of("areasCreated", areasCreated));
+        }
+        if (equipmentCreated > 0 || equipmentUpdated > 0) {
+            auditService.recordCurrentActor(
+                    "equipment",
+                    equipmentCreated > 0 ? "CREATED" : "UPDATED",
+                    normalizedSite,
+                    normalizedLine,
+                    normalizedLine,
+                    "Catalog import equipment changes",
+                    Map.of("equipmentCreated", equipmentCreated, "equipmentUpdated", equipmentUpdated));
+        }
+        if (parametersCreated > 0 || parametersUpdated > 0) {
+            auditService.recordCurrentActor(
+                    "parameter",
+                    parametersCreated > 0 ? "CREATED" : "UPDATED",
+                    normalizedSite,
+                    normalizedLine,
+                    normalizedLine,
+                    "Catalog import parameter changes",
+                    Map.of("parametersCreated", parametersCreated, "parametersUpdated", parametersUpdated));
+        }
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -321,7 +355,16 @@ public class LogbookCatalogService {
             }
         }
         parameter.touch(clock.instant());
-        return toParameterResponse(parameterRepository.save(parameter));
+        LogbookParameter saved = parameterRepository.save(parameter);
+        auditService.recordCurrentActor(
+                "parameter",
+                "UPDATED",
+                equipment.getSiteId(),
+                equipment.getLineId(),
+                saved.getId().toString(),
+                "Updated logbook parameter " + saved.getName(),
+                Map.of("parameterId", saved.getId().toString()));
+        return toParameterResponse(saved);
     }
 
     @Transactional
@@ -338,10 +381,26 @@ public class LogbookCatalogService {
                 param.touch(clock.instant());
                 parameterRepository.save(param);
             }
+            auditService.recordCurrentActor(
+                    "equipment",
+                    "DEACTIVATED",
+                    equipment.getSiteId(),
+                    equipment.getLineId(),
+                    equipment.getId().toString(),
+                    "Deactivated equipment " + equipment.getBusinessId(),
+                    Map.of("equipmentId", equipment.getId().toString()));
             return;
         }
         parameterRepository.deleteByEquipmentId(equipment.getId());
         equipmentRepository.delete(equipment);
+        auditService.recordCurrentActor(
+                "equipment",
+                "DELETED",
+                equipment.getSiteId(),
+                equipment.getLineId(),
+                equipment.getId().toString(),
+                "Deleted equipment " + equipment.getBusinessId(),
+                Map.of("equipmentId", equipment.getId().toString()));
     }
 
     @Transactional
@@ -352,13 +411,32 @@ public class LogbookCatalogService {
                         LogbookErrorCode.PARAMETER_NOT_FOUND,
                         "Logbook parameter not found",
                         HttpStatus.NOT_FOUND));
+        LogbookEquipment equipment = equipmentRepository
+                .findById(parameter.getEquipmentId())
+                .orElseThrow(this::notFoundEquipment);
         if (readingRepository.existsByParameterId(parameterId)) {
             parameter.setActive(false);
             parameter.touch(clock.instant());
             parameterRepository.save(parameter);
+            auditService.recordCurrentActor(
+                    "parameter",
+                    "DEACTIVATED",
+                    equipment.getSiteId(),
+                    equipment.getLineId(),
+                    parameter.getId().toString(),
+                    "Deactivated parameter " + parameter.getName(),
+                    Map.of("parameterId", parameter.getId().toString()));
             return;
         }
         parameterRepository.delete(parameter);
+        auditService.recordCurrentActor(
+                "parameter",
+                "DELETED",
+                equipment.getSiteId(),
+                equipment.getLineId(),
+                parameter.getId().toString(),
+                "Deleted parameter " + parameter.getName(),
+                Map.of("parameterId", parameter.getId().toString()));
     }
 
     private LineScopeInfo requireLine(String siteId, String lineId) {

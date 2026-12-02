@@ -91,9 +91,17 @@ public class LogbookReadingJdbcRepository {
                 SELECT r.id, r.site_id, r.line_id, r.equipment_id, r.parameter_id,
                        p.name AS parameter_name, p.unit, p.min_value, p.max_value,
                        r.value_text, r.value_numeric, r.recorded_by, r.recorded_at,
-                       r.client_captured_at, r.evidence_object_key, r.updated_by
+                       r.client_captured_at, r.evidence_object_key, r.updated_by,
+                       latest_cr.status AS correction_request_status
                   FROM logbook_reading r
                   JOIN logbook_parameter p ON p.id = r.parameter_id
+                  LEFT JOIN LATERAL (
+                      SELECT cr.status
+                        FROM logbook_correction_request cr
+                       WHERE cr.reading_id = r.id
+                       ORDER BY cr.requested_at DESC, cr.id DESC
+                       LIMIT 1
+                  ) latest_cr ON TRUE
                  WHERE r.equipment_id = :equipmentId
                 """);
         MapSqlParameterSource params = new MapSqlParameterSource().addValue("equipmentId", equipmentId);
@@ -181,6 +189,6 @@ public class LogbookReadingJdbcRepository {
                 hasEvidence,
                 evidenceUrl,
                 rs.getString("updated_by"),
-                null);
+                rs.getString("correction_request_status"));
     }
 }

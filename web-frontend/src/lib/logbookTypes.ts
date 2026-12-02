@@ -266,3 +266,196 @@ export type QrScanGrantRecord = {
   grantedAt: number;
   expiresAt: number;
 };
+
+export type MonitorParameterStatus = "ok" | "out_of_range" | "no_reading";
+
+export type MonitorSummary = {
+  readingsCount: number;
+  operatorsCount: number;
+  totalParameters: number;
+  okCount: number;
+  outOfRangeCount: number;
+  noReadingCount: number;
+};
+
+export type MonitorParameterLatest = {
+  parameterId: string;
+  parameterName: string;
+  unit: string | null;
+  minValue: number | null;
+  maxValue: number | null;
+  status: MonitorParameterStatus;
+  latestReadingId: string | null;
+  latestValueText: string | null;
+  latestValueNumeric: number | null;
+  recordedBy: string | null;
+  recordedAt: string | null;
+  hasEvidence: boolean;
+  evidenceUrl: string | null;
+};
+
+export type MonitorEquipmentItem = {
+  equipmentId: string;
+  siteId: string;
+  lineId: string;
+  areaName: string | null;
+  businessId: string;
+  qrToken: string;
+  parameters: MonitorParameterLatest[];
+};
+
+export type MonitorRecentReadingItem = {
+  readingId: string;
+  siteId: string;
+  lineId: string;
+  areaName: string | null;
+  equipmentId: string;
+  equipmentBusinessId: string;
+  equipmentQrToken: string;
+  parameterId: string;
+  parameterName: string;
+  unit: string | null;
+  minValue: number | null;
+  maxValue: number | null;
+  status: "ok" | "out_of_range";
+  valueText: string;
+  valueNumeric: number | null;
+  recordedBy: string;
+  recordedAt: string;
+  hasEvidence: boolean;
+  evidenceUrl: string | null;
+};
+
+export type LogbookMonitorOverviewResponse = {
+  siteId: string;
+  lineId: string | null;
+  from: string;
+  to: string;
+  summary: MonitorSummary;
+  equipment: MonitorEquipmentItem[];
+  recentReadings: MonitorRecentReadingItem[];
+};
+
+export type LogbookExportCountResponse = {
+  count: number;
+  siteId: string;
+  lineId: string | null;
+  from: string;
+  to: string;
+};
+
+export type CorrectionAction = "UPDATE" | "DELETE";
+
+export type CreateCorrectionRequest = {
+  readingId: string;
+  action: CorrectionAction;
+  proposedValueText?: string | null;
+  reason: string;
+};
+
+export type ReviewCorrectionRequest = {
+  reviewNote?: string | null;
+};
+
+export type CreateCorrectionRequestResponse = {
+  id: string;
+  readingId: string;
+  status: string;
+  requestedAt: string;
+};
+
+export type CorrectionRequestItem = {
+  id: string;
+  readingId: string;
+  siteId: string;
+  lineId: string;
+  equipmentId: string | null;
+  equipmentBusinessId: string | null;
+  parameterId: string | null;
+  parameterName: string | null;
+  unit: string | null;
+  minValue: number | null;
+  maxValue: number | null;
+  action: CorrectionAction;
+  status: CorrectionRequestStatus;
+  priorValueText: string | null;
+  priorValueNumeric: number | null;
+  proposedValueText: string | null;
+  proposedValueNumeric: number | null;
+  newValueText: string | null;
+  newValueNumeric: number | null;
+  reason: string;
+  recordedBy: string | null;
+  recordedAt: string | null;
+  hasEvidence: boolean;
+  evidenceUrl: string | null;
+  requestedBy: string;
+  requestedAt: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  correctionRecordId: string | null;
+};
+
+export type CorrectionRequestPageResponse = {
+  items: CorrectionRequestItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type CreateAssignmentRequest = {
+  operatorActorId: string;
+  supervisorActorId: string;
+  siteId: string;
+};
+
+export type OperatorSupervisorAssignmentResponse = {
+  operatorActorId: string;
+  operatorDisplayName: string;
+  supervisorActorId: string;
+  supervisorDisplayName: string;
+  siteId: string;
+  assignedBy: string;
+  assignedAt: string;
+};
+
+export type LogbookAuditKind =
+  | "area"
+  | "equipment"
+  | "parameter"
+  | "assignment"
+  | "field_credential"
+  | "correction_requested"
+  | "correction_approved"
+  | "correction_rejected";
+
+export type LogbookAuditEventItem = {
+  id: string;
+  kind: LogbookAuditKind;
+  action: string;
+  siteId: string | null;
+  lineId: string | null;
+  entityId: string;
+  actorId: string;
+  summary: string;
+  detailsJson: string | null;
+  occurredAt: string;
+};
+
+export type LogbookAuditPageResponse = {
+  items: LogbookAuditEventItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type CorrectionModalReading = {
+  readingId: string;
+  equipmentBusinessId: string;
+  parameterName: string;
+  valueText: string;
+  unit: string | null;
+};

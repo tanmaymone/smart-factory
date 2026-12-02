@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -47,6 +48,7 @@ public class FieldCredentialService {
     private final LogbookIdGenerator idGenerator;
     private final LogbookProperties properties;
     private final WebAuthnRegistrationVerifier registrationVerifier;
+    private final LogbookAuditService auditService;
     private final Clock clock;
 
     public FieldCredentialService(
@@ -57,6 +59,7 @@ public class FieldCredentialService {
             LogbookIdGenerator idGenerator,
             LogbookProperties properties,
             WebAuthnRegistrationVerifier registrationVerifier,
+            LogbookAuditService auditService,
             Clock clock) {
         this.actorLookup = actorLookup;
         this.credentialRepository = credentialRepository;
@@ -65,6 +68,7 @@ public class FieldCredentialService {
         this.idGenerator = idGenerator;
         this.properties = properties;
         this.registrationVerifier = registrationVerifier;
+        this.auditService = auditService;
         this.clock = clock;
     }
 
@@ -87,6 +91,15 @@ public class FieldCredentialService {
         UUID tokenId = idGenerator.newId();
         enrollmentTokenRepository.save(new LogbookCredentialEnrollmentToken(
                 tokenId, actor.actorId(), hash, prefix, admin.actorId(), now, expiresAt));
+        auditService.record(
+                "field_credential",
+                "ENROLLMENT_TOKEN_ISSUED",
+                null,
+                null,
+                tokenId.toString(),
+                admin.actorId(),
+                "Issued field credential enrollment token for " + actor.actorId(),
+                Map.of("actorId", actor.actorId(), "tokenPrefix", prefix));
         return new EnrollmentTokenCreatedResponse(
                 tokenId,
                 actor.actorId(),
@@ -126,6 +139,14 @@ public class FieldCredentialService {
                         "Field credential not found",
                         HttpStatus.NOT_FOUND));
         credentialRepository.delete(credential);
+        auditService.recordCurrentActor(
+                "field_credential",
+                "CREDENTIAL_REVOKED",
+                null,
+                null,
+                credentialId.toString(),
+                "Revoked field credential for " + actorId,
+                Map.of("actorId", actorId, "credentialId", credentialId.toString()));
     }
 
     @Transactional
@@ -219,6 +240,15 @@ public class FieldCredentialService {
                 transports,
                 request.label(),
                 now));
+        auditService.record(
+                "field_credential",
+                "CREDENTIAL_REGISTERED",
+                null,
+                null,
+                saved.getId().toString(),
+                token.getActorId(),
+                "Registered field WebAuthn credential",
+                Map.of("actorId", token.getActorId(), "credentialId", saved.getId().toString()));
         return toCredentialSummary(saved);
     }
 

@@ -106,6 +106,14 @@ app:
     qr:
       size-px: ${LOGBOOK_QR_SIZE_PX:320}
       batch-max-count: ${LOGBOOK_QR_BATCH_MAX_COUNT:200}
+    monitor:
+      default-window-hours: ${LOGBOOK_MONITOR_DEFAULT_WINDOW_HOURS:12}
+      max-window-days: ${LOGBOOK_MONITOR_MAX_WINDOW_DAYS:93}
+      recent-feed-limit: ${LOGBOOK_MONITOR_RECENT_FEED_LIMIT:50}
+    export:
+      default-window-hours: ${LOGBOOK_EXPORT_DEFAULT_WINDOW_HOURS:12}
+      max-window-days: ${LOGBOOK_EXPORT_MAX_WINDOW_DAYS:93}
+      page-size: ${LOGBOOK_EXPORT_PAGE_SIZE:500}
     catalog:
       max-upload-bytes: ${LOGBOOK_CATALOG_MAX_UPLOAD_BYTES:2097152}
       max-rows: ${LOGBOOK_CATALOG_MAX_ROWS:2000}

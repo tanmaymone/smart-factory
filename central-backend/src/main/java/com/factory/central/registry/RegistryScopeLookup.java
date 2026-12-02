@@ -7,7 +7,11 @@ public interface RegistryScopeLookup {
 
     Optional<LineScopeInfo> findLine(String siteId, String lineId);
 
+    Optional<SiteScopeInfo> findSite(String siteId);
+
     Optional<TagScopeInfo> findTag(UUID tagId);
+
+    record SiteScopeInfo(String siteId, String siteName, RegistryLifecycle lifecycle) {}
 
     record LineScopeInfo(
             String siteId,

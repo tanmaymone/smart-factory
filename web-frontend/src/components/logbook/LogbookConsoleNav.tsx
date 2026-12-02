@@ -8,9 +8,13 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: "/logbook/monitor", label: "Monitor" },
+  { href: "/logbook/export", label: "Export CSV", admin: true },
   { href: "/logbook/catalog", label: "Catalog", admin: true },
   { href: "/logbook/qr", label: "QR assets", admin: true },
   { href: "/logbook/field-access", label: "Field access", admin: true },
+  { href: "/logbook/approvals", label: "Approvals", admin: true },
+  { href: "/logbook/assignments", label: "Assignments", admin: true },
+  { href: "/logbook/audit", label: "Audit", admin: true },
 ] as const;
 
 export function LogbookConsoleNav() {

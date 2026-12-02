@@ -14,6 +14,8 @@ public class LogbookProperties {
     private final Evidence evidence = new Evidence();
     private final StepUp stepUp = new StepUp();
     private final Qr qr = new Qr();
+    private final Monitor monitor = new Monitor();
+    private final Export export = new Export();
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
@@ -45,6 +47,14 @@ public class LogbookProperties {
 
     public Qr getQr() {
         return qr;
+    }
+
+    public Monitor getMonitor() {
+        return monitor;
+    }
+
+    public Export getExport() {
+        return export;
     }
 
     public List<String> allowedOriginsList() {
@@ -314,6 +324,78 @@ public class LogbookProperties {
 
         public void setZipMaxTextSize(long zipMaxTextSize) {
             this.zipMaxTextSize = zipMaxTextSize;
+        }
+    }
+
+    public static class Monitor {
+        private int defaultWindowHours = 12;
+        private int maxWindowDays = 93;
+        private int recentFeedLimit = 50;
+
+        public int getDefaultWindowHours() {
+            return defaultWindowHours < 1 ? 12 : defaultWindowHours;
+        }
+
+        public void setDefaultWindowHours(int defaultWindowHours) {
+            this.defaultWindowHours = defaultWindowHours;
+        }
+
+        public int getMaxWindowDays() {
+            return maxWindowDays < 1 ? 93 : maxWindowDays;
+        }
+
+        public void setMaxWindowDays(int maxWindowDays) {
+            this.maxWindowDays = maxWindowDays;
+        }
+
+        public int getRecentFeedLimit() {
+            if (recentFeedLimit < 1) {
+                return 50;
+            }
+            if (recentFeedLimit > 100) {
+                return 100;
+            }
+            return recentFeedLimit;
+        }
+
+        public void setRecentFeedLimit(int recentFeedLimit) {
+            this.recentFeedLimit = recentFeedLimit;
+        }
+    }
+
+    public static class Export {
+        private int defaultWindowHours = 12;
+        private int maxWindowDays = 93;
+        private int pageSize = 500;
+
+        public int getDefaultWindowHours() {
+            return defaultWindowHours < 1 ? 12 : defaultWindowHours;
+        }
+
+        public void setDefaultWindowHours(int defaultWindowHours) {
+            this.defaultWindowHours = defaultWindowHours;
+        }
+
+        public int getMaxWindowDays() {
+            return maxWindowDays < 1 ? 93 : maxWindowDays;
+        }
+
+        public void setMaxWindowDays(int maxWindowDays) {
+            this.maxWindowDays = maxWindowDays;
+        }
+
+        public int getPageSize() {
+            if (pageSize < 1) {
+                return 500;
+            }
+            if (pageSize > 2000) {
+                return 2000;
+            }
+            return pageSize;
+        }
+
+        public void setPageSize(int pageSize) {
+            this.pageSize = pageSize;
         }
     }
 }

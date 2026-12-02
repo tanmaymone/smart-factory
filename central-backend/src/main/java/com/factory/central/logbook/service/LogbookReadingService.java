@@ -1,6 +1,8 @@
 package com.factory.central.logbook.service;
 
 import com.factory.central.access.ActorContext;
+import com.factory.central.access.ActorContextHolder;
+import com.factory.central.access.ActorRole;
 import com.factory.central.logbook.LogbookIdGenerator;
 import com.factory.central.logbook.domain.LogbookEquipment;
 import com.factory.central.logbook.domain.LogbookErrorCode;
@@ -8,6 +10,7 @@ import com.factory.central.logbook.domain.LogbookErrorResponse;
 import com.factory.central.logbook.domain.LogbookException;
 import com.factory.central.logbook.domain.LogbookParameter;
 import com.factory.central.logbook.domain.LogbookReading;
+import com.factory.central.logbook.persistence.LogbookCorrectionJdbcRepository;
 import com.factory.central.logbook.persistence.LogbookEquipmentRepository;
 import com.factory.central.logbook.persistence.LogbookParameterRepository;
 import com.factory.central.logbook.persistence.LogbookReadingJdbcRepository;
@@ -26,6 +29,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -40,6 +44,7 @@ public class LogbookReadingService {
     private final LogbookParameterRepository parameterRepository;
     private final LogbookReadingRepository readingRepository;
     private final LogbookReadingJdbcRepository readingJdbcRepository;
+    private final LogbookCorrectionJdbcRepository correctionJdbcRepository;
     private final RegistryLivenessService livenessService;
     private final ReadingValueParser valueParser;
     private final LogbookEvidenceService evidenceService;
@@ -52,6 +57,7 @@ public class LogbookReadingService {
             LogbookParameterRepository parameterRepository,
             LogbookReadingRepository readingRepository,
             LogbookReadingJdbcRepository readingJdbcRepository,
+            LogbookCorrectionJdbcRepository correctionJdbcRepository,
             RegistryLivenessService livenessService,
             ReadingValueParser valueParser,
             LogbookEvidenceService evidenceService,
@@ -62,6 +68,7 @@ public class LogbookReadingService {
         this.parameterRepository = parameterRepository;
         this.readingRepository = readingRepository;
         this.readingJdbcRepository = readingJdbcRepository;
+        this.correctionJdbcRepository = correctionJdbcRepository;
         this.livenessService = livenessService;
         this.valueParser = valueParser;
         this.evidenceService = evidenceService;
@@ -175,35 +182,34 @@ public class LogbookReadingService {
     }
 
     public StoredObject openEvidence(UUID readingId) {
-        String objectKey = transactionTemplate.execute(status -> {
-            LogbookReading reading = readingRepository
-                    .findById(readingId)
-                    .orElseThrow(() -> new LogbookException(
-                            LogbookErrorCode.READING_NOT_FOUND, "Reading not found", HttpStatus.NOT_FOUND));
-            String key = reading.getEvidenceObjectKey();
-            if (key == null || key.isBlank()) {
-                throw new LogbookException(
-                        LogbookErrorCode.EVIDENCE_NOT_FOUND, "No evidence for this reading", HttpStatus.NOT_FOUND);
-            }
-            return key;
-        });
+        String objectKey = transactionTemplate.execute(status -> resolveEvidenceObjectKey(readingId));
         return evidenceService.openEvidence(objectKey);
     }
 
     public ObjectMetadata statEvidence(UUID readingId) {
-        String objectKey = transactionTemplate.execute(status -> {
-            LogbookReading reading = readingRepository
-                    .findById(readingId)
-                    .orElseThrow(() -> new LogbookException(
-                            LogbookErrorCode.READING_NOT_FOUND, "Reading not found", HttpStatus.NOT_FOUND));
-            String key = reading.getEvidenceObjectKey();
-            if (key == null || key.isBlank()) {
-                throw new LogbookException(
-                        LogbookErrorCode.EVIDENCE_NOT_FOUND, "No evidence for this reading", HttpStatus.NOT_FOUND);
-            }
-            return key;
-        });
+        String objectKey = transactionTemplate.execute(status -> resolveEvidenceObjectKey(readingId));
         return evidenceService.statEvidence(objectKey);
+    }
+
+    private String resolveEvidenceObjectKey(UUID readingId) {
+        Optional<LogbookReading> reading = readingRepository.findById(readingId);
+        if (reading.isPresent()) {
+            String key = reading.get().getEvidenceObjectKey();
+            if (key != null && !key.isBlank()) {
+                return key;
+            }
+            throw new LogbookException(
+                    LogbookErrorCode.EVIDENCE_NOT_FOUND, "No evidence for this reading", HttpStatus.NOT_FOUND);
+        }
+        ActorRole role = ActorContextHolder.current().role();
+        if (role == ActorRole.ONBOARDING_ADMIN) {
+            Optional<String> fromCorrection = correctionJdbcRepository.findLatestCorrectionEvidenceKey(readingId);
+            if (fromCorrection.isPresent() && !fromCorrection.get().isBlank()) {
+                return fromCorrection.get();
+            }
+        }
+        throw new LogbookException(
+                LogbookErrorCode.READING_NOT_FOUND, "Reading not found", HttpStatus.NOT_FOUND);
     }
 
     private PreflightContext runPreflight(

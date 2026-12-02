@@ -52,6 +52,18 @@ class AccessRouteTest {
         assertThat(AccessRoute.classify("GET", "/api/logbook/admin/qr/550e8400-e29b-41d4-a716-446655440000.png"))
                 .contains(AccessAction.LOGBOOK_ADMIN);
         assertThat(AccessRoute.classify("GET", "/api/logbook/admin/qr/batch")).contains(AccessAction.LOGBOOK_ADMIN);
+        assertThat(AccessRoute.classify("POST", "/api/logbook/correction-requests"))
+                .contains(AccessAction.LOGBOOK_CORRECTION_REQUEST);
+        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/correction-requests"))
+                .contains(AccessAction.LOGBOOK_CORRECTION_APPROVE);
+        assertThat(AccessRoute.classify(
+                        "POST",
+                        "/api/logbook/admin/correction-requests/550e8400-e29b-41d4-a716-446655440000/approve"))
+                .contains(AccessAction.LOGBOOK_CORRECTION_APPROVE);
+        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/assignments"))
+                .contains(AccessAction.LOGBOOK_ADMIN);
+        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/audit"))
+                .contains(AccessAction.LOGBOOK_ADMIN);
     }
 
     @Test

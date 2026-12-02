@@ -23,6 +23,16 @@ public class RegistryScopeLookupService implements RegistryScopeLookup {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<SiteScopeInfo> findSite(String siteId) {
+        if (siteId == null || siteId.isBlank()) {
+            return Optional.empty();
+        }
+        return siteRepository.findById(siteId.trim()).map(site -> new SiteScopeInfo(
+                site.getId(), site.getName(), site.getLifecycle()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<LineScopeInfo> findLine(String siteId, String lineId) {
         if (siteId == null || siteId.isBlank() || lineId == null || lineId.isBlank()) {
             return Optional.empty();

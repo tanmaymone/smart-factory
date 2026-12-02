@@ -1,13 +1,11 @@
 import { Suspense } from "react";
-import {
-  LogbookMonitorPlaceholder,
-  LogbookMonitorPlaceholderFallback,
-} from "@/components/logbook/LogbookMonitorPlaceholder";
+import { LogbookMonitorConsole } from "@/components/logbook/LogbookMonitorConsole";
+import { ConsoleHeaderFallback } from "@/components/ConsoleHeader";
 
 export default function LogbookMonitorPage() {
   return (
-    <Suspense fallback={<LogbookMonitorPlaceholderFallback />}>
-      <LogbookMonitorPlaceholder />
+    <Suspense fallback={<ConsoleHeaderFallback />}>
+      <LogbookMonitorConsole />
     </Suspense>
   );
 }
