@@ -1,6 +1,11 @@
 #Requires -Version 5.1
 # Generates dev TLS material, Mosquitto passwd/acl, and seeds .env for docker-compose.dev.yml.
 # Run from repo root: .\scripts\Generate-DevTls.ps1
+# Optional: .\scripts\Generate-DevTls.ps1 -DevDomain myplant.local
+
+param(
+    [string] $DevDomain
+)
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -10,6 +15,33 @@ $GitOpenSsl = "C:\Program Files\Git\usr\ssl\openssl.cnf"
 if (Test-Path $GitOpenSsl) {
     $env:OPENSSL_CONF = $GitOpenSsl
 }
+
+function Get-EnvFileValue {
+    param([string] $Key, [string] $EnvPath)
+    if (-not (Test-Path $EnvPath)) { return $null }
+    foreach ($line in Get-Content $EnvPath -ErrorAction SilentlyContinue) {
+        if ($line -match "^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)\s*$") {
+            if ($Matches[1] -eq $Key) {
+                $val = $Matches[2].Trim()
+                if ($val.Length -gt 0) { return $val }
+            }
+        }
+    }
+    return $null
+}
+
+$EnvPath = Join-Path $RepoRoot ".env"
+$ResolvedDevDomain = $DevDomain
+if ([string]::IsNullOrWhiteSpace($ResolvedDevDomain)) {
+    $ResolvedDevDomain = $env:DEV_DOMAIN
+}
+if ([string]::IsNullOrWhiteSpace($ResolvedDevDomain)) {
+    $ResolvedDevDomain = Get-EnvFileValue -Key "DEV_DOMAIN" -EnvPath $EnvPath
+}
+if ([string]::IsNullOrWhiteSpace($ResolvedDevDomain)) {
+    $ResolvedDevDomain = "sf.local"
+}
+$ResolvedDevDomain = $ResolvedDevDomain.Trim().ToLower()
 
 $CentralUser = if ($env:MQTT_CENTRAL_USERNAME) { $env:MQTT_CENTRAL_USERNAME } else { "central-backend" }
 $CentralPass = if ($env:MQTT_CENTRAL_PASSWORD) { $env:MQTT_CENTRAL_PASSWORD } else { "central-dev" }
@@ -31,16 +63,34 @@ function Invoke-OpenSsl {
     }
 }
 
-# --- CA ---
+function New-RandomHexSecret {
+    param([int] $ByteCount = 32)
+    $bytes = New-Object byte[] $ByteCount
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $rng.GetBytes($bytes)
+  return -join ($bytes | ForEach-Object { "{0:x2}" -f $_ })
+}
+
+# --- CA (v3 profile for mobile trust stores) ---
 $CaKey = Join-Path $CertsDir "ca.key"
 $CaCrt = Join-Path $CertsDir "ca.crt"
 if (-not (Test-Path $CaCrt)) {
+    $CaExt = Join-Path $CertsDir "ca.ext"
+    @"
+[ v3_ca ]
+basicConstraints = critical,CA:TRUE
+keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
+"@ | Set-Content -Path $CaExt -Encoding ascii
     Invoke-OpenSsl @(
         "req", "-x509", "-newkey", "rsa:2048",
         "-keyout", $CaKey, "-out", $CaCrt,
-        "-days", "825", "-nodes",
-        "-subj", "/CN=Smart Factory Dev CA"
+        "-days", "3650", "-nodes",
+        "-subj", "/CN=Smart Factory Dev CA",
+        "-extensions", "v3_ca",
+        "-extfile", $CaExt
     )
+    Remove-Item -Force $CaExt -ErrorAction SilentlyContinue
 }
 
 function New-ServerCert {
@@ -54,10 +104,21 @@ function New-ServerCert {
     $Crt = Join-Path $CertsDir "$Name.crt"
     $Ext = Join-Path $CertsDir "$Name.ext"
 
-    $sanLines = @("subjectAltName = DNS:localhost")
-    foreach ($d in $SansDns) { $sanLines += "DNS:$d" }
-    foreach ($ip in $SansIp) { $sanLines += "IP:$ip" }
-    $sanLines | Set-Content -Path $Ext -Encoding ascii
+    $sanParts = @("DNS:localhost")
+    foreach ($d in $SansDns) {
+        if ($d -ne "localhost") { $sanParts += "DNS:$d" }
+    }
+    foreach ($ip in $SansIp) { $sanParts += "IP:$ip" }
+    $sanLine = "subjectAltName = " + ($sanParts -join ", ")
+
+    @"
+[ v3_server ]
+basicConstraints = CA:FALSE
+keyUsage = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth
+authorityKeyIdentifier = keyid,issuer
+$sanLine
+"@ | Set-Content -Path $Ext -Encoding ascii
 
     Invoke-OpenSsl @(
         "req", "-newkey", "rsa:2048",
@@ -67,14 +128,15 @@ function New-ServerCert {
     Invoke-OpenSsl @(
         "x509", "-req", "-in", $Csr,
         "-CA", $CaCrt, "-CAkey", $CaKey, "-CAcreateserial",
-        "-out", $Crt, "-days", "825",
+        "-out", $Crt, "-days", "365",
+        "-extensions", "v3_server",
         "-extfile", $Ext
     )
     Remove-Item -Force $Csr, $Ext -ErrorAction SilentlyContinue
 }
 
-New-ServerCert -Name "broker" -SansDns @("mosquitto", "localhost", "host.docker.internal") -SansIp @("127.0.0.1")
-New-ServerCert -Name "caddy" -SansDns @("caddy", "localhost", "host.docker.internal") -SansIp @("127.0.0.1")
+New-ServerCert -Name "broker" -SansDns @("mosquitto", "host.docker.internal") -SansIp @("127.0.0.1")
+New-ServerCert -Name "caddy" -SansDns @("caddy", "host.docker.internal", $ResolvedDevDomain) -SansIp @("127.0.0.1")
 
 # --- Mosquitto passwd (docker) ---
 $PasswdPath = Join-Path $MosquittoDir "passwd"
@@ -106,8 +168,7 @@ if (-not (Test-Path $AclPath) -and (Test-Path $AclExample)) {
     Copy-Item $AclExample $AclPath
 }
 
-# --- .env dev MQTT keys (preserve existing overrides) ---
-$EnvPath = Join-Path $RepoRoot ".env"
+# --- .env dev keys (preserve existing overrides) ---
 $EnvExample = Join-Path $RepoRoot ".env.example"
 if (-not (Test-Path $EnvPath) -and (Test-Path $EnvExample)) {
     Copy-Item $EnvExample $EnvPath
@@ -118,22 +179,29 @@ if (-not (Test-Path $EnvPath)) {
 
 $AdminPass = if ($env:APP_ADMIN_PASSWORD) { $env:APP_ADMIN_PASSWORD } else { "admin-dev" }
 $EdgeConfigToken = if ($env:EDGE_CONFIG_TOKEN) { $env:EDGE_CONFIG_TOKEN } else { "sf_edge_indore_dev_token" }
+$StepUpSecret = New-RandomHexSecret -ByteCount 32
+$PublicBaseUrl = "https://$ResolvedDevDomain"
 
 $keys = @{
-    "MQTT_CENTRAL_PASSWORD"      = $CentralPass
-    "MQTT_PASSWORD"              = $EdgeIndorePass
-    "MQTT_USERNAME"              = $EdgeIndoreUser
-    "MQTT_EDGE_USERNAME"         = $EdgeIndoreUser
-    "MQTT_EDGE_PASSWORD"         = $EdgeIndorePass
-    "MQTT_HEALTH_PASSWORD"       = $HealthPass
-    "APP_ADMIN_USERNAME"         = "admin@factory.local"
-    "APP_ADMIN_PASSWORD"         = $AdminPass
-    "APP_ADMIN_DISPLAY_NAME"     = "Dev Admin"
-    "APP_EDGE_BOOTSTRAP_TOKENS"  = "INDORE:$EdgeConfigToken"
-    "EDGE_CONFIG_TOKEN"          = $EdgeConfigToken
-    "LOGBOOK_OBJECT_ACCESS_KEY"  = "minioadmin"
-    "LOGBOOK_OBJECT_SECRET_KEY"  = "minioadmin-dev"
-    "LOGBOOK_OBJECT_BUCKET"      = "smart-factory-logbook"
+    "MQTT_CENTRAL_PASSWORD"             = $CentralPass
+    "MQTT_PASSWORD"                     = $EdgeIndorePass
+    "MQTT_USERNAME"                     = $EdgeIndoreUser
+    "MQTT_EDGE_USERNAME"                = $EdgeIndoreUser
+    "MQTT_EDGE_PASSWORD"                = $EdgeIndorePass
+    "MQTT_HEALTH_PASSWORD"              = $HealthPass
+    "APP_ADMIN_USERNAME"                = "admin@factory.local"
+    "APP_ADMIN_PASSWORD"                = $AdminPass
+    "APP_ADMIN_DISPLAY_NAME"            = "Dev Admin"
+    "APP_EDGE_BOOTSTRAP_TOKENS"         = "INDORE:$EdgeConfigToken"
+    "EDGE_CONFIG_TOKEN"                 = $EdgeConfigToken
+    "LOGBOOK_OBJECT_ACCESS_KEY"         = "minioadmin"
+    "LOGBOOK_OBJECT_SECRET_KEY"         = "minioadmin-dev"
+    "LOGBOOK_OBJECT_BUCKET"             = "smart-factory-logbook"
+    "DEV_DOMAIN"                        = $ResolvedDevDomain
+    "PUBLIC_BASE_URL"                   = $PublicBaseUrl
+    "LOGBOOK_WEBAUTHN_RP_ID"            = $ResolvedDevDomain
+    "LOGBOOK_WEBAUTHN_ALLOWED_ORIGINS"  = $PublicBaseUrl
+    "LOGBOOK_STEP_UP_SECRET"            = $StepUpSecret
 }
 
 $content = Get-Content $EnvPath -Raw -ErrorAction SilentlyContinue
@@ -161,5 +229,5 @@ if ($append.Count -gt 0) {
     Add-Content -Path $EnvPath -Value ($append -join "`n")
 }
 
-Write-Host "Dev TLS generated under infra/certs; passwd and acl under infra/mosquitto."
-Write-Host "Seeded .env with missing MQTT dev credentials (existing keys untouched)."
+Write-Host "Dev TLS generated under infra/certs (DEV_DOMAIN=$ResolvedDevDomain); passwd and acl under infra/mosquitto."
+Write-Host "Seeded .env with missing dev credentials (existing keys untouched)."

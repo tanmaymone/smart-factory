@@ -1,14 +1,17 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { EquipmentByQrResponse } from "@/lib/logbookTypes";
+import { RoundLinkedTelemetryHint } from "@/components/field/RoundLinkedTelemetryHint";
+import type { EquipmentByQrResponse, LinkedTelemetryView } from "@/lib/logbookTypes";
 import {
+  fetchLatestTelemetryForScope,
   submitRoundReadingsJson,
   submitRoundReadingsMultipart,
 } from "@/lib/logbookApi";
+import type { LatestTagState } from "@/lib/types";
 import {
   evaluateRangeHint,
   filterBlankEntries,
@@ -26,7 +29,74 @@ export function RoundEnterTab({
   const [submissionId] = useState(() => crypto.randomUUID());
   const [status, setStatus] = useState<"idle" | "sending" | "ok" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
+  const [liveOverrides, setLiveOverrides] = useState<Record<string, LinkedTelemetryView>>({});
+  const [refreshing, setRefreshing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const hasLinkedLive = useMemo(
+    () => equipment.parameters.some((p) => p.active && (liveOverrides[p.id] ?? p.liveTelemetry) != null),
+    [equipment.parameters, liveOverrides],
+  );
+
+  const resolveLive = useCallback(
+    (parameterId: string, base: LinkedTelemetryView | null | undefined) =>
+      liveOverrides[parameterId] ?? base ?? null,
+    [liveOverrides],
+  );
+
+  const mergeLatest = useCallback(
+    (tags: LatestTagState[]) => {
+      const byCode = new Map(tags.map((t) => [t.tagCode, t]));
+      const next: Record<string, LinkedTelemetryView> = {};
+      for (const p of equipment.parameters) {
+        const base = p.liveTelemetry;
+        if (!p.active || base == null) continue;
+        const sample = byCode.get(base.tagCode);
+        if (!sample) {
+          next[p.id] = {
+            ...base,
+            liveValue: null,
+            liveNumericValue: null,
+            liveQuality: base.liveQuality,
+            liveTimestamp: null,
+            ageMs: null,
+            stale: false,
+            staleReason: null,
+            discrepancyFlag: false,
+            discrepancySuppressedReason: "LIVE_UNAVAILABLE",
+          };
+          continue;
+        }
+        const numeric =
+          typeof sample.value === "number" && Number.isFinite(sample.value) ? sample.value : null;
+        next[p.id] = {
+          ...base,
+          liveValue: sample.value,
+          liveNumericValue: numeric,
+          liveQuality: sample.quality,
+          liveTimestamp: sample.timestamp,
+          ageMs: sample.ageMs ?? null,
+          stale: sample.stale ?? false,
+          staleReason: sample.staleReason ?? null,
+          discrepancyFlag: base.discrepancyFlag,
+          discrepancySuppressedReason: base.discrepancySuppressedReason,
+        };
+      }
+      setLiveOverrides(next);
+    },
+    [equipment.parameters],
+  );
+
+  const refreshLive = async () => {
+    if (!hasLinkedLive) return;
+    setRefreshing(true);
+    try {
+      const tags = await fetchLatestTelemetryForScope(equipment.siteId, equipment.lineId);
+      mergeLatest(tags);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const entries = useMemo(
     () =>
@@ -81,8 +151,21 @@ export function RoundEnterTab({
 
   return (
     <div className="flex flex-col gap-4">
+      {hasLinkedLive ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="self-start"
+          disabled={refreshing}
+          onClick={() => void refreshLive()}
+        >
+          Refresh live
+        </Button>
+      ) : null}
       {entries.map((row) => {
         const hint = evaluateRangeHint(row.valueText, row.param.minValue, row.param.maxValue);
+        const linked = resolveLive(row.param.id, row.param.liveTelemetry);
         return (
           <label key={row.param.id} className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-zinc-200">
@@ -97,6 +180,13 @@ export function RoundEnterTab({
             />
             {hint !== "ok" ? (
               <span className="text-xs text-amber-400">Value is outside configured range (submit still allowed).</span>
+            ) : null}
+            {linked ? (
+              <RoundLinkedTelemetryHint
+                live={linked}
+                unit={row.param.unit}
+                manualValueText={row.valueText}
+              />
             ) : null}
           </label>
         );

@@ -13,6 +13,9 @@ public final class LogbookErrorCode {
     public static final String CREDENTIAL_NOT_FOUND = "CREDENTIAL_NOT_FOUND";
     public static final String LINKED_TAG_NOT_FOUND = "LINKED_TAG_NOT_FOUND";
     public static final String LINKED_TAG_SCOPE_MISMATCH = "LINKED_TAG_SCOPE_MISMATCH";
+    public static final String LINKED_TAG_NOT_ACTIVE = "LINKED_TAG_NOT_ACTIVE";
+    public static final String DISCREPANCY_DELTA_INVALID = "DISCREPANCY_DELTA_INVALID";
+    public static final String EQUIPMENT_SCOPE_MISMATCH = "EQUIPMENT_SCOPE_MISMATCH";
     public static final String PARAMETER_BOUNDS_INVALID = "PARAMETER_BOUNDS_INVALID";
     public static final String CATALOG_FILE_EMPTY = "CATALOG_FILE_EMPTY";
     public static final String CATALOG_FILE_INVALID = "CATALOG_FILE_INVALID";

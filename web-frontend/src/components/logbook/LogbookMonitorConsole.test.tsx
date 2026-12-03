@@ -20,6 +20,7 @@ const overviewFixture: LogbookMonitorOverviewResponse = {
     okCount: 1,
     outOfRangeCount: 1,
     noReadingCount: 1,
+    discrepancyCount: 0,
   },
   equipment: [
     {

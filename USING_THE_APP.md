@@ -1,6 +1,6 @@
 # Using the Smart Factory UI
 
-Quick guide after the stack is running. For install order, rejection demos, and registry cutover, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md).
+Quick guide after the stack is running. For install order, rejection demos, and registry cutover, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For the field round logbook walkthrough and phone HTTPS setup, see [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md).
 
 ## Docker laptop demo (`docker-compose.dev.yml`)
 
@@ -14,7 +14,8 @@ docker compose -f docker-compose.dev.yml up -d --build
 
 | What | URL |
 |------|-----|
-| **Console (via Caddy)** | **https://localhost** (port 80 redirects to HTTPS) |
+| **Console (via Caddy)** | **https://localhost** or **https://sf.local** after `Generate-DevTls.ps1` (port 80 redirects to HTTPS) |
+| **Field round (phone)** | **https://sf.local/round** (trust dev CA on device; see LOGBOOK_ROUND_PLAYBOOK.md) |
 | **Default demo scope** | https://localhost/?siteId=INDORE&lineId=LINE-01 |
 | **Edge diagnostics** (host only) | http://127.0.0.1:8081/ |
 

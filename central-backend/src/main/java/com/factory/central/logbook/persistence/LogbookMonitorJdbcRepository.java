@@ -27,7 +27,8 @@ public class LogbookMonitorJdbcRepository {
                 """
                 SELECT e.id AS equipment_id, e.site_id, e.line_id, a.name AS area_name,
                        e.business_id, e.qr_token,
-                       p.id AS parameter_id, p.name AS parameter_name, p.unit, p.min_value, p.max_value
+                       p.id AS parameter_id, p.name AS parameter_name, p.unit, p.min_value, p.max_value,
+                       p.linked_tag_id, p.discrepancy_delta
                   FROM logbook_equipment e
                   LEFT JOIN logbook_area a ON a.id = e.area_id
                   LEFT JOIN logbook_parameter p ON p.equipment_id = e.id AND p.active = TRUE
@@ -186,7 +187,9 @@ public class LogbookMonitorJdbcRepository {
                 parameterId == null ? null : rs.getString("parameter_name"),
                 parameterId == null ? null : rs.getString("unit"),
                 parameterId == null ? null : (Double) rs.getObject("min_value"),
-                parameterId == null ? null : (Double) rs.getObject("max_value"));
+                parameterId == null ? null : (Double) rs.getObject("max_value"),
+                parameterId == null ? null : rs.getObject("linked_tag_id", UUID.class),
+                parameterId == null ? null : (Double) rs.getObject("discrepancy_delta"));
     }
 
     private static LatestReadingRow mapLatestReading(ResultSet rs, int rowNum) throws SQLException {

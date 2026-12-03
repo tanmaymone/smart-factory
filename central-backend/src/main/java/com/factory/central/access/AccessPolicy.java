@@ -73,7 +73,12 @@ public final class AccessPolicy {
                 || action == AccessAction.LOGBOOK_WRITE
                 || action == AccessAction.LOGBOOK_ADMIN
                 || action == AccessAction.LOGBOOK_CORRECTION_REQUEST
-                || action == AccessAction.LOGBOOK_CORRECTION_APPROVE;
+                || action == AccessAction.LOGBOOK_CORRECTION_APPROVE
+                || action == AccessAction.RECIPE_READ
+                || action == AccessAction.RECIPE_WRITE
+                || action == AccessAction.RECIPE_APPROVE
+                || action == AccessAction.BATCH_OPERATE
+                || action == AccessAction.AUTOMATION_POLICY_WRITE;
     }
 
     private static Decision evaluateActor(AccessAction action, ActorContext actor) {
@@ -91,6 +96,12 @@ public final class AccessPolicy {
                             role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
                     case LOGBOOK_ADMIN, LOGBOOK_CORRECTION_APPROVE ->
                             role == ActorRole.ONBOARDING_ADMIN;
+                    case RECIPE_READ -> role != null;
+                    case RECIPE_WRITE, AUTOMATION_POLICY_WRITE ->
+                            role == ActorRole.SUPERVISOR || role == ActorRole.ONBOARDING_ADMIN;
+                    case RECIPE_APPROVE -> role == ActorRole.ONBOARDING_ADMIN;
+                    case BATCH_OPERATE ->
+                            role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
                 };
         if (allowed) {
             return new Allow(actor);

@@ -16,6 +16,7 @@ public class LogbookProperties {
     private final Qr qr = new Qr();
     private final Monitor monitor = new Monitor();
     private final Export export = new Export();
+    private final Timeline timeline = new Timeline();
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
@@ -55,6 +56,10 @@ public class LogbookProperties {
 
     public Export getExport() {
         return export;
+    }
+
+    public Timeline getTimeline() {
+        return timeline;
     }
 
     public List<String> allowedOriginsList() {
@@ -360,6 +365,54 @@ public class LogbookProperties {
 
         public void setRecentFeedLimit(int recentFeedLimit) {
             this.recentFeedLimit = recentFeedLimit;
+        }
+    }
+
+    public static class Timeline {
+        private int defaultWindowHours = 12;
+        private int maxWindowDays = 31;
+        private int defaultPageSize = 50;
+        private int maxPageSize = 100;
+        private int maxMergeDepth = 2000;
+
+        public int getDefaultWindowHours() {
+            return defaultWindowHours < 1 ? 12 : defaultWindowHours;
+        }
+
+        public void setDefaultWindowHours(int defaultWindowHours) {
+            this.defaultWindowHours = defaultWindowHours;
+        }
+
+        public int getMaxWindowDays() {
+            return maxWindowDays < 1 ? 31 : maxWindowDays;
+        }
+
+        public void setMaxWindowDays(int maxWindowDays) {
+            this.maxWindowDays = maxWindowDays;
+        }
+
+        public int getDefaultPageSize() {
+            return defaultPageSize < 1 ? 50 : Math.min(defaultPageSize, maxPageSize);
+        }
+
+        public void setDefaultPageSize(int defaultPageSize) {
+            this.defaultPageSize = defaultPageSize;
+        }
+
+        public int getMaxPageSize() {
+            return maxPageSize < 1 ? 100 : maxPageSize;
+        }
+
+        public void setMaxPageSize(int maxPageSize) {
+            this.maxPageSize = maxPageSize;
+        }
+
+        public int getMaxMergeDepth() {
+            return maxMergeDepth < 1 ? 2000 : maxMergeDepth;
+        }
+
+        public void setMaxMergeDepth(int maxMergeDepth) {
+            this.maxMergeDepth = maxMergeDepth;
         }
     }
 

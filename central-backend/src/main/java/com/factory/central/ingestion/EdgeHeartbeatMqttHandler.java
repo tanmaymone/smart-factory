@@ -2,10 +2,13 @@ package com.factory.central.ingestion;
 
 import com.factory.central.cache.EdgeHealthCache;
 import com.factory.central.cache.EdgeHealthEvaluator;
+import com.factory.central.cache.EdgeHealthListener;
 import com.factory.central.cache.EdgeHealthState;
 import com.factory.central.cache.EdgeHealthView;
 import com.factory.central.cache.StalenessProperties;
 import com.factory.central.cache.TelemetryStreamSink;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.factory.central.mqtt.MqttInboundHandler;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,6 +35,7 @@ public class EdgeHeartbeatMqttHandler implements MqttInboundHandler {
     private final EdgeHealthMetrics edgeHealthMetrics;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final List<EdgeHealthListener> edgeHealthListeners;
 
     public EdgeHeartbeatMqttHandler(
             EdgeHealthCache edgeHealthCache,
@@ -40,12 +44,25 @@ public class EdgeHeartbeatMqttHandler implements MqttInboundHandler {
             EdgeHealthMetrics edgeHealthMetrics,
             ObjectMapper objectMapper,
             Clock clock) {
+        this(edgeHealthCache, streamSink, stalenessProperties, edgeHealthMetrics, objectMapper, clock, List.of());
+    }
+
+    @Autowired
+    public EdgeHeartbeatMqttHandler(
+            EdgeHealthCache edgeHealthCache,
+            TelemetryStreamSink streamSink,
+            StalenessProperties stalenessProperties,
+            EdgeHealthMetrics edgeHealthMetrics,
+            ObjectMapper objectMapper,
+            Clock clock,
+            List<EdgeHealthListener> edgeHealthListeners) {
         this.edgeHealthCache = edgeHealthCache;
         this.streamSink = streamSink;
         this.stalenessProperties = stalenessProperties;
         this.edgeHealthMetrics = edgeHealthMetrics;
         this.objectMapper = objectMapper;
         this.clock = clock;
+        this.edgeHealthListeners = edgeHealthListeners == null ? List.of() : List.copyOf(edgeHealthListeners);
     }
 
     @Override
@@ -97,8 +114,22 @@ public class EdgeHeartbeatMqttHandler implements MqttInboundHandler {
             edgeHealthCache.put(state);
             EdgeHealthView view = EdgeHealthEvaluator.evaluateSite(state, receivedAt, stalenessProperties);
             streamSink.publishEdgeStatus(view);
+            notifyEdgeHealthListeners(view);
         } catch (Exception ex) {
             log.warn("Failed to process edge heartbeat topic={}: {}", topic, ex.getMessage());
+        }
+    }
+
+    private void notifyEdgeHealthListeners(EdgeHealthView view) {
+        for (EdgeHealthListener listener : edgeHealthListeners) {
+            try {
+                listener.onEdgeHealthUpdated(view);
+            } catch (Exception ex) {
+                log.warn(
+                        "EdgeHealthListener failed site={}: {}",
+                        view.siteId(),
+                        ex.getMessage());
+            }
         }
     }
 

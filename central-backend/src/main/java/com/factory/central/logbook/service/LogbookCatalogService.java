@@ -22,6 +22,10 @@ import com.factory.central.logbook.web.dto.LogbookDtos.LogbookParameterResponse;
 import com.factory.central.logbook.web.dto.LogbookDtos.UpdateLogbookParameterRequest;
 import com.factory.central.registry.RegistryLifecycle;
 import com.factory.central.registry.RegistryLivenessService;
+import com.factory.central.ingestion.LatestTelemetryReader.TagScopeKey;
+import com.factory.central.logbook.web.dto.LinkedTelemetryView;
+import com.factory.central.registry.ActiveTagLookup;
+import com.factory.central.registry.ActiveTagLookup.ActiveTagInfo;
 import com.factory.central.registry.RegistryScopeLookup;
 import com.factory.central.registry.RegistryScopeLookup.LineScopeInfo;
 import com.factory.central.registry.RegistryScopeLookup.TagScopeInfo;
@@ -54,6 +58,8 @@ public class LogbookCatalogService {
     private final LogbookIdGenerator idGenerator;
     private final LogbookProperties properties;
     private final LogbookAuditService auditService;
+    private final LogbookLinkedTelemetryService linkedTelemetryService;
+    private final ActiveTagLookup activeTagLookup;
     private final Clock clock;
 
     public LogbookCatalogService(
@@ -68,6 +74,8 @@ public class LogbookCatalogService {
             LogbookIdGenerator idGenerator,
             LogbookProperties properties,
             LogbookAuditService auditService,
+            LogbookLinkedTelemetryService linkedTelemetryService,
+            ActiveTagLookup activeTagLookup,
             Clock clock) {
         this.areaRepository = areaRepository;
         this.equipmentRepository = equipmentRepository;
@@ -80,6 +88,8 @@ public class LogbookCatalogService {
         this.idGenerator = idGenerator;
         this.properties = properties;
         this.auditService = auditService;
+        this.linkedTelemetryService = linkedTelemetryService;
+        this.activeTagLookup = activeTagLookup;
         this.clock = clock;
     }
 
@@ -97,10 +107,14 @@ public class LogbookCatalogService {
         }
         LineScopeInfo line = requireLine(equipment.getSiteId(), equipment.getLineId());
         String areaName = resolveAreaName(equipment.getAreaId());
-        List<LogbookParameterResponse> parameters =
-                parameterRepository.findByEquipmentIdAndActiveTrueOrderByNameAsc(equipment.getId()).stream()
-                        .map(this::toParameterResponse)
-                        .toList();
+        List<LogbookParameter> paramEntities =
+                parameterRepository.findByEquipmentIdAndActiveTrueOrderByNameAsc(equipment.getId());
+        // Field Enter: live snapshot only — client evaluates discrepancy from in-progress input (see M5.7 in architecture.md).
+        List<LogbookParameterResponse> parameters = enrichParameterResponses(
+                equipment.getSiteId(),
+                equipment.getLineId(),
+                paramEntities,
+                Map.of());
         return new EquipmentByQrResponse(
                 equipment.getId(),
                 equipment.getSiteId(),
@@ -135,10 +149,8 @@ public class LogbookCatalogService {
                 continue;
             }
             LineScopeInfo line = requireLine(row.getSiteId(), row.getLineId());
-            List<LogbookParameterResponse> params =
-                    parameterRepository.findByEquipmentIdOrderByNameAsc(row.getId()).stream()
-                            .map(this::toParameterResponse)
-                            .toList();
+            List<LogbookParameterResponse> params = enrichParameterResponses(
+                    row.getSiteId(), row.getLineId(), parameterRepository.findByEquipmentIdOrderByNameAsc(row.getId()), Map.of());
             out.add(new LogbookEquipmentResponse(
                     row.getId(),
                     row.getSiteId(),
@@ -325,34 +337,20 @@ public class LogbookCatalogService {
         if (request.active() != null) {
             parameter.setActive(request.active());
         }
-        if (request.discrepancyDelta() != null) {
+        if (Boolean.TRUE.equals(request.clearDiscrepancyDelta())) {
+            parameter.setDiscrepancyDelta(null);
+        } else if (request.discrepancyDelta() != null) {
             Double delta = request.discrepancyDelta();
             if (!Double.isFinite(delta) || delta <= 0) {
-                throw boundsError();
+                throw discrepancyDeltaError();
             }
             parameter.setDiscrepancyDelta(delta);
         }
-        if (request.linkedTagId() != null) {
+        if (Boolean.TRUE.equals(request.clearLinkedTag())) {
+            parameter.setLinkedTagId(null);
+        } else if (request.linkedTagId() != null) {
             UUID tagId = request.linkedTagId();
-            if (tagId == null) {
-                parameter.setLinkedTagId(null);
-            } else {
-                TagScopeInfo tag = scopeLookup
-                        .findTag(tagId)
-                        .orElseThrow(() -> new LogbookException(
-                                LogbookErrorCode.LINKED_TAG_NOT_FOUND,
-                                "Linked tag not found",
-                                HttpStatus.NOT_FOUND));
-                if (!tag.siteId().equals(equipment.getSiteId()) || !tag.lineId().equals(equipment.getLineId())) {
-                    throw new LogbookException(
-                            LogbookErrorCode.LINKED_TAG_SCOPE_MISMATCH,
-                            "Linked tag must belong to the same site and line as equipment",
-                            HttpStatus.UNPROCESSABLE_ENTITY,
-                            List.of(new com.factory.central.logbook.domain.LogbookErrorResponse.FieldErrorDetail(
-                                    "linkedTagId", "tag site/line must match equipment")));
-                }
-                parameter.setLinkedTagId(tagId);
-            }
+            applyLinkedTag(parameter, equipment, tagId);
         }
         parameter.touch(clock.instant());
         LogbookParameter saved = parameterRepository.save(parameter);
@@ -364,7 +362,12 @@ public class LogbookCatalogService {
                 saved.getId().toString(),
                 "Updated logbook parameter " + saved.getName(),
                 Map.of("parameterId", saved.getId().toString()));
-        return toParameterResponse(saved);
+        return enrichParameterResponses(
+                        equipment.getSiteId(),
+                        equipment.getLineId(),
+                        List.of(saved),
+                        Map.of())
+                .getFirst();
     }
 
     @Transactional
@@ -465,17 +468,71 @@ public class LogbookCatalogService {
         return areaRepository.findById(areaId).map(LogbookArea::getName).orElse(null);
     }
 
-    private LogbookParameterResponse toParameterResponse(LogbookParameter param) {
-        return new LogbookParameterResponse(
-                param.getId(),
-                param.getEquipmentId(),
-                param.getName(),
-                param.getUnit(),
-                param.getMinValue(),
-                param.getMaxValue(),
-                param.isActive(),
-                param.getLinkedTagId(),
-                param.getDiscrepancyDelta());
+    List<LogbookParameterResponse> enrichParameterResponses(
+            String siteId,
+            String lineId,
+            List<LogbookParameter> params,
+            Map<UUID, Double> manualByParameterId) {
+        if (params.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> linkedIds =
+                params.stream().map(LogbookParameter::getLinkedTagId).filter(id -> id != null).distinct().toList();
+        var activeById = linkedTelemetryService.resolveActiveTags(linkedIds);
+        var snapshots = linkedTelemetryService.snapshotsForScope(siteId, lineId);
+        return params.stream()
+                .map(param -> {
+                    ActiveTagInfo tag =
+                            param.getLinkedTagId() == null ? null : activeById.get(param.getLinkedTagId());
+                    LinkedTelemetryView live = linkedTelemetryService.resolve(
+                            param.getLinkedTagId(),
+                            param.getDiscrepancyDelta(),
+                            manualByParameterId.get(param.getId()),
+                            activeById,
+                            snapshots);
+                    return new LogbookParameterResponse(
+                            param.getId(),
+                            param.getEquipmentId(),
+                            param.getName(),
+                            param.getUnit(),
+                            param.getMinValue(),
+                            param.getMaxValue(),
+                            param.isActive(),
+                            param.getLinkedTagId(),
+                            tag == null ? null : tag.tagCode(),
+                            param.getDiscrepancyDelta(),
+                            live);
+                })
+                .toList();
+    }
+
+    void applyLinkedTag(LogbookParameter parameter, LogbookEquipment equipment, UUID tagId) {
+        ActiveTagInfo tag = activeTagLookup
+                .findActiveTag(tagId)
+                .orElseThrow(() -> {
+                    Optional<TagScopeInfo> scope = scopeLookup.findTag(tagId);
+                    if (scope.isEmpty()) {
+                        return new LogbookException(
+                                LogbookErrorCode.LINKED_TAG_NOT_FOUND,
+                                "Linked tag not found",
+                                HttpStatus.NOT_FOUND);
+                    }
+                    return new LogbookException(
+                            LogbookErrorCode.LINKED_TAG_NOT_ACTIVE,
+                            "Linked tag is not ACTIVE for site, line, and tag",
+                            HttpStatus.UNPROCESSABLE_ENTITY,
+                            List.of(new com.factory.central.logbook.domain.LogbookErrorResponse.FieldErrorDetail(
+                                    "linkedTagId", "tag, line, and site must all be ACTIVE")));
+                });
+        if (!tag.siteId().equals(equipment.getSiteId()) || !tag.lineId().equals(equipment.getLineId())) {
+            throw new LogbookException(
+                    LogbookErrorCode.LINKED_TAG_SCOPE_MISMATCH,
+                    "Linked tag must belong to the same site and line as equipment",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    List.of(new com.factory.central.logbook.domain.LogbookErrorResponse.FieldErrorDetail(
+                            "linkedTagId", "tag site/line must match equipment")));
+        }
+        parameter.setLinkedTagId(tagId);
     }
 
     private String qrUrl(UUID qrToken) {
@@ -498,7 +555,7 @@ public class LogbookCatalogService {
         return value.trim();
     }
 
-    private static void assertBounds(Double min, Double max) {
+    static void assertBounds(Double min, Double max) {
         if (min != null && !Double.isFinite(min)) {
             throw boundsError();
         }
@@ -517,6 +574,15 @@ public class LogbookCatalogService {
                 HttpStatus.UNPROCESSABLE_ENTITY,
                 List.of(new com.factory.central.logbook.domain.LogbookErrorResponse.FieldErrorDetail(
                         "minValue", "min_value must be strictly less than max_value")));
+    }
+
+    static LogbookException discrepancyDeltaError() {
+        return new LogbookException(
+                LogbookErrorCode.DISCREPANCY_DELTA_INVALID,
+                "discrepancy_delta must be a finite number greater than zero",
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                List.of(new com.factory.central.logbook.domain.LogbookErrorResponse.FieldErrorDetail(
+                        "discrepancyDelta", "must be finite and greater than zero")));
     }
 
     private LogbookException notFoundEquipment() {

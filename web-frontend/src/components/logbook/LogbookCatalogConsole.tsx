@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
 import { useAuth } from "@/components/AuthProvider";
 import { canAdminLogbook } from "@/lib/authPolicy";
+import { CreateFromActiveTagsWizard } from "@/components/logbook/CreateFromActiveTagsWizard";
 import {
   deleteLogbookEquipment,
   deleteLogbookParameter,
@@ -70,8 +71,11 @@ export function LogbookCatalogConsole() {
       minValue: editParam.minValue,
       maxValue: editParam.maxValue,
       active: editParam.active,
-      linkedTagId: original.linkedTagId,
-      discrepancyDelta: original.discrepancyDelta,
+      linkedTagId: editParam.linkedTagId ?? undefined,
+      discrepancyDelta: editParam.discrepancyDelta ?? undefined,
+      clearLinkedTag: editParam.linkedTagId == null && original.linkedTagId != null ? true : undefined,
+      clearDiscrepancyDelta:
+        editParam.discrepancyDelta == null && original.discrepancyDelta != null ? true : undefined,
     });
     setEditParam(null);
     await reload();
@@ -145,6 +149,14 @@ export function LogbookCatalogConsole() {
           />
         </label>
       </div>
+      {hasValidLineSelection ? (
+        <CreateFromActiveTagsWizard
+          siteId={selection.siteId}
+          lineId={selection.lineId}
+          equipment={rows}
+          onDone={() => void reload()}
+        />
+      ) : null}
       {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
       <EquipmentTable
         rows={rows}
@@ -186,6 +198,27 @@ export function LogbookCatalogConsole() {
                 })
               }
               placeholder="Max"
+            />
+            <Input
+              value={editParam.linkedTagId ?? ""}
+              onChange={(e) =>
+                setEditParam({
+                  ...editParam,
+                  linkedTagId: e.target.value.trim() === "" ? null : e.target.value.trim(),
+                })
+              }
+              placeholder="Linked tag UUID"
+            />
+            <Input
+              type="number"
+              value={editParam.discrepancyDelta ?? ""}
+              onChange={(e) =>
+                setEditParam({
+                  ...editParam,
+                  discrepancyDelta: e.target.value === "" ? null : Number(e.target.value),
+                })
+              }
+              placeholder="Discrepancy delta"
             />
           </div>
           <div className="mt-3 flex gap-2">

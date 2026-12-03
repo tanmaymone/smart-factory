@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { StatusLedBadge, type StatusLedTone } from "@/components/ui/status-led-badge";
 import type { MonitorEquipmentItem, MonitorParameterLatest } from "@/lib/logbookTypes";
+import { formatStaleReasonLabel } from "@/lib/logbookDiscrepancy";
 
 function statusTone(status: MonitorParameterLatest["status"]): StatusLedTone {
   if (status === "out_of_range") return "warn";
@@ -50,6 +51,33 @@ export function LogbookMonitorEquipmentCard({
                 {param.latestValueText ?? "—"}
                 {param.unit && param.latestValueText ? ` ${param.unit}` : ""}
               </p>
+              {param.liveTelemetry ? (
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span className="font-mono">{param.liveTelemetry.tagCode}</span>
+                  <span className="font-mono text-cyan-400 tabular-nums slashed-zero">
+                    {param.liveTelemetry.liveValue ?? param.liveTelemetry.liveNumericValue ?? "—"}
+                    {param.unit ? ` ${param.unit}` : ""}
+                  </span>
+                  {param.liveTelemetry.liveQuality ? (
+                    <StatusLedBadge
+                      tone={param.liveTelemetry.liveQuality.toUpperCase() === "GOOD" ? "good" : "warn"}
+                      className="text-compact uppercase"
+                    >
+                      {param.liveTelemetry.liveQuality}
+                    </StatusLedBadge>
+                  ) : null}
+                  {param.liveTelemetry.stale ? (
+                    <StatusLedBadge tone="warn" className="text-compact uppercase">
+                      {formatStaleReasonLabel(param.liveTelemetry.staleReason) ?? "STALE"}
+                    </StatusLedBadge>
+                  ) : null}
+                  {param.liveTelemetry.discrepancyFlag ? (
+                    <StatusLedBadge tone="warn" className="text-compact uppercase">
+                      Discrepancy
+                    </StatusLedBadge>
+                  ) : null}
+                </p>
+              ) : null}
               <p className="text-xs text-muted-foreground">
                 {param.minValue ?? "—"} – {param.maxValue ?? "—"}
                 {param.hasEvidence && param.evidenceUrl ? (

@@ -2,11 +2,16 @@ package com.factory.central.stream;
 
 import com.factory.central.cache.EdgeHealthView;
 import com.factory.central.cache.LatestTagState;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
 final class StreamSubscription {
+
+    static final int MAX_BATCH_EVENTS = 16;
 
     private final StreamSession session;
     private final String siteId;
@@ -19,6 +24,8 @@ final class StreamSubscription {
     private final AtomicBoolean snapshotRequested = new AtomicBoolean(false);
     private final AtomicBoolean removed = new AtomicBoolean(false);
     private final ReentrantLock sendLock = new ReentrantLock();
+    private final Deque<BatchStreamEvent> pendingBatchEvents = new ArrayDeque<>();
+    private final Object batchQueueLock = new Object();
 
     StreamSubscription(StreamSession session, String siteId, String lineId) {
         this.session = session;
@@ -65,6 +72,31 @@ final class StreamSubscription {
         pendingEdge.set(view);
     }
 
+    void enqueueBatchEvent(BatchStreamEvent event) {
+        synchronized (batchQueueLock) {
+            if (BatchStreamEvent.EventType.SIGNAL_UPDATE.equals(event.eventType())) {
+                UUID batchRunId = event.batchRunId();
+                for (BatchStreamEvent queued : pendingBatchEvents) {
+                    if (BatchStreamEvent.EventType.SIGNAL_UPDATE.equals(queued.eventType())
+                            && queued.batchRunId().equals(batchRunId)) {
+                        pendingBatchEvents.remove(queued);
+                        break;
+                    }
+                }
+            }
+            if (pendingBatchEvents.size() >= MAX_BATCH_EVENTS) {
+                pendingBatchEvents.pollFirst();
+            }
+            pendingBatchEvents.addLast(event);
+        }
+    }
+
+    BatchStreamEvent takeNextBatchEvent() {
+        synchronized (batchQueueLock) {
+            return pendingBatchEvents.pollFirst();
+        }
+    }
+
     void requestHeartbeat() {
         heartbeatRequested.set(true);
     }
@@ -98,12 +130,21 @@ final class StreamSubscription {
     }
 
     boolean hasPending() {
-        return pendingTag.get() != null
-                || pendingAlarm.get() != null
-                || pendingCommand.get() != null
-                || pendingEdge.get() != null
-                || heartbeatRequested.get()
-                || snapshotRequested.get();
+        synchronized (batchQueueLock) {
+            return pendingTag.get() != null
+                    || pendingAlarm.get() != null
+                    || pendingCommand.get() != null
+                    || pendingEdge.get() != null
+                    || !pendingBatchEvents.isEmpty()
+                    || heartbeatRequested.get()
+                    || snapshotRequested.get();
+        }
+    }
+
+    boolean hasPendingBatchEvents() {
+        synchronized (batchQueueLock) {
+            return !pendingBatchEvents.isEmpty();
+        }
     }
 
     boolean tryLockSend() {

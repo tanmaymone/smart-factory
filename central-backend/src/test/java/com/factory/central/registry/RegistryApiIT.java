@@ -27,8 +27,11 @@ import com.factory.central.registry.LineId;
 import jakarta.servlet.http.Cookie;
 import org.eclipse.paho.client.mqttv3.IMqttClient;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -51,6 +54,7 @@ import org.testcontainers.utility.MountableFile;
 @AutoConfigureMockMvc
 @Testcontainers
 @Tag("SF-M1.3")
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class RegistryApiIT {
 
     @Container
@@ -123,6 +127,7 @@ class RegistryApiIT {
     private EdgeHealthCache edgeHealthCache;
 
     @Test
+    @Order(1)
     @Tag("SF-REG-SEED")
     void seedBaselinePresentWhenEnabled() {
         assertThat(registryProperties.isSeedEnabled()).isTrue();

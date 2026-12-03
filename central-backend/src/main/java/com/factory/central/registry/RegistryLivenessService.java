@@ -7,6 +7,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,20 +20,34 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RegistryLivenessService {
 
+    private static final Logger log = LoggerFactory.getLogger(RegistryLivenessService.class);
+
     private final SiteRepository siteRepository;
     private final LineRepository lineRepository;
     private final TagMappingRepository tagMappingRepository;
     private final LatestTagCache latestTagCache;
+    private final List<RegistryLivenessListener> livenessListeners;
 
     public RegistryLivenessService(
             SiteRepository siteRepository,
             LineRepository lineRepository,
             TagMappingRepository tagMappingRepository,
             LatestTagCache latestTagCache) {
+        this(siteRepository, lineRepository, tagMappingRepository, latestTagCache, List.of());
+    }
+
+    @Autowired
+    public RegistryLivenessService(
+            SiteRepository siteRepository,
+            LineRepository lineRepository,
+            TagMappingRepository tagMappingRepository,
+            LatestTagCache latestTagCache,
+            List<RegistryLivenessListener> livenessListeners) {
         this.siteRepository = siteRepository;
         this.lineRepository = lineRepository;
         this.tagMappingRepository = tagMappingRepository;
         this.latestTagCache = latestTagCache;
+        this.livenessListeners = livenessListeners == null ? List.of() : List.copyOf(livenessListeners);
     }
 
     @Transactional(readOnly = true)
@@ -105,6 +122,7 @@ public class RegistryLivenessService {
         for (LatestTagState state : latestTagCache.find(siteId, lineId, tagCode)) {
             if (!isLive(state.siteId(), state.lineId(), state.tagCode())) {
                 latestTagCache.remove(state.siteId(), state.lineId(), state.tagCode());
+                notifyTagDemoted(state.siteId(), state.lineId(), state.tagCode());
             }
         }
     }
@@ -117,9 +135,40 @@ public class RegistryLivenessService {
         for (LatestTagState state : latestTagCache.find(siteId, lineId, null)) {
             latestTagCache.remove(state.siteId(), state.lineId(), state.tagCode());
         }
+        notifyScopeDemoted(siteId, lineId);
     }
 
     public void removeCacheEntry(String siteId, String lineId, String tagCode) {
         latestTagCache.remove(siteId, lineId, tagCode);
+        notifyTagDemoted(siteId, lineId, tagCode);
+    }
+
+    private void notifyScopeDemoted(String siteId, String lineId) {
+        for (RegistryLivenessListener listener : livenessListeners) {
+            try {
+                listener.onScopeDemoted(siteId, lineId);
+            } catch (Exception ex) {
+                log.warn(
+                        "RegistryLivenessListener.onScopeDemoted failed site={} line={}: {}",
+                        siteId,
+                        lineId,
+                        ex.getMessage());
+            }
+        }
+    }
+
+    private void notifyTagDemoted(String siteId, String lineId, String tagCode) {
+        for (RegistryLivenessListener listener : livenessListeners) {
+            try {
+                listener.onTagDemoted(siteId, lineId, tagCode);
+            } catch (Exception ex) {
+                log.warn(
+                        "RegistryLivenessListener.onTagDemoted failed site={} line={} tag={}: {}",
+                        siteId,
+                        lineId,
+                        tagCode,
+                        ex.getMessage());
+            }
+        }
     }
 }

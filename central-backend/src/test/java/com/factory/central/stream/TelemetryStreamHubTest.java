@@ -77,6 +77,44 @@ class TelemetryStreamHubTest {
     }
 
     @Test
+    void deliversBatchSignalUpdateToScopedSession() {
+        RecordingStreamSession session = new RecordingStreamSession();
+        hub.registerSession(session, "INDORE", "LINE-01");
+        awaitConnected(session);
+
+        BatchStreamEvent event = new BatchStreamEvent(
+                BatchStreamEvent.EventType.SIGNAL_UPDATE,
+                "INDORE",
+                "LINE-01",
+                UUID.fromString("550e8400-e29b-41d4-a716-446655440000"),
+                Instant.parse("2026-12-03T10:15:00Z"),
+                List.of(new BatchStreamEvent.SignalSummary(
+                        "REACTOR_TEMP_C",
+                        "VALID",
+                        65.42,
+                        0.25,
+                        0.012,
+                        0.9984,
+                        12,
+                        60,
+                        true,
+                        null)));
+        hub.publishBatchEvent(event);
+
+        await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
+            assertThat(session.eventsNamed(TelemetryStreamHub.EVENT_BATCH)).isNotEmpty();
+            assertThat(session.eventsNamed(TelemetryStreamHub.EVENT_BATCH).getFirst().data())
+                    .isInstanceOf(BatchStreamEvent.class);
+        });
+
+        RecordingStreamSession otherLine = new RecordingStreamSession();
+        hub.registerSession(otherLine, "INDORE", "LINE-99");
+        hub.publishBatchEvent(event);
+        await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
+                assertThat(otherLine.eventsNamed(TelemetryStreamHub.EVENT_BATCH)).isEmpty());
+    }
+
+    @Test
     void filtersBySiteAndLineAndDeliversCommandStatusConstants() {
         RecordingStreamSession indore = new RecordingStreamSession();
         RecordingStreamSession pune = new RecordingStreamSession();

@@ -81,4 +81,32 @@ public interface CommandAuditLogRepository extends JpaRepository<CommandAuditLog
             ORDER BY c.createdAt ASC
             """)
     List<CommandAuditLog> findExpiredDispatched(@Param("cutoff") Instant cutoff, Pageable pageable);
+
+    @Query("""
+            SELECT c FROM CommandAuditLog c
+            WHERE c.siteId = :siteId
+              AND (:lineId IS NULL OR c.lineId = :lineId)
+              AND c.createdAt >= :from
+              AND c.createdAt <= :to
+            ORDER BY c.createdAt DESC, c.commandId DESC
+            """)
+    List<CommandAuditLog> findForTimeline(
+            @Param("siteId") String siteId,
+            @Param("lineId") String lineId,
+            @Param("from") Instant from,
+            @Param("to") Instant to,
+            Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(c) FROM CommandAuditLog c
+            WHERE c.siteId = :siteId
+              AND (:lineId IS NULL OR c.lineId = :lineId)
+              AND c.createdAt >= :from
+              AND c.createdAt <= :to
+            """)
+    long countForTimeline(
+            @Param("siteId") String siteId,
+            @Param("lineId") String lineId,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 }

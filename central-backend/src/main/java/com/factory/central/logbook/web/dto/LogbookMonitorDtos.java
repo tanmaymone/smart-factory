@@ -1,5 +1,6 @@
 package com.factory.central.logbook.web.dto;
 
+import com.factory.central.logbook.web.dto.LinkedTelemetryView;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -25,7 +26,8 @@ public final class LogbookMonitorDtos {
                 int totalParameters,
                 int okCount,
                 int outOfRangeCount,
-                int noReadingCount) {}
+                int noReadingCount,
+                int discrepancyCount) {}
 
         public record MonitorEquipmentItem(
                 UUID equipmentId,
@@ -49,7 +51,11 @@ public final class LogbookMonitorDtos {
                 String recordedBy,
                 Instant recordedAt,
                 boolean hasEvidence,
-                String evidenceUrl) {}
+                String evidenceUrl,
+                UUID linkedTagId,
+                String linkedTagCode,
+                Double discrepancyDelta,
+                LinkedTelemetryView liveTelemetry) {}
 
         public record MonitorRecentReadingItem(
                 UUID readingId,
@@ -114,5 +120,7 @@ public final class LogbookMonitorDtos {
             String parameterName,
             String unit,
             Double minValue,
-            Double maxValue) {}
+            Double maxValue,
+            UUID linkedTagId,
+            Double discrepancyDelta) {}
 }

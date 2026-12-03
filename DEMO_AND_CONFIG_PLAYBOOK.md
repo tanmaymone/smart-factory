@@ -6,6 +6,8 @@ Practical dry-run checklist and configuration guide for the Smart Factory stack:
 
 For **empty-DB plant onboarding**, downloadable tag templates, and the five-domain pre-cutover checklist, use [PLANT_ONBOARDING_PLAYBOOK.md](PLANT_ONBOARDING_PLAYBOOK.md).
 
+For the **digital logbook round** (field WebAuthn, catalog/QR, corrections, export), use [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md).
+
 Use `curl.exe` in PowerShell so the shell does not invoke the `Invoke-WebRequest` alias named `curl`. Prefer `--data-binary "@file.json"` (or `.\scripts\Prepare-Demo.ps1`) for request bodies; inline `-d "{...}"` is easy to mangle under PowerShell quoting.
 
 Helper script (health checks, interlock toggle, valve ingest, NodeId PUT):

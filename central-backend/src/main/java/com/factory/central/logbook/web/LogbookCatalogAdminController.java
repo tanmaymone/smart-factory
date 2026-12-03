@@ -1,6 +1,10 @@
 package com.factory.central.logbook.web;
 
+import com.factory.central.logbook.service.LogbookActiveTagWizardService;
 import com.factory.central.logbook.service.LogbookCatalogService;
+import com.factory.central.logbook.web.dto.LogbookActiveTagDtos.CreateParametersFromActiveTagsRequest;
+import com.factory.central.logbook.web.dto.LogbookActiveTagDtos.CreateParametersFromActiveTagsResponse;
+import com.factory.central.logbook.web.dto.LogbookActiveTagDtos.EligibleActiveTagResponse;
 import com.factory.central.logbook.web.dto.LogbookDtos.CatalogImportResponse;
 import com.factory.central.logbook.web.dto.LogbookDtos.LogbookEquipmentResponse;
 import com.factory.central.logbook.web.dto.LogbookDtos.LogbookParameterResponse;
@@ -27,9 +31,12 @@ import org.springframework.web.multipart.MultipartFile;
 public class LogbookCatalogAdminController {
 
     private final LogbookCatalogService catalogService;
+    private final LogbookActiveTagWizardService activeTagWizardService;
 
-    public LogbookCatalogAdminController(LogbookCatalogService catalogService) {
+    public LogbookCatalogAdminController(
+            LogbookCatalogService catalogService, LogbookActiveTagWizardService activeTagWizardService) {
         this.catalogService = catalogService;
+        this.activeTagWizardService = activeTagWizardService;
     }
 
     @GetMapping("/equipment")
@@ -59,6 +66,19 @@ public class LogbookCatalogAdminController {
             @RequestParam String lineId,
             @RequestPart("file") MultipartFile file) {
         return catalogService.importCatalog(siteId, lineId, file);
+    }
+
+    @GetMapping("/active-tags")
+    public List<EligibleActiveTagResponse> listActiveTags(
+            @RequestParam String siteId, @RequestParam String lineId) {
+        return activeTagWizardService.listEligibleActiveTags(siteId, lineId);
+    }
+
+    @PostMapping("/parameters/from-active-tags")
+    public CreateParametersFromActiveTagsResponse createFromActiveTags(
+            @org.springframework.web.bind.annotation.RequestBody
+                    @jakarta.validation.Valid CreateParametersFromActiveTagsRequest request) {
+        return activeTagWizardService.createFromActiveTags(request);
     }
 
     @PutMapping("/parameters/{parameterId}")

@@ -142,7 +142,14 @@ export function LogbookMonitorConsole() {
     const q = search.trim().toLowerCase();
     return overview.equipment.filter((e) => {
       if (area && e.areaName !== area) return false;
-      if (tab === "attention" && !e.parameters.some((p) => p.status === "out_of_range")) return false;
+      if (
+        tab === "attention" &&
+        !e.parameters.some(
+          (p) => p.status === "out_of_range" || p.liveTelemetry?.discrepancyFlag === true,
+        )
+      ) {
+        return false;
+      }
       if (tab === "quiet" && !e.parameters.some((p) => p.status === "no_reading")) return false;
       if (!q) return true;
       if (e.businessId.toLowerCase().includes(q)) return true;
@@ -204,6 +211,7 @@ export function LogbookMonitorConsole() {
             ["Readings", summary.readingsCount],
             ["Active operators", summary.operatorsCount],
             ["Out of range", summary.outOfRangeCount],
+            ["Discrepancy", summary.discrepancyCount],
             ["No reading", summary.noReadingCount],
           ].map(([label, value]) => (
             <div key={label as string} className="rounded-md border border-border bg-card p-3">

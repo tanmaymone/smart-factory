@@ -21,12 +21,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @Service
-public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSink {
+public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSink, BatchStreamSink {
 
     static final String EVENT_TAG_UPDATE = "TAG_UPDATE";
     static final String EVENT_ALARM = "ALARM_EVENT";
     static final String EVENT_COMMAND = "COMMAND_UPDATE";
     static final String EVENT_EDGE_STATUS = "EDGE_STATUS";
+    static final String EVENT_BATCH = "BATCH_EVENT";
 
     private final StreamProperties properties;
     private final MeterRegistry meterRegistry;
@@ -134,6 +135,26 @@ public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSin
     public void publishEdgeStatus(EdgeHealthView view) {
         Objects.requireNonNull(view, "view");
         fanOutSite(view.siteId(), sub -> sub.setPendingEdge(view));
+    }
+
+    @Override
+    public void publishBatchEvent(BatchStreamEvent event) {
+        if (event == null) {
+            throw new IllegalArgumentException("batch event must not be null");
+        }
+        if (event.eventType() == null || event.eventType().isBlank()) {
+            throw new IllegalArgumentException("batch eventType must not be blank");
+        }
+        if (event.siteId() == null || event.siteId().isBlank()) {
+            throw new IllegalArgumentException("batch siteId must not be blank");
+        }
+        if (event.lineId() == null || event.lineId().isBlank()) {
+            throw new IllegalArgumentException("batch lineId must not be blank");
+        }
+        if (event.batchRunId() == null) {
+            throw new IllegalArgumentException("batch batchRunId must not be null");
+        }
+        fanOut(event.siteId(), event.lineId(), sub -> sub.enqueueBatchEvent(event));
     }
 
     @Override

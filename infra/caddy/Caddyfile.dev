@@ -1,4 +1,7 @@
-# Local dev: private CA cert from scripts/Generate-DevTls.ps1
+# Local dev: private CA cert from scripts/Generate-DevTls.ps1 (or generate-dev-tls.sh).
+# :443 serves https://<DEV_DOMAIN> (default https://sf.local for field-phone WebAuthn/camera),
+# https://localhost, and internal https://caddy (plant-edge config sync) via multi-SAN caddy.crt.
+# Edge diagnostics stay on 127.0.0.1:8081 only — never proxied here. /actuator* blocked in routes.caddy.
 
 :80 {
 	redir https://{host}{uri} permanent

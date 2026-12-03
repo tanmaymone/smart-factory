@@ -138,6 +138,31 @@ app:
       jpeg-quality: ${LOGBOOK_EVIDENCE_JPEG_QUALITY:0.82}
       max-concurrent-transcodes: ${LOGBOOK_EVIDENCE_MAX_CONCURRENT_TRANSCODES:2}
       transcode-acquire-timeout-ms: ${LOGBOOK_EVIDENCE_TRANSCODE_ACQUIRE_TIMEOUT_MS:5000}
+  recipe:
+    semantics:
+      max-upload-bytes: ${RECIPE_SEMANTICS_MAX_UPLOAD_BYTES:2097152}
+      max-rows: ${RECIPE_SEMANTICS_MAX_ROWS:2000}
+    batch:
+      default-page-size: ${RECIPE_BATCH_DEFAULT_PAGE_SIZE:50}
+      max-page-size: ${RECIPE_BATCH_MAX_PAGE_SIZE:100}
+    signal:
+      default-mode: ${RECIPE_SIGNAL_DEFAULT_MODE:QUADRATIC}
+      window-sec: ${RECIPE_SIGNAL_WINDOW_SEC:60}
+      max-samples: ${RECIPE_SIGNAL_MAX_SAMPLES:120}
+      min-samples-quadratic: ${RECIPE_SIGNAL_MIN_SAMPLES_QUADRATIC:5}
+      min-samples-linear: ${RECIPE_SIGNAL_MIN_SAMPLES_LINEAR:3}
+      max-gap-ms: ${RECIPE_SIGNAL_MAX_GAP_MS:15000}
+      max-live-skew-ms: ${RECIPE_SIGNAL_MAX_LIVE_SKEW_MS:30000}
+      max-future-skew-ms: ${RECIPE_SIGNAL_MAX_FUTURE_SKEW_MS:5000}
+      max-tracked-tags-per-batch: ${RECIPE_SIGNAL_MAX_TRACKED_TAGS:64}
+      persist-min-interval-ms: ${RECIPE_SIGNAL_PERSIST_MIN_INTERVAL_MS:1000}
+      persist-batch-size: ${RECIPE_SIGNAL_PERSIST_BATCH_SIZE:200}
+      persist-flush-interval-ms: ${RECIPE_SIGNAL_PERSIST_FLUSH_INTERVAL_MS:500}
+      persist-queue-capacity: ${RECIPE_SIGNAL_PERSIST_QUEUE_CAPACITY:2000}
+      sse-min-interval-ms: ${RECIPE_SIGNAL_SSE_MIN_INTERVAL_MS:1000}
+      deadband-warning-span-ratio: ${RECIPE_SIGNAL_DEADBAND_SPAN_RATIO:0.02}
+      deadband-warning-tolerance-ratio: ${RECIPE_SIGNAL_DEADBAND_TOLERANCE_RATIO:0.5}
+      deadband-warning-max-min-d1: ${RECIPE_SIGNAL_DEADBAND_MAX_MIN_D1:0.1}
 
 management:
   endpoints:

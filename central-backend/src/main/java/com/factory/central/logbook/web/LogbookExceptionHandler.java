@@ -30,7 +30,8 @@ import org.springframework.web.multipart.MultipartException;
             LogbookCorrectionController.class,
             LogbookCorrectionAdminController.class,
             LogbookAssignmentAdminController.class,
-            LogbookAuditAdminController.class
+            LogbookAuditAdminController.class,
+            LogbookShiftTimelineController.class
         })
 public class LogbookExceptionHandler {
 

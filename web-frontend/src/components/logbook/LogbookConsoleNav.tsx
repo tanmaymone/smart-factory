@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: "/logbook/monitor", label: "Monitor" },
+  { href: "/logbook/timeline", label: "Shift timeline" },
   { href: "/logbook/export", label: "Export CSV", admin: true },
   { href: "/logbook/catalog", label: "Catalog", admin: true },
   { href: "/logbook/qr", label: "QR assets", admin: true },

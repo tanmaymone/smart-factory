@@ -27,7 +27,12 @@ import type {
   OperatorSupervisorAssignmentResponse,
   CreateAssignmentRequest,
   LogbookAuditPageResponse,
+  ShiftTimelinePageResponse,
+  EligibleActiveTagResponse,
+  CreateParametersFromActiveTagsRequest,
+  CreateParametersFromActiveTagsResponse,
 } from "@/lib/logbookTypes";
+import type { LatestTagState } from "@/lib/types";
 
 const fetchInit: RequestInit = { credentials: "same-origin", cache: "no-store" };
 
@@ -660,4 +665,84 @@ export async function fetchLogbookAudit(
     });
   }
   return payload as LogbookAuditPageResponse;
+}
+
+export async function fetchShiftTimeline(
+  query: {
+    siteId: string;
+    lineId?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+    size?: number;
+  },
+  signal?: AbortSignal,
+): Promise<ShiftTimelinePageResponse> {
+  const params = new URLSearchParams({ siteId: query.siteId });
+  if (query.lineId) params.set("lineId", query.lineId);
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  params.set("page", String(query.page ?? 0));
+  params.set("size", String(query.size ?? 50));
+  const response = await fetch(`/api/logbook/shift-timeline?${params}`, { ...fetchInit, signal });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error("Shift timeline failed"), {
+      ...parseLogbookError(payload),
+      status: response.status,
+    });
+  }
+  return payload as ShiftTimelinePageResponse;
+}
+
+export async function fetchEligibleActiveTags(
+  siteId: string,
+  lineId: string,
+  signal?: AbortSignal,
+): Promise<EligibleActiveTagResponse[]> {
+  const params = new URLSearchParams({ siteId, lineId });
+  const response = await fetch(`/api/logbook/admin/active-tags?${params}`, { ...fetchInit, signal });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error("Active tags failed"), {
+      ...parseLogbookError(payload),
+      status: response.status,
+    });
+  }
+  return payload as EligibleActiveTagResponse[];
+}
+
+export async function createParametersFromActiveTags(
+  body: CreateParametersFromActiveTagsRequest,
+  signal?: AbortSignal,
+): Promise<CreateParametersFromActiveTagsResponse> {
+  const response = await fetch("/api/logbook/admin/parameters/from-active-tags", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    ...fetchInit,
+    signal,
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error("Create from active tags failed"), {
+      ...parseLogbookError(payload),
+      status: response.status,
+    });
+  }
+  return payload as CreateParametersFromActiveTagsResponse;
+}
+
+export async function fetchLatestTelemetryForScope(
+  siteId: string,
+  lineId: string,
+  signal?: AbortSignal,
+): Promise<LatestTagState[]> {
+  const params = new URLSearchParams({ siteId, lineId });
+  const response = await fetch(`/api/telemetry/latest?${params}`, { ...fetchInit, signal });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw Object.assign(new Error("Latest telemetry failed"), { status: response.status });
+  }
+  return payload as LatestTagState[];
 }

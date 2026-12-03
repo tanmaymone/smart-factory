@@ -13,6 +13,7 @@ public final class RegistryErrorCode {
     public static final String REGISTRY_NOT_DRAFT = "REGISTRY_NOT_DRAFT";
     public static final String EDGE_ONLINE = "EDGE_ONLINE";
     public static final String LOGBOOK_HISTORY_EXISTS = "LOGBOOK_HISTORY_EXISTS";
+    public static final String BATCH_HISTORY_EXISTS = "BATCH_HISTORY_EXISTS";
 
     private RegistryErrorCode() {}
 }

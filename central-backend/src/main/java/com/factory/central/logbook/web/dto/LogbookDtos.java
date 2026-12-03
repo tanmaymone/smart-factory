@@ -3,6 +3,7 @@ package com.factory.central.logbook.web.dto;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import com.factory.central.logbook.web.dto.LinkedTelemetryView;
 
 public final class LogbookDtos {
 
@@ -17,7 +18,9 @@ public final class LogbookDtos {
             Double maxValue,
             boolean active,
             UUID linkedTagId,
-            Double discrepancyDelta) {}
+            String linkedTagCode,
+            Double discrepancyDelta,
+            LinkedTelemetryView liveTelemetry) {}
 
     public record EquipmentByQrResponse(
             UUID id,
@@ -64,7 +67,9 @@ public final class LogbookDtos {
             Double maxValue,
             Boolean active,
             UUID linkedTagId,
-            Double discrepancyDelta) {}
+            Double discrepancyDelta,
+            Boolean clearLinkedTag,
+            Boolean clearDiscrepancyDelta) {}
 
     public record IssueEnrollmentTokenRequest(Integer ttlSeconds) {}
 

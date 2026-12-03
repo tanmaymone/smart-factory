@@ -8,6 +8,30 @@ export type LogbookErrorResponse = {
   fieldErrors: LogbookFieldError[];
 };
 
+export type DiscrepancySuppressedReason =
+  | "NO_THRESHOLD"
+  | "LIVE_UNAVAILABLE"
+  | "TELEMETRY_STALE"
+  | "QUALITY_NOT_GOOD"
+  | "LIVE_NON_NUMERIC"
+  | "MANUAL_VALUE_MISSING"
+  | null;
+
+export type LinkedTelemetryView = {
+  tagId: string;
+  tagCode: string;
+  liveValue: unknown;
+  liveNumericValue: number | null;
+  liveQuality: string | null;
+  liveTimestamp: string | null;
+  ageMs: number | null;
+  stale: boolean;
+  staleReason: string | null;
+  discrepancyDelta: number | null;
+  discrepancyFlag: boolean;
+  discrepancySuppressedReason: DiscrepancySuppressedReason;
+};
+
 export type LogbookParameterResponse = {
   id: string;
   equipmentId: string;
@@ -17,7 +41,9 @@ export type LogbookParameterResponse = {
   maxValue: number | null;
   active: boolean;
   linkedTagId: string | null;
+  linkedTagCode: string | null;
   discrepancyDelta: number | null;
+  liveTelemetry: LinkedTelemetryView | null;
 };
 
 export type EquipmentByQrResponse = {
@@ -69,6 +95,8 @@ export type UpdateLogbookParameterRequest = {
   active?: boolean;
   linkedTagId?: string | null;
   discrepancyDelta?: number | null;
+  clearLinkedTag?: boolean;
+  clearDiscrepancyDelta?: boolean;
 };
 
 export type AccessActorResponse = {
@@ -276,6 +304,7 @@ export type MonitorSummary = {
   okCount: number;
   outOfRangeCount: number;
   noReadingCount: number;
+  discrepancyCount: number;
 };
 
 export type MonitorParameterLatest = {
@@ -292,6 +321,10 @@ export type MonitorParameterLatest = {
   recordedAt: string | null;
   hasEvidence: boolean;
   evidenceUrl: string | null;
+  linkedTagId: string | null;
+  linkedTagCode: string | null;
+  discrepancyDelta: number | null;
+  liveTelemetry: LinkedTelemetryView | null;
 };
 
 export type MonitorEquipmentItem = {
@@ -458,4 +491,127 @@ export type CorrectionModalReading = {
   parameterName: string;
   valueText: string;
   unit: string | null;
+};
+
+export type ShiftTimelineEventType = "COMMAND_AUDIT" | "ROUND_READING" | "READING_CORRECTION";
+
+export type ShiftTimelineCommandDetail = {
+  commandId: string;
+  tagCode: string;
+  requestedValue: string;
+  previousValue: string | null;
+  appliedValue: string | null;
+  status: string;
+  reason: string;
+  rejectionReason: string | null;
+  ackedAt: string | null;
+};
+
+export type ShiftTimelineReadingDetail = {
+  readingId: string;
+  equipmentId: string;
+  equipmentBusinessId: string;
+  areaName: string | null;
+  parameterId: string;
+  parameterName: string;
+  unit: string | null;
+  valueText: string;
+  valueNumeric: number | null;
+  hasEvidence: boolean;
+  evidenceUrl: string | null;
+  updatedBy: string | null;
+};
+
+export type ShiftTimelineCorrectionDetail = {
+  correctionId: string;
+  requestId: string | null;
+  readingId: string;
+  action: CorrectionAction;
+  equipmentId: string;
+  equipmentBusinessId: string | null;
+  parameterId: string;
+  parameterName: string | null;
+  unit: string | null;
+  priorValueText: string;
+  priorValueNumeric: number | null;
+  newValueText: string | null;
+  newValueNumeric: number | null;
+  recordedBy: string;
+  recordedAt: string;
+  requestedBy: string | null;
+  correctedBy: string;
+  reason: string | null;
+  reviewNote: string | null;
+};
+
+export type ShiftTimelineItem = {
+  eventId: string;
+  eventType: ShiftTimelineEventType;
+  occurredAt: string;
+  siteId: string;
+  lineId: string;
+  actorId: string;
+  summary: string;
+  command: ShiftTimelineCommandDetail | null;
+  reading: ShiftTimelineReadingDetail | null;
+  correction: ShiftTimelineCorrectionDetail | null;
+};
+
+export type ShiftTimelinePageResponse = {
+  siteId: string;
+  lineId: string | null;
+  from: string;
+  to: string;
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  items: ShiftTimelineItem[];
+};
+
+export type EligibleActiveTagResponse = {
+  tagId: string;
+  siteId: string;
+  lineId: string;
+  tagCode: string;
+  description: string;
+  dataType: string;
+  unit: string | null;
+  minValue: number | null;
+  maxValue: number | null;
+  writable: boolean;
+  suggestedParameterName: string;
+  alreadyLinkedCount: number;
+};
+
+export type ActiveTagParameterSpec = {
+  tagId: string;
+  parameterName?: string | null;
+  unit?: string | null;
+  minValue?: number | null;
+  maxValue?: number | null;
+  discrepancyDelta?: number | null;
+};
+
+export type CreateParametersFromActiveTagsRequest = {
+  siteId: string;
+  lineId: string;
+  equipmentId?: string | null;
+  equipmentBusinessId?: string | null;
+  areaName?: string | null;
+  items: ActiveTagParameterSpec[];
+};
+
+export type CreateParametersFromActiveTagsResponse = {
+  equipmentId: string;
+  siteId: string;
+  lineId: string;
+  equipmentBusinessId: string;
+  areaName: string | null;
+  qrToken: string;
+  qrUrl: string;
+  equipmentCreated: boolean;
+  parametersCreated: number;
+  parametersUpdated: number;
+  parameters: LogbookParameterResponse[];
 };

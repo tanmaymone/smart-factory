@@ -20,10 +20,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
 public class TelemetryIngestService {
+
+    private static final Logger log = LoggerFactory.getLogger(TelemetryIngestService.class);
 
     private final TagMappingRepository tagMappingRepository;
     private final AlarmEvaluator alarmEvaluator;
@@ -32,6 +37,7 @@ public class TelemetryIngestService {
     private final TelemetryBatchWriter batchWriter;
     private final TelemetryStreamSink streamSink;
     private final Clock clock;
+    private final List<TelemetrySampleListener> sampleListeners;
 
     public TelemetryIngestService(
             TagMappingRepository tagMappingRepository,
@@ -41,6 +47,27 @@ public class TelemetryIngestService {
             TelemetryBatchWriter batchWriter,
             TelemetryStreamSink streamSink,
             Clock clock) {
+        this(
+                tagMappingRepository,
+                alarmEvaluator,
+                latestTagCache,
+                livenessService,
+                batchWriter,
+                streamSink,
+                clock,
+                List.of());
+    }
+
+    @Autowired
+    public TelemetryIngestService(
+            TagMappingRepository tagMappingRepository,
+            AlarmEvaluator alarmEvaluator,
+            LatestTagCache latestTagCache,
+            RegistryLivenessService livenessService,
+            TelemetryBatchWriter batchWriter,
+            TelemetryStreamSink streamSink,
+            Clock clock,
+            List<TelemetrySampleListener> sampleListeners) {
         this.tagMappingRepository = tagMappingRepository;
         this.alarmEvaluator = alarmEvaluator;
         this.latestTagCache = latestTagCache;
@@ -48,6 +75,7 @@ public class TelemetryIngestService {
         this.batchWriter = batchWriter;
         this.streamSink = streamSink;
         this.clock = clock;
+        this.sampleListeners = sampleListeners == null ? List.of() : List.copyOf(sampleListeners);
     }
 
     public IngestResult ingestHttp(JsonNode body) {
@@ -133,6 +161,7 @@ public class TelemetryIngestService {
         for (AcceptedReading reading : accepted) {
             if (livenessService.isLive(reading.tag())) {
                 updateCache(reading);
+                publishSample(reading, serverNow);
             }
         }
         return IngestResult.of(accepted.size(), errors);
@@ -252,6 +281,33 @@ public class TelemetryIngestService {
                 nodeWritable);
         latestTagCache.put(next);
         publishLive(existing.orElse(null), next);
+    }
+
+    private void publishSample(AcceptedReading reading, Instant ingestedAt) {
+        if (sampleListeners.isEmpty()) {
+            return;
+        }
+        TagMapping tag = reading.tag();
+        TelemetrySampleEvent event = new TelemetrySampleEvent(
+                tag.getSiteId(),
+                tag.getLineId(),
+                tag.getTagCode(),
+                reading.value(),
+                reading.quality(),
+                reading.timestamp(),
+                ingestedAt);
+        for (TelemetrySampleListener listener : sampleListeners) {
+            try {
+                listener.onTelemetrySample(event);
+            } catch (Exception ex) {
+                log.warn(
+                        "TelemetrySampleListener failed site={} line={} tag={}: {}",
+                        tag.getSiteId(),
+                        tag.getLineId(),
+                        tag.getTagCode(),
+                        ex.getMessage());
+            }
+        }
     }
 
     private void publishLive(LatestTagState prior, LatestTagState next) {

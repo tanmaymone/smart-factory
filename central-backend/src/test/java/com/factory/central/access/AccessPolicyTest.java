@@ -91,6 +91,35 @@ class AccessPolicyTest {
                 HttpStatus.FORBIDDEN);
     }
 
+    @Test
+    void recipeAndBatchRoleMatrix() {
+        ActorContext viewer = new ActorContext("viewer", "Viewer", ActorRole.VIEWER);
+        ActorContext operator = new ActorContext("op", "Op", ActorRole.OPERATOR);
+        ActorContext supervisor = new ActorContext("sup", "Sup", ActorRole.SUPERVISOR);
+        ActorContext admin = new ActorContext("admin", "Admin", ActorRole.ONBOARDING_ADMIN);
+
+        assertThat(AccessPolicy.evaluate(AccessAction.RECIPE_READ, new ActorResolution.Resolved(viewer)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.RECIPE_WRITE, new ActorResolution.Resolved(viewer)),
+                HttpStatus.FORBIDDEN);
+        assertThat(AccessPolicy.evaluate(AccessAction.BATCH_OPERATE, new ActorResolution.Resolved(operator)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.RECIPE_WRITE, new ActorResolution.Resolved(operator)),
+                HttpStatus.FORBIDDEN);
+        assertThat(AccessPolicy.evaluate(AccessAction.RECIPE_WRITE, new ActorResolution.Resolved(supervisor)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.RECIPE_APPROVE, new ActorResolution.Resolved(supervisor)),
+                HttpStatus.FORBIDDEN);
+        assertThat(AccessPolicy.evaluate(AccessAction.RECIPE_APPROVE, new ActorResolution.Resolved(admin)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.BATCH_OPERATE, new ActorResolution.Resolved(admin)),
+                HttpStatus.FORBIDDEN);
+    }
+
     private static void assertDenied(AccessPolicy.Decision decision, HttpStatus status) {
         assertThat(decision).isInstanceOf(AccessPolicy.Deny.class);
         AccessPolicy.Deny deny = (AccessPolicy.Deny) decision;

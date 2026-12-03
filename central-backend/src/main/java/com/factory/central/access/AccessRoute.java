@@ -91,7 +91,42 @@ public final class AccessRoute {
         if (logbook.isPresent()) {
             return Optional.of(new AccessRouteMatch(logbook.get(), Optional.empty()));
         }
+        Optional<AccessAction> recipe = classifyRecipe(normalizedPath, normalizedMethod);
+        if (recipe.isPresent()) {
+            return Optional.of(new AccessRouteMatch(recipe.get(), Optional.empty()));
+        }
+        Optional<AccessAction> batch = classifyBatch(normalizedPath, normalizedMethod);
+        if (batch.isPresent()) {
+            return Optional.of(new AccessRouteMatch(batch.get(), Optional.empty()));
+        }
         return Optional.empty();
+    }
+
+    static Optional<AccessAction> classifyRecipe(String path, String method) {
+        if (!startsWith(path, "/api/recipes") && !"/api/recipes".equals(path)) {
+            return Optional.empty();
+        }
+        final String approvePrefix = "/api/recipes/versions/";
+        if ("POST".equals(method) && path.startsWith(approvePrefix) && path.endsWith("/approve")) {
+            String middle = path.substring(approvePrefix.length(), path.length() - "/approve".length());
+            if (!middle.isEmpty() && !middle.contains("/")) {
+                return Optional.of(AccessAction.RECIPE_APPROVE);
+            }
+        }
+        if ("GET".equals(method) || "HEAD".equals(method)) {
+            return Optional.of(AccessAction.RECIPE_READ);
+        }
+        return Optional.of(AccessAction.RECIPE_WRITE);
+    }
+
+    static Optional<AccessAction> classifyBatch(String path, String method) {
+        if (!startsWith(path, "/api/batches") && !"/api/batches".equals(path)) {
+            return Optional.empty();
+        }
+        if ("GET".equals(method) || "HEAD".equals(method)) {
+            return Optional.of(AccessAction.RECIPE_READ);
+        }
+        return Optional.of(AccessAction.BATCH_OPERATE);
     }
 
     static Optional<AccessAction> classifyLogbook(String path, String method) {
@@ -124,6 +159,9 @@ public final class AccessRoute {
         }
         if (startsWith(path, "/api/logbook/monitor/")
                 && ("GET".equals(method) || "HEAD".equals(method))) {
+            return Optional.of(AccessAction.LOGBOOK_READ);
+        }
+        if ("/api/logbook/shift-timeline".equals(path) && ("GET".equals(method) || "HEAD".equals(method))) {
             return Optional.of(AccessAction.LOGBOOK_READ);
         }
         Optional<AccessAction> byQr = classifyEquipmentByQr(path, method);
