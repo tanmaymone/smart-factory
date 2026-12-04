@@ -14,7 +14,9 @@ public record CommandRequest(
         @NotNull JsonNode targetValue,
         @Size(max = 255) String requestedBy,
         @NotBlank String reason,
-        UUID proposalId) {
+        UUID proposalId,
+        UUID aiSuggestionId,
+        Integer aiSuggestionActionIndex) {
 
     public CommandRequest(
             String siteId,
@@ -24,6 +26,18 @@ public record CommandRequest(
             JsonNode targetValue,
             String requestedBy,
             String reason) {
-        this(siteId, lineId, tagId, tagCode, targetValue, requestedBy, reason, null);
+        this(siteId, lineId, tagId, tagCode, targetValue, requestedBy, reason, null, null, null);
+    }
+
+    public CommandRequest(
+            String siteId,
+            String lineId,
+            UUID tagId,
+            String tagCode,
+            JsonNode targetValue,
+            String requestedBy,
+            String reason,
+            UUID proposalId) {
+        this(siteId, lineId, tagId, tagCode, targetValue, requestedBy, reason, proposalId, null, null);
     }
 }

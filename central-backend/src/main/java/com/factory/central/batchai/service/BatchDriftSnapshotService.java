@@ -38,6 +38,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -79,6 +80,23 @@ public class BatchDriftSnapshotService {
     }
 
     @Transactional(readOnly = true)
+    public Optional<BatchDriftSnapshotResponse> findSnapshotIfAvailable(UUID batchId) {
+        BatchRunProfileView batch = batchProfileReadPort.findBatchRun(batchId).orElse(null);
+        if (batch == null) {
+            return Optional.empty();
+        }
+        if (!"RUNNING".equals(batch.status()) && !"PAUSED".equals(batch.status())) {
+            return Optional.empty();
+        }
+        Optional<GoldenBatchProfileRow> golden =
+                profileRepository.findActiveByRecipeVersion(batch.recipeVersionId());
+        if (golden.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(buildSnapshot(batch, golden.get()));
+    }
+
+    @Transactional(readOnly = true)
     public BatchDriftSnapshotResponse snapshot(UUID batchId) {
         BatchRunProfileView batch = batchProfileReadPort
                 .findBatchRun(batchId)
@@ -96,6 +114,10 @@ public class BatchDriftSnapshotService {
                         BatchAiErrorCode.NO_ACTIVE_GOLDEN_PROFILE,
                         "No active golden profile",
                         HttpStatus.NOT_FOUND));
+        return buildSnapshot(batch, golden);
+    }
+
+    private BatchDriftSnapshotResponse buildSnapshot(BatchRunProfileView batch, GoldenBatchProfileRow golden) {
         GoldenEnvelopesDto envelopes = envelopeJsonMapper.read(golden.envelopesJson());
         Instant now = clock.instant();
         EdgeHealthView edge = EdgeHealthEvaluator.evaluateSite(
@@ -104,7 +126,7 @@ public class BatchDriftSnapshotService {
         String edgeStatus = edge.status().name();
 
         BatchExtractionSnapshot extraction = batchProfileReadPort
-                .readExtractionSnapshot(batchId)
+                .readExtractionSnapshot(batch.id())
                 .orElseThrow();
         UUID currentPhaseId = batch.currentPhaseId();
         RecipePhaseProfileView currentPhase = batchProfileReadPort.listPhases(batch.recipeVersionId()).stream()
@@ -124,8 +146,9 @@ public class BatchDriftSnapshotService {
         String topReason = topLevelSuppression(batch.status(), edge, phaseEnvelope);
         MetricDriftDto durationDrift = durationDrift(topReason, phaseElapsedSec, phaseEnvelope);
 
-        Set<String> tagCodes = batchProfileReadPort.resolveTrackedTags(batch.siteId(), batch.lineId(), batch.recipeVersionId());
-        Map<String, BatchLiveSignalView> signals = batchProfileReadPort.readLiveSignals(batchId);
+        Set<String> tagCodes =
+                batchProfileReadPort.resolveTrackedTags(batch.siteId(), batch.lineId(), batch.recipeVersionId());
+        Map<String, BatchLiveSignalView> signals = batchProfileReadPort.readLiveSignals(batch.id());
         List<TagDriftDto> tags = new ArrayList<>();
         for (String tagCode : tagCodes) {
             tags.add(evaluateTag(batch, tagCode, topReason, phaseEnvelope, signals.get(tagCode), edge, now));

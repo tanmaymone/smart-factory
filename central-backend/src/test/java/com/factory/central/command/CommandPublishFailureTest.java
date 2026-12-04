@@ -94,6 +94,7 @@ class CommandPublishFailureTest {
                 new ObjectMapper(),
                 Clock.fixed(now, ZoneOffset.UTC),
                 mock(ObjectProvider.class),
+                mock(ObjectProvider.class),
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 new CommandOutcomeNotifier(List.of()));
         tag = new TagMapping(

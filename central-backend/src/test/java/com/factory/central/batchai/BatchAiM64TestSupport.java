@@ -199,12 +199,38 @@ public abstract class BatchAiM64TestSupport extends RecipeM61TestSupport {
             String previousValue,
             String requestedValue,
             String appliedValue) {
+        insertCommandAudit(
+                jdbc,
+                batchId,
+                siteId,
+                lineId,
+                tagCode,
+                createdAt,
+                status,
+                previousValue,
+                requestedValue,
+                appliedValue,
+                "operator-m64@factory.com");
+    }
+
+    protected static void insertCommandAudit(
+            JdbcTemplate jdbc,
+            UUID batchId,
+            String siteId,
+            String lineId,
+            String tagCode,
+            Instant createdAt,
+            String status,
+            String previousValue,
+            String requestedValue,
+            String appliedValue,
+            String requestedBy) {
         jdbc.update(
                 """
                 INSERT INTO command_audit_logs (
                     command_id, site_id, line_id, tag_code, previous_value, requested_value, applied_value,
                     requested_by, reason, status, origin_type, batch_run_id, created_at)
-                VALUES (?::uuid, ?, ?, ?, ?, ?, ?, 'operator-m64@factory.com', 'm64-it', ?, 'OPERATOR', ?::uuid, ?)
+                VALUES (?::uuid, ?, ?, ?, ?, ?, ?, ?, 'm64-it', ?, 'OPERATOR', ?::uuid, ?)
                 """,
                 UUID.randomUUID(),
                 siteId,
@@ -213,6 +239,7 @@ public abstract class BatchAiM64TestSupport extends RecipeM61TestSupport {
                 previousValue,
                 requestedValue,
                 appliedValue,
+                requestedBy,
                 status,
                 batchId,
                 Timestamp.from(createdAt));

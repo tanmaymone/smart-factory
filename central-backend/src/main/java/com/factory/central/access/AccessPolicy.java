@@ -80,6 +80,7 @@ public final class AccessPolicy {
                 || action == AccessAction.BATCH_OPERATE
                 || action == AccessAction.AUTOMATION_POLICY_WRITE
                 || action == AccessAction.BATCH_AI_READ
+                || action == AccessAction.BATCH_AI_OPERATE
                 || action == AccessAction.BATCH_AI_ADMIN;
     }
 
@@ -105,6 +106,8 @@ public final class AccessPolicy {
                     case BATCH_OPERATE ->
                             role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
                     case BATCH_AI_READ -> role != null;
+                    case BATCH_AI_OPERATE ->
+                            role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
                     case BATCH_AI_ADMIN -> role == ActorRole.ONBOARDING_ADMIN;
                 };
         if (allowed) {

@@ -20,14 +20,15 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
         basePackageClasses = {
             BatchPhaseSummaryController.class,
             GoldenBatchProfileController.class,
-            BatchDriftController.class
+            BatchDriftController.class,
+            BatchSuggestionController.class
         })
 public class BatchAiExceptionHandler {
 
     @ExceptionHandler(BatchAiException.class)
     public ResponseEntity<BatchAiErrorResponse> handleBatchAi(BatchAiException ex) {
         return ResponseEntity.status(ex.getStatus())
-                .body(BatchAiErrorResponse.of(ex.getCode(), ex.getMessage(), ex.getFieldErrors()));
+                .body(BatchAiErrorResponse.of(ex.getCode(), ex.getMessage(), ex.getFieldErrors(), ex.getDetails()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

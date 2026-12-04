@@ -20,4 +20,8 @@ public record CommandProvenance(
     public static CommandProvenance recipeAuto(UUID batchRunId, UUID recipeRuleId) {
         return new CommandProvenance(CommandOriginType.RECIPE_AUTO, batchRunId, recipeRuleId, null, null);
     }
+
+    public static CommandProvenance aiAssisted(UUID batchRunId, UUID aiSuggestionId) {
+        return new CommandProvenance(CommandOriginType.AI_ASSISTED, batchRunId, null, null, aiSuggestionId);
+    }
 }

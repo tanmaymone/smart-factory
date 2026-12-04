@@ -135,6 +135,12 @@ public final class AccessRoute {
             if (path.matches("^/api/batch-ai/batches/[^/]+/phase-summaries/extract$")) {
                 return Optional.of(AccessAction.BATCH_AI_ADMIN);
             }
+            if (path.matches("^/api/batch-ai/batches/[^/]+/suggestions$")) {
+                return Optional.of(AccessAction.BATCH_AI_OPERATE);
+            }
+            if (path.matches("^/api/batch-ai/suggestions/[^/]+/dismiss$")) {
+                return Optional.of(AccessAction.BATCH_AI_OPERATE);
+            }
             if ("/api/batch-ai/golden-profiles".equals(path)) {
                 return Optional.of(AccessAction.BATCH_AI_ADMIN);
             }

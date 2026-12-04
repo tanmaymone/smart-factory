@@ -20,5 +20,6 @@ public enum AccessAction {
     BATCH_OPERATE,
     AUTOMATION_POLICY_WRITE,
     BATCH_AI_READ,
+    BATCH_AI_OPERATE,
     BATCH_AI_ADMIN
 }

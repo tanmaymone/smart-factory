@@ -7,7 +7,9 @@
             "quality",
             "recipe",
             "logbook",
+            "stream",
             "command :: audit-read",
+            "command :: ai-spi",
             "ingestion :: telemetry-read"
         })
 package com.factory.central.batchai;

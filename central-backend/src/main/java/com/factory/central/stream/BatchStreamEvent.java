@@ -17,12 +17,13 @@ public record BatchStreamEvent(
         RuleAlertPayload ruleAlert,
         ProposalPayload proposal,
         AutoCommandPayload autoCommand,
-        CircuitBreakerPayload circuitBreaker) {
+        CircuitBreakerPayload circuitBreaker,
+        SuggestionPayload suggestion) {
 
     public static BatchStreamEvent signalUpdate(
             String siteId, String lineId, UUID batchRunId, Instant capturedAt, List<SignalSummary> signals) {
         return new BatchStreamEvent(
-                EventType.SIGNAL_UPDATE, siteId, lineId, batchRunId, capturedAt, signals, null, null, null, null);
+                EventType.SIGNAL_UPDATE, siteId, lineId, batchRunId, capturedAt, signals, null, null, null, null, null);
     }
 
     public static BatchStreamEvent ruleAlert(
@@ -32,7 +33,7 @@ public record BatchStreamEvent(
             Instant capturedAt,
             RuleAlertPayload payload) {
         return new BatchStreamEvent(
-                EventType.RULE_ALERT, siteId, lineId, batchRunId, capturedAt, null, payload, null, null, null);
+                EventType.RULE_ALERT, siteId, lineId, batchRunId, capturedAt, null, payload, null, null, null, null);
     }
 
     public static BatchStreamEvent proposalCreated(
@@ -56,6 +57,7 @@ public record BatchStreamEvent(
                 null,
                 new ProposalPayload(
                         proposalId, recipeRuleId, ruleKey, tagCode, proposedValue, "PENDING", expiresAt, null, null),
+                null,
                 null,
                 null);
     }
@@ -85,6 +87,7 @@ public record BatchStreamEvent(
                 new ProposalPayload(
                         proposalId, recipeRuleId, ruleKey, tagCode, proposedValue, status, expiresAt, commandId, reviewedBy),
                 null,
+                null,
                 null);
     }
 
@@ -95,13 +98,33 @@ public record BatchStreamEvent(
             Instant capturedAt,
             AutoCommandPayload payload) {
         return new BatchStreamEvent(
-                EventType.AUTO_COMMAND_DISPATCHED, siteId, lineId, batchRunId, capturedAt, null, null, null, payload, null);
+                EventType.AUTO_COMMAND_DISPATCHED, siteId, lineId, batchRunId, capturedAt, null, null, null, payload, null, null);
     }
 
     public static BatchStreamEvent autoCircuitOpen(
             String siteId, String lineId, UUID batchRunId, Instant capturedAt, CircuitBreakerPayload payload) {
         return new BatchStreamEvent(
-                EventType.AUTO_CIRCUIT_OPEN, siteId, lineId, batchRunId, capturedAt, null, null, null, null, payload);
+                EventType.AUTO_CIRCUIT_OPEN, siteId, lineId, batchRunId, capturedAt, null, null, null, null, payload, null);
+    }
+
+    public static BatchStreamEvent suggestionCreated(
+            String siteId,
+            String lineId,
+            UUID batchRunId,
+            Instant capturedAt,
+            SuggestionPayload payload) {
+        return new BatchStreamEvent(
+                EventType.SUGGESTION_CREATED, siteId, lineId, batchRunId, capturedAt, null, null, null, null, null, payload);
+    }
+
+    public static BatchStreamEvent suggestionUpdated(
+            String siteId,
+            String lineId,
+            UUID batchRunId,
+            Instant capturedAt,
+            SuggestionPayload payload) {
+        return new BatchStreamEvent(
+                EventType.SUGGESTION_UPDATED, siteId, lineId, batchRunId, capturedAt, null, null, null, null, null, payload);
     }
 
     public static final class EventType {
@@ -111,6 +134,8 @@ public record BatchStreamEvent(
         public static final String PROPOSAL_UPDATED = "PROPOSAL_UPDATED";
         public static final String AUTO_COMMAND_DISPATCHED = "AUTO_COMMAND_DISPATCHED";
         public static final String AUTO_CIRCUIT_OPEN = "AUTO_CIRCUIT_OPEN";
+        public static final String SUGGESTION_CREATED = "SUGGESTION_CREATED";
+        public static final String SUGGESTION_UPDATED = "SUGGESTION_UPDATED";
 
         private EventType() {}
     }
@@ -161,4 +186,15 @@ public record BatchStreamEvent(
             int consecutiveFailures,
             int threshold,
             String reason) {}
+
+    public record SuggestionPayload(
+            UUID suggestionId,
+            UUID phaseId,
+            String triggerType,
+            String guardrailStatus,
+            String status,
+            Instant expiresAt,
+            UUID commandId,
+            String reviewedBy,
+            String dismissalReason) {}
 }

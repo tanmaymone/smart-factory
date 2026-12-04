@@ -67,6 +67,7 @@ public abstract class RecipeM61TestSupport {
         jdbc.update("DELETE FROM line_automation_policy");
         jdbc.update("DELETE FROM golden_batch_profile");
         jdbc.update("DELETE FROM batch_phase_summary");
+        jdbc.update("DELETE FROM ai_batch_suggestion");
         jdbc.update("DELETE FROM batch_run");
         withTableTriggerDisabled(
                 jdbc,

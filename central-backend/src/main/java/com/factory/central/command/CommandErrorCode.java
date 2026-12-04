@@ -18,6 +18,12 @@ public final class CommandErrorCode {
     public static final String PROPOSAL_NOT_PENDING = "PROPOSAL_NOT_PENDING";
     public static final String PROPOSAL_EXPIRED = "PROPOSAL_EXPIRED";
     public static final String PROPOSAL_MISMATCH = "PROPOSAL_MISMATCH";
+    public static final String AI_SUGGESTION_NOT_FOUND = "AI_SUGGESTION_NOT_FOUND";
+    public static final String AI_SUGGESTION_NOT_PENDING = "AI_SUGGESTION_NOT_PENDING";
+    public static final String AI_SUGGESTION_EXPIRED = "AI_SUGGESTION_EXPIRED";
+    public static final String AI_SUGGESTION_MISMATCH = "AI_SUGGESTION_MISMATCH";
+    public static final String AI_SUGGESTION_GUARDRAIL_BLOCKED = "AI_SUGGESTION_GUARDRAIL_BLOCKED";
+    public static final String BATCH_NOT_ACTIVE_FOR_AI = "BATCH_NOT_ACTIVE_FOR_AI";
 
     private CommandErrorCode() {}
 }

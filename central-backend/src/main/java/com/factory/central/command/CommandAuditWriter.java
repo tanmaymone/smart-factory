@@ -20,6 +20,11 @@ public class CommandAuditWriter {
     }
 
     @Transactional
+    public CommandAuditLog insertFlushing(CommandAuditLog log) {
+        return repository.saveAndFlush(log);
+    }
+
+    @Transactional
     public int transitionFromDispatched(
             UUID commandId,
             CommandStatus status,

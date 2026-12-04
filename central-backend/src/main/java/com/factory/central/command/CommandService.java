@@ -10,6 +10,9 @@ import com.factory.central.mqtt.MqttPublishException;
 import com.factory.central.mqtt.MqttPublisher;
 import com.factory.central.registry.RegistryLivenessService;
 import com.factory.central.registry.TagMapping;
+import com.factory.central.command.ai.CommandAiSuggestionHook;
+import com.factory.central.command.ai.CommandAiSuggestionHook.ClaimResult;
+import com.factory.central.command.ai.CommandAiSuggestionHook.SuggestionClaimedEvent;
 import com.factory.central.stream.CommandUpdateEvent;
 import com.factory.central.stream.CommandStreamSink;
 import java.time.Clock;
@@ -46,6 +49,7 @@ public class CommandService {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final Optional<CommandProposalHook> proposalHook;
+    private final Optional<CommandAiSuggestionHook> aiSuggestionHook;
     private final TransactionTemplate transactionTemplate;
     private final CommandOutcomeNotifier outcomeNotifier;
 
@@ -62,6 +66,7 @@ public class CommandService {
             ObjectMapper objectMapper,
             Clock clock,
             ObjectProvider<CommandProposalHook> proposalHook,
+            ObjectProvider<CommandAiSuggestionHook> aiSuggestionHook,
             TransactionTemplate transactionTemplate,
             CommandOutcomeNotifier outcomeNotifier) {
         this.tagResolver = tagResolver;
@@ -76,27 +81,29 @@ public class CommandService {
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.proposalHook = Optional.ofNullable(proposalHook.getIfAvailable());
+        this.aiSuggestionHook = Optional.ofNullable(aiSuggestionHook.getIfAvailable());
         this.transactionTemplate = transactionTemplate;
         this.outcomeNotifier = outcomeNotifier;
     }
 
     public CommandAcceptedResponse submit(ActorContext actor, CommandRequest request) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        validateAiAndProposalRequest(request);
         String requestedBy = resolveRequestedBy(actor, request);
-        CommandRequest resolved =
-                request.requestedBy() == null || request.requestedBy().isBlank()
-                        ? new CommandRequest(
-                                request.siteId(),
-                                request.lineId(),
-                                request.tagId(),
-                                request.tagCode(),
-                                request.targetValue(),
-                                requestedBy,
-                                request.reason(),
-                                request.proposalId())
-                        : request;
+        CommandRequest resolved = new CommandRequest(
+                request.siteId(),
+                request.lineId(),
+                request.tagId(),
+                request.tagCode(),
+                request.targetValue(),
+                requestedBy,
+                request.reason(),
+                request.proposalId(),
+                request.aiSuggestionId(),
+                request.aiSuggestionActionIndex());
 
         CommandProposalHook.ProposalInspection inspection = null;
+        CommandAiSuggestionHook.SuggestionInspectionResult.Valid aiInspection = null;
         CommandProvenance provenance = CommandProvenance.operator();
         if (resolved.proposalId() != null) {
             if (proposalHook.isEmpty()) {
@@ -114,6 +121,29 @@ public class CommandService {
                     now);
             provenance = CommandProvenance.recipeProposed(
                     inspection.batchRunId(), inspection.recipeRuleId(), resolved.proposalId());
+        }
+        if (resolved.aiSuggestionId() != null) {
+            if (aiSuggestionHook.isEmpty()) {
+                throw new CommandException(
+                        CommandErrorCode.AI_SUGGESTION_NOT_FOUND,
+                        "AI suggestion integration unavailable",
+                        HttpStatus.NOT_FOUND);
+            }
+            TagMapping preTag = resolveTag(resolved);
+            CommandAiSuggestionHook.SuggestionInspectionResult inspectResult = aiSuggestionHook.get().inspectForCommand(
+                    resolved.aiSuggestionId(),
+                    resolved.aiSuggestionActionIndex(),
+                    preTag.getSiteId(),
+                    preTag.getLineId(),
+                    preTag.getTagCode(),
+                    now);
+            if (inspectResult
+                    instanceof CommandAiSuggestionHook.SuggestionInspectionResult.Rejected rejected) {
+                throw new CommandException(
+                        rejected.code(), rejected.message(), HttpStatus.valueOf(rejected.httpStatus()));
+            }
+            aiInspection = (CommandAiSuggestionHook.SuggestionInspectionResult.Valid) inspectResult;
+            provenance = CommandProvenance.aiAssisted(aiInspection.batchRunId(), resolved.aiSuggestionId());
         }
 
         GovernedResult result = executeGoverned(resolved, requestedBy, now, provenance, true);
@@ -144,6 +174,32 @@ public class CommandService {
             }
             proposalHook.get().afterClaimed(claim);
             return new CommandAcceptedResponse(commandId, CommandStatus.VALIDATED_DISPATCHED.asString());
+        }
+
+        if (resolved.aiSuggestionId() != null && aiInspection != null) {
+            CommandAiSuggestionHook.SuggestionClaim claim = new CommandAiSuggestionHook.SuggestionClaim(
+                    resolved.aiSuggestionId(),
+                    aiInspection.matchedActionIndex(),
+                    result.commandId(),
+                    requestedBy,
+                    result.target().stored(),
+                    result.tag().getDataType().name(),
+                    now);
+            SuggestionClaimedEvent claimedEvent = transactionTemplate.execute(
+                    status -> insertDispatchedWithAiClaim(result, claim));
+            if (claimedEvent == null) {
+                throw new CommandException(
+                        CommandErrorCode.AI_SUGGESTION_NOT_PENDING,
+                        "Suggestion could not be claimed",
+                        HttpStatus.CONFLICT);
+            }
+            CommandAuditLog audit = auditWriter.require(result.commandId());
+            if (!publishAndEmit(audit, result.tag(), result.target(), requestedBy, now)) {
+                aiSuggestionHook.get().afterClaimed(claimedEvent);
+                return acceptedResponse(audit.getCommandId());
+            }
+            aiSuggestionHook.get().afterClaimed(claimedEvent);
+            return new CommandAcceptedResponse(result.commandId(), CommandStatus.VALIDATED_DISPATCHED.asString());
         }
 
         CommandAuditLog audit = auditWriter.insert(result.toDispatchedAudit());
@@ -329,7 +385,8 @@ public class CommandService {
                     latest.map(LatestTagState::nodeWritable).orElse(null));
         } catch (CommandException ex) {
             if (ex.getStatus() == HttpStatus.UNPROCESSABLE_ENTITY) {
-                if (provenance.originType() == CommandOriginType.RECIPE_PROPOSED) {
+                if (provenance.originType() == CommandOriginType.RECIPE_PROPOSED
+                        || provenance.originType() == CommandOriginType.AI_ASSISTED) {
                     rejectionRecorder.rejectWithProvenance(
                             tag,
                             request,
@@ -371,7 +428,8 @@ public class CommandService {
                     HttpStatus.UNPROCESSABLE_ENTITY,
                     null,
                     List.of(new CommandErrorResponse.FieldErrorDetail("interlock", interlock.get())));
-            if (provenance.originType() == CommandOriginType.RECIPE_PROPOSED) {
+            if (provenance.originType() == CommandOriginType.RECIPE_PROPOSED
+                    || provenance.originType() == CommandOriginType.AI_ASSISTED) {
                 rejectionRecorder.rejectWithProvenance(
                         tag,
                         request,
@@ -403,7 +461,7 @@ public class CommandService {
 
     private CommandAuditLog insertDispatchedWithProposalClaim(
             GovernedResult result, CommandProposalHook.ProposalClaim claim) {
-        CommandAuditLog audit = auditWriter.insert(result.toDispatchedAudit());
+        CommandAuditLog audit = auditWriter.insertFlushing(result.toDispatchedAudit());
         int claimed = proposalHook.orElseThrow().claimInTransaction(claim);
         if (claimed != 1) {
             throw new CommandException(
@@ -412,6 +470,38 @@ public class CommandService {
                     HttpStatus.CONFLICT);
         }
         return audit;
+    }
+
+    private SuggestionClaimedEvent insertDispatchedWithAiClaim(
+            GovernedResult result, CommandAiSuggestionHook.SuggestionClaim claim) {
+        auditWriter.insertFlushing(result.toDispatchedAudit());
+        ClaimResult claimResult = aiSuggestionHook.orElseThrow().claimInTransaction(claim);
+        if (claimResult instanceof ClaimResult.NotClaimed notClaimed) {
+            throw new CommandException(
+                    notClaimed.code(), notClaimed.message(), HttpStatus.valueOf(notClaimed.httpStatus()));
+        }
+        return ((ClaimResult.Claimed) claimResult).event();
+    }
+
+    private static void validateAiAndProposalRequest(CommandRequest request) {
+        if (request.proposalId() != null && request.aiSuggestionId() != null) {
+            throw new CommandException(
+                    CommandErrorCode.VALIDATION_FAILED,
+                    "proposalId and aiSuggestionId are mutually exclusive",
+                    HttpStatus.BAD_REQUEST,
+                    null,
+                    List.of(new CommandErrorResponse.FieldErrorDetail(
+                            "aiSuggestionId", "must not be set when proposalId is present")));
+        }
+        if (request.aiSuggestionActionIndex() != null && request.aiSuggestionId() == null) {
+            throw new CommandException(
+                    CommandErrorCode.VALIDATION_FAILED,
+                    "aiSuggestionActionIndex requires aiSuggestionId",
+                    HttpStatus.BAD_REQUEST,
+                    null,
+                    List.of(new CommandErrorResponse.FieldErrorDetail(
+                            "aiSuggestionActionIndex", "requires aiSuggestionId")));
+        }
     }
 
     private UUID recordRecipeRejection(GovernedResult result) {
@@ -539,10 +629,13 @@ public class CommandService {
     }
 
     private static String resolveRequestedBy(ActorContext actor, CommandRequest request) {
+        if (actor != null && actor.actorId() != null && !actor.actorId().isBlank()) {
+            return actor.actorId().trim();
+        }
         if (request.requestedBy() != null && !request.requestedBy().isBlank()) {
             return request.requestedBy().trim();
         }
-        return actor.actorId();
+        return actor == null ? null : actor.actorId();
     }
 
     private Instant clampCreatedAt(Instant now, Instant minCreatedAt) {
