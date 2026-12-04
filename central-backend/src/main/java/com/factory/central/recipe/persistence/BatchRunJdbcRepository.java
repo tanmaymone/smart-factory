@@ -8,6 +8,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,11 +81,13 @@ public class BatchRunJdbcRepository {
                 """
                 INSERT INTO batch_run (
                     id, site_id, line_id, recipe_version_id, batch_code, status, current_phase_id,
-                    auto_command_enabled, batch_context_jsonb, started_by, started_at, ended_at,
+                    auto_command_enabled, auto_command_armed_at, auto_command_arm_epoch, auto_circuit_open,
+                    batch_context_jsonb, started_by, started_at, ended_at,
                     outcome_grade, notes, created_by, created_at)
                 VALUES (
                     :id, :siteId, :lineId, :recipeVersionId, :batchCode, :status, :currentPhaseId,
-                    :autoCommandEnabled, :batchContext::jsonb, :startedBy, :startedAt, :endedAt,
+                    :autoCommandEnabled, :autoCommandArmedAt, :autoCommandArmEpoch, :autoCircuitOpen,
+                    :batchContext::jsonb, :startedBy, :startedAt, :endedAt,
                     :outcomeGrade, :notes, :createdBy, :createdAt)
                 """,
                 batchParams(batch));
@@ -188,10 +191,134 @@ public class BatchRunJdbcRepository {
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
+    public record BatchRunFreshState(
+            UUID id,
+            String status,
+            UUID currentPhaseId,
+            boolean autoCommandEnabled,
+            boolean autoCircuitOpen,
+            long autoCommandArmEpoch,
+            Instant autoCommandArmedAt) {}
+
+    public Optional<BatchRunFreshState> findFreshState(UUID batchId) {
+        List<BatchRunFreshState> rows = jdbc.query(
+                """
+                SELECT id, status, current_phase_id, auto_command_enabled, auto_circuit_open,
+                       auto_command_arm_epoch, auto_command_armed_at
+                  FROM batch_run WHERE id = :id
+                """,
+                Map.of("id", batchId),
+                (rs, row) -> {
+                    Timestamp armedAt = rs.getTimestamp("auto_command_armed_at");
+                    return new BatchRunFreshState(
+                            rs.getObject("id", UUID.class),
+                            rs.getString("status"),
+                            rs.getObject("current_phase_id", UUID.class),
+                            rs.getBoolean("auto_command_enabled"),
+                            rs.getBoolean("auto_circuit_open"),
+                            rs.getLong("auto_command_arm_epoch"),
+                            armedAt == null ? null : armedAt.toInstant());
+                });
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    public record BatchAutomationArmResult(long armEpoch, Instant armedAt) {}
+
+    public Optional<BatchAutomationArmResult> armAutoCommand(UUID batchId, Instant armedAt) {
+        List<BatchAutomationArmResult> rows = jdbc.query(
+                """
+                UPDATE batch_run
+                   SET auto_command_enabled = TRUE, auto_circuit_open = FALSE,
+                       auto_command_armed_at = :armedAt,
+                       auto_command_arm_epoch = auto_command_arm_epoch + 1
+                 WHERE id = :id
+                RETURNING auto_command_arm_epoch, auto_command_armed_at
+                """,
+                new MapSqlParameterSource()
+                        .addValue("id", batchId)
+                        .addValue("armedAt", Timestamp.from(armedAt)),
+                (rs, row) -> new BatchAutomationArmResult(
+                        rs.getLong("auto_command_arm_epoch"), rs.getTimestamp("auto_command_armed_at").toInstant()));
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    public int disarmAutoCommand(UUID batchId) {
+        return jdbc.update(
+                "UPDATE batch_run SET auto_command_enabled = FALSE WHERE id = :id",
+                Map.of("id", batchId));
+    }
+
+    public int tripAutoCircuitIfArmed(UUID batchId, long expectedArmEpoch) {
+        return jdbc.update(
+                """
+                UPDATE batch_run
+                   SET auto_command_enabled = FALSE, auto_circuit_open = TRUE
+                 WHERE id = :id AND auto_command_arm_epoch = :epoch
+                   AND (auto_command_enabled = TRUE OR auto_circuit_open = FALSE)
+                """,
+                Map.of("id", batchId, "epoch", expectedArmEpoch));
+    }
+
+    public Optional<Instant> latestPhaseEnteredAt(UUID batchRunId, UUID phaseId) {
+        if (phaseId == null) {
+            return Optional.empty();
+        }
+        List<Timestamp> rows = jdbc.query(
+                """
+                SELECT transitioned_at FROM batch_phase_history
+                 WHERE batch_run_id = :batchId AND to_phase_id = :phaseId
+                 ORDER BY transitioned_at DESC LIMIT 1
+                """,
+                Map.of("batchId", batchRunId, "phaseId", phaseId),
+                (rs, row) -> rs.getTimestamp("transitioned_at"));
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst().toInstant());
+    }
+
+    public record BatchRunShareState(UUID currentPhaseId, String status) {}
+
+    public Optional<BatchRunShareState> findShareState(UUID batchRunId) {
+        List<BatchRunShareState> rows = jdbc.query(
+                "SELECT current_phase_id, status FROM batch_run WHERE id = :id FOR SHARE",
+                Map.of("id", batchRunId),
+                (rs, row) -> new BatchRunShareState(
+                        rs.getObject("current_phase_id", UUID.class), rs.getString("status")));
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    public long countPhaseHistory(UUID batchRunId) {
+        Long n = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM batch_phase_history WHERE batch_run_id = :id",
+                Map.of("id", batchRunId),
+                Long.class);
+        return n == null ? 0L : n;
+    }
+
+    public Map<UUID, java.util.Set<UUID>> findVisitedPhaseIdsByBatchIds(Collection<UUID> batchIds) {
+        if (batchIds == null || batchIds.isEmpty()) {
+            return Map.of();
+        }
+        return jdbc.query(
+                """
+                SELECT batch_run_id, to_phase_id FROM batch_phase_history
+                 WHERE batch_run_id IN (:ids)
+                """,
+                Map.of("ids", batchIds),
+                rs -> {
+                    Map<UUID, java.util.Set<UUID>> out = new java.util.HashMap<>();
+                    while (rs.next()) {
+                        UUID batchId = rs.getObject("batch_run_id", UUID.class);
+                        UUID phaseId = rs.getObject("to_phase_id", UUID.class);
+                        out.computeIfAbsent(batchId, k -> new java.util.LinkedHashSet<>()).add(phaseId);
+                    }
+                    return out;
+                });
+    }
+
     private static String batchSelect() {
         return """
                 SELECT id, site_id, line_id, recipe_version_id, batch_code, status, current_phase_id,
-                       auto_command_enabled, batch_context_jsonb, created_by, created_at,
+                       auto_command_enabled, auto_command_armed_at, auto_command_arm_epoch, auto_circuit_open,
+                       batch_context_jsonb, created_by, created_at,
                        started_by, started_at, ended_at, outcome_grade, notes
                   FROM batch_run
                 """;
@@ -207,6 +334,11 @@ public class BatchRunJdbcRepository {
                 .addValue("status", b.status().name())
                 .addValue("currentPhaseId", b.currentPhaseId())
                 .addValue("autoCommandEnabled", b.autoCommandEnabled())
+                .addValue(
+                        "autoCommandArmedAt",
+                        b.autoCommandArmedAt() == null ? null : Timestamp.from(b.autoCommandArmedAt()))
+                .addValue("autoCommandArmEpoch", b.autoCommandArmEpoch())
+                .addValue("autoCircuitOpen", b.autoCircuitOpen())
                 .addValue("batchContext", jsonb.writeBatchContext(b.batchContext()))
                 .addValue("createdBy", b.createdBy())
                 .addValue("createdAt", Timestamp.from(b.createdAt()))
@@ -220,6 +352,7 @@ public class BatchRunJdbcRepository {
     private BatchRun map(ResultSet rs, int rowNum) throws SQLException {
         Timestamp startedAt = rs.getTimestamp("started_at");
         Timestamp endedAt = rs.getTimestamp("ended_at");
+        Timestamp armedAt = rs.getTimestamp("auto_command_armed_at");
         return new BatchRun(
                 rs.getObject("id", UUID.class),
                 rs.getString("site_id"),
@@ -229,6 +362,9 @@ public class BatchRunJdbcRepository {
                 BatchRunStatus.valueOf(rs.getString("status")),
                 rs.getObject("current_phase_id", UUID.class),
                 rs.getBoolean("auto_command_enabled"),
+                armedAt == null ? null : armedAt.toInstant(),
+                rs.getLong("auto_command_arm_epoch"),
+                rs.getBoolean("auto_circuit_open"),
                 jsonb.readBatchContext(rs.getString("batch_context_jsonb")),
                 rs.getString("created_by"),
                 rs.getTimestamp("created_at").toInstant(),

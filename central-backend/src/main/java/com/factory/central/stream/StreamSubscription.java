@@ -11,7 +11,7 @@ import java.util.concurrent.locks.ReentrantLock;
 
 final class StreamSubscription {
 
-    static final int MAX_BATCH_EVENTS = 16;
+    static final int MAX_BATCH_EVENTS = 32;
 
     private final StreamSession session;
     private final String siteId;
@@ -84,8 +84,18 @@ final class StreamSubscription {
                     }
                 }
             }
-            if (pendingBatchEvents.size() >= MAX_BATCH_EVENTS) {
-                pendingBatchEvents.pollFirst();
+            while (pendingBatchEvents.size() >= MAX_BATCH_EVENTS) {
+                boolean removed = false;
+                for (BatchStreamEvent queued : pendingBatchEvents) {
+                    if (BatchStreamEvent.EventType.SIGNAL_UPDATE.equals(queued.eventType())) {
+                        pendingBatchEvents.remove(queued);
+                        removed = true;
+                        break;
+                    }
+                }
+                if (!removed) {
+                    pendingBatchEvents.pollFirst();
+                }
             }
             pendingBatchEvents.addLast(event);
         }

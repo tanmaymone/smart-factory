@@ -16,7 +16,12 @@ public record CommandAuditResponse(
         String rejectionReason,
         String appliedValue,
         Instant createdAt,
-        Instant ackedAt) {
+        Instant ackedAt,
+        String originType,
+        UUID batchRunId,
+        UUID recipeRuleId,
+        UUID proposalId,
+        UUID aiSuggestionId) {
 
     static CommandAuditResponse from(CommandAuditLog log) {
         return new CommandAuditResponse(
@@ -32,6 +37,11 @@ public record CommandAuditResponse(
                 log.getRejectionReason(),
                 log.getAppliedValue(),
                 log.getCreatedAt(),
-                log.getAckedAt());
+                log.getAckedAt(),
+                log.getOriginType() == null ? CommandOriginType.OPERATOR.asString() : log.getOriginType().asString(),
+                log.getBatchRunId(),
+                log.getRecipeRuleId(),
+                log.getProposalId(),
+                log.getAiSuggestionId());
     }
 }

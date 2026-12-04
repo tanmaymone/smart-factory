@@ -21,18 +21,21 @@ public class CommandAckService {
     private final CommandStreamSink commandStreamSink;
     private final MeterRegistry meterRegistry;
     private final Clock clock;
+    private final CommandOutcomeNotifier outcomeNotifier;
 
     public CommandAckService(
             CommandAuditLogRepository auditLogRepository,
             CommandAuditWriter auditWriter,
             CommandStreamSink commandStreamSink,
             MeterRegistry meterRegistry,
-            Clock clock) {
+            Clock clock,
+            CommandOutcomeNotifier outcomeNotifier) {
         this.auditLogRepository = auditLogRepository;
         this.auditWriter = auditWriter;
         this.commandStreamSink = commandStreamSink;
         this.meterRegistry = meterRegistry;
         this.clock = clock;
+        this.outcomeNotifier = outcomeNotifier;
     }
 
     public void applyAck(
@@ -107,6 +110,13 @@ public class CommandAckService {
         }
         meterRegistry.counter("command.acks", "status", next.name()).increment();
         CommandAuditLog row = auditWriter.require(commandId);
+        outcomeNotifier.notifyTerminal(new CommandOutcomeEvent(
+                row.getCommandId(),
+                row.getBatchRunId(),
+                row.getRecipeRuleId(),
+                row.getOriginType(),
+                next,
+                row.getCreatedAt()));
         commandStreamSink.publishCommand(new CommandUpdateEvent(
                 row.getCommandId().toString(),
                 row.getSiteId(),

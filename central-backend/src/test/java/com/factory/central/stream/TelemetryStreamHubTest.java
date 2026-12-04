@@ -82,8 +82,7 @@ class TelemetryStreamHubTest {
         hub.registerSession(session, "INDORE", "LINE-01");
         awaitConnected(session);
 
-        BatchStreamEvent event = new BatchStreamEvent(
-                BatchStreamEvent.EventType.SIGNAL_UPDATE,
+        BatchStreamEvent event = BatchStreamEvent.signalUpdate(
                 "INDORE",
                 "LINE-01",
                 UUID.fromString("550e8400-e29b-41d4-a716-446655440000"),

@@ -17,7 +17,14 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice(
-        basePackageClasses = {ProcessContextController.class, RecipeController.class, BatchRunController.class})
+        basePackageClasses = {
+            ProcessContextController.class,
+            RecipeController.class,
+            BatchRunController.class,
+            RecipeRuleController.class,
+            AutomationPolicyController.class,
+            BatchAutomationController.class
+        })
 public class RecipeExceptionHandler {
 
     @ExceptionHandler(RecipeException.class)
@@ -84,6 +91,9 @@ public class RecipeExceptionHandler {
         }
         if (message.contains("uq_batch_run_site_line_code")) {
             return conflict(RecipeErrorCode.BATCH_CODE_EXISTS, "Batch code already exists on line");
+        }
+        if (message.contains("uq_recipe_rule_version_key")) {
+            return conflict(RecipeErrorCode.RULE_KEY_EXISTS, "Rule key already exists for version");
         }
         throw ex;
     }

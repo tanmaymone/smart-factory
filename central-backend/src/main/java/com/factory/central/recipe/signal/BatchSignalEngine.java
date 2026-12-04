@@ -16,8 +16,13 @@ import com.factory.central.recipe.RecipeProperties;
 import com.factory.central.recipe.domain.BatchRun;
 import com.factory.central.recipe.domain.BatchRunStatus;
 import com.factory.central.recipe.domain.RecipePhase;
+import com.factory.central.recipe.rule.RecipeRuleEvalDispatcher;
 import com.factory.central.recipe.persistence.BatchRunJdbcRepository;
 import com.factory.central.recipe.persistence.RecipeJdbcRepository;
+import com.factory.central.recipe.persistence.RecipeRuleJdbcRepository;
+import com.factory.central.recipe.service.AutoCommandCircuitBreaker;
+import com.factory.central.recipe.rule.DwellEpochRegistry;
+import com.factory.central.recipe.rule.RuleEvalTaskFactory;
 import com.factory.central.recipe.web.dto.BatchSignalDtos.BatchLiveSignalsResponse;
 import com.factory.central.recipe.web.dto.BatchSignalDtos.TagLiveSignalDto;
 import com.factory.central.registry.RegistryLivenessListener;
@@ -29,7 +34,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -56,6 +63,11 @@ public class BatchSignalEngine
     private final StalenessProperties stalenessProperties;
     private final Clock clock;
     private final DerivativeMode defaultMode;
+    private final RecipeRuleJdbcRepository ruleRepository;
+    private final DwellEpochRegistry dwellEpochRegistry;
+    private final RuleEvalTaskFactory ruleEvalTaskFactory;
+    private final RecipeRuleEvalDispatcher ruleEvalDispatcher;
+    private final AutoCommandCircuitBreaker circuitBreaker;
 
     private final ConcurrentHashMap<LineKey, ActiveBatchSignalContext> activeByLine = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ActiveBatchSignalContext> activeByBatchId = new ConcurrentHashMap<>();
@@ -76,7 +88,12 @@ public class BatchSignalEngine
             LatestTagCache latestTagCache,
             EdgeHealthCache edgeHealthCache,
             StalenessProperties stalenessProperties,
-            Clock clock) {
+            Clock clock,
+            RecipeRuleJdbcRepository ruleRepository,
+            DwellEpochRegistry dwellEpochRegistry,
+            RuleEvalTaskFactory ruleEvalTaskFactory,
+            @Lazy RecipeRuleEvalDispatcher ruleEvalDispatcher,
+            AutoCommandCircuitBreaker circuitBreaker) {
         this.batchRepository = batchRepository;
         this.recipeRepository = recipeRepository;
         this.tagResolver = tagResolver;
@@ -89,6 +106,11 @@ public class BatchSignalEngine
         this.stalenessProperties = stalenessProperties;
         this.clock = clock;
         this.defaultMode = DerivativeMode.fromConfig(properties.getSignal().getDefaultMode());
+        this.ruleRepository = ruleRepository;
+        this.dwellEpochRegistry = dwellEpochRegistry;
+        this.ruleEvalTaskFactory = ruleEvalTaskFactory;
+        this.ruleEvalDispatcher = ruleEvalDispatcher;
+        this.circuitBreaker = circuitBreaker;
     }
 
     public long nextLifecycleSeq() {
@@ -126,7 +148,10 @@ public class BatchSignalEngine
                     activeByBatchId.remove(existing.batchRunId());
                 }
                 List<RecipePhase> phases = recipeRepository.listPhases(run.recipeVersionId());
-                var tags = tagResolver.resolve(siteId, lineId, phases);
+                var rules = ruleRepository.listEnabledForVersion(run.recipeVersionId());
+                var tags = tagResolver.resolve(siteId, lineId, phases, rules);
+                circuitBreaker.reconcileBatch(run.id());
+                dwellEpochRegistry.resetLineDwell(lineKey);
                 ActiveBatchSignalContext fresh = ActiveBatchSignalContext.fresh(
                         run.id(),
                         siteId,
@@ -141,6 +166,9 @@ public class BatchSignalEngine
                 activeByBatchId.put(run.id(), fresh);
                 lineResetSeq.put(lineKey, Math.max(lastReset, seq));
             } else {
+                if (!Objects.equals(existing.currentPhaseId(), run.currentPhaseId())) {
+                    dwellEpochRegistry.resetLineDwell(lineKey);
+                }
                 existing.setCurrentPhaseId(run.currentPhaseId());
             }
         }
@@ -162,8 +190,51 @@ public class BatchSignalEngine
         if (outcome.liveReplayIgnored()) {
             return;
         }
+        String quality = event.quality() == null ? "" : event.quality().trim().toUpperCase();
+        if ("BAD".equals(quality) || "UNCERTAIN".equals(quality)) {
+            dwellEpochRegistry.resetTagDwell(key, event.tagCode());
+        } else {
+            submitRuleEval(ctx, key, event, window);
+        }
         maybePersist(ctx, window);
         maybeEmitSse(ctx, outcome.statusOrValidityChanged());
+    }
+
+    private void submitRuleEval(
+            ActiveBatchSignalContext ctx, LineKey key, TelemetrySampleEvent event, TagSignalWindow window) {
+        Map<String, TagSignalSnapshot> snapshots = ctx.windows().values().stream()
+                .collect(Collectors.toMap(TagSignalWindow::tagCode, TagSignalWindow::snapshot, (a, b) -> b));
+        Double numeric = numericSample(event.value());
+        var task = ruleEvalTaskFactory.capture(
+                key,
+                ctx.batchRunId(),
+                ctx.recipeVersionId(),
+                ctx.currentPhaseId(),
+                ctx.batchCode(),
+                ctx.siteId(),
+                ctx.lineId(),
+                event.tagCode(),
+                numeric,
+                event.quality(),
+                event.sourceTimestamp() == null ? event.ingestedAt() : event.sourceTimestamp(),
+                snapshots);
+        ruleEvalDispatcher.submit(task);
+    }
+
+    private static Double numericSample(Object value) {
+        if (value instanceof Number number) {
+            double d = number.doubleValue();
+            return Double.isFinite(d) ? d : null;
+        }
+        if (value instanceof String text) {
+            try {
+                double d = Double.parseDouble(text.trim());
+                return Double.isFinite(d) ? d : null;
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     @Override
@@ -176,6 +247,7 @@ public class BatchSignalEngine
             if (!view.siteId().equals(ctx.siteId())) {
                 continue;
             }
+            dwellEpochRegistry.resetLineDwell(new LineKey(ctx.siteId(), ctx.lineId()));
             boolean any = false;
             for (TagSignalWindow w : ctx.windows().values()) {
                 w.applyEdgeOrStale(reason, true);
@@ -191,6 +263,9 @@ public class BatchSignalEngine
 
     @Override
     public void onScopeDemoted(String siteId, String lineId) {
+        if (lineId != null) {
+            dwellEpochRegistry.resetLineDwell(new LineKey(siteId, lineId));
+        }
         for (ActiveBatchSignalContext ctx : activeByLine.values()) {
             if (!ctx.siteId().equals(siteId)) {
                 continue;
@@ -376,13 +451,8 @@ public class BatchSignalEngine
                     s.resetReason()));
         }
         summaries.sort(Comparator.comparing(BatchStreamEvent.SignalSummary::tagCode, String.CASE_INSENSITIVE_ORDER));
-        batchStreamSink.publishBatchEvent(new BatchStreamEvent(
-                BatchStreamEvent.EventType.SIGNAL_UPDATE,
-                ctx.siteId(),
-                ctx.lineId(),
-                ctx.batchRunId(),
-                now,
-                summaries));
+        batchStreamSink.publishBatchEvent(
+                BatchStreamEvent.signalUpdate(ctx.siteId(), ctx.lineId(), ctx.batchRunId(), now, summaries));
     }
 
     private static TagLiveSignalDto toDto(TagSignalSnapshot s) {

@@ -37,6 +37,23 @@ public final class RecipeErrorCode {
     public static final String LINE_NOT_ACTIVE = "LINE_NOT_ACTIVE";
     public static final String TAG_NOT_ACTIVE = "TAG_NOT_ACTIVE";
     public static final String INVALID_PHASE_TRANSITION = "INVALID_PHASE_TRANSITION";
+    public static final String RULE_NOT_FOUND = "RULE_NOT_FOUND";
+    public static final String RULE_KEY_EXISTS = "RULE_KEY_EXISTS";
+    public static final String PHASE_REFERENCED_BY_RULES = "PHASE_REFERENCED_BY_RULES";
+    public static final String INVALID_RULE_AST = "INVALID_RULE_AST";
+    public static final String INVALID_RULE_ACTION = "INVALID_RULE_ACTION";
+    public static final String RULE_OWNER_REQUIRED = "RULE_OWNER_REQUIRED";
+    public static final String RULE_OWNER_NOT_FOUND = "RULE_OWNER_NOT_FOUND";
+    public static final String RULE_TAG_NOT_FOUND = "RULE_TAG_NOT_FOUND";
+    public static final String TAG_NOT_IN_PHASE_ALLOWED_MANIPULATED_TAGS =
+            "TAG_NOT_IN_PHASE_ALLOWED_MANIPULATED_TAGS";
+    public static final String RULE_LIMIT_EXCEEDED = "RULE_LIMIT_EXCEEDED";
+    public static final String AUTO_COMMAND_NOT_ALLOWED = "AUTO_COMMAND_NOT_ALLOWED";
+    public static final String PROPOSAL_NOT_FOUND = "PROPOSAL_NOT_FOUND";
+    public static final String PROPOSAL_NOT_PENDING = "PROPOSAL_NOT_PENDING";
+    public static final String PROPOSAL_EXPIRED = "PROPOSAL_EXPIRED";
+    public static final String PROPOSAL_MISMATCH = "PROPOSAL_MISMATCH";
+    public static final String LINE_AUTOMATION_POLICY_NOT_FOUND = "LINE_AUTOMATION_POLICY_NOT_FOUND";
 
     private RecipeErrorCode() {}
 }

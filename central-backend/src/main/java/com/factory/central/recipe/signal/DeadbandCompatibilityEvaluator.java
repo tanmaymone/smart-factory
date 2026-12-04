@@ -2,7 +2,9 @@ package com.factory.central.recipe.signal;
 
 import com.factory.central.recipe.RecipeProperties;
 import com.factory.central.recipe.domain.RecipePhase;
+import com.factory.central.recipe.domain.RecipeRule;
 import com.factory.central.recipe.domain.TargetSetpoint;
+import com.factory.central.recipe.rule.ast.RuleAstValidator;
 import com.factory.central.recipe.web.dto.RecipeDtos.SignalCompatibilityWarningDto;
 import com.factory.central.registry.RegistryScopeLookup;
 import com.factory.central.registry.RegistryScopeLookup.LineTagInfo;
@@ -19,14 +21,22 @@ public class DeadbandCompatibilityEvaluator {
 
     private final RegistryScopeLookup scopeLookup;
     private final RecipeProperties properties;
+    private final RuleAstValidator astValidator;
 
-    public DeadbandCompatibilityEvaluator(RegistryScopeLookup scopeLookup, RecipeProperties properties) {
+    public DeadbandCompatibilityEvaluator(
+            RegistryScopeLookup scopeLookup, RecipeProperties properties, RuleAstValidator astValidator) {
         this.scopeLookup = scopeLookup;
         this.properties = properties;
+        this.astValidator = astValidator;
     }
 
     public List<SignalCompatibilityWarningDto> evaluate(
             String siteId, String lineId, List<RecipePhase> phases) {
+        return evaluate(siteId, lineId, phases, List.of());
+    }
+
+    public List<SignalCompatibilityWarningDto> evaluate(
+            String siteId, String lineId, List<RecipePhase> phases, List<RecipeRule> rules) {
         if (phases == null || phases.isEmpty()) {
             return List.of();
         }
@@ -43,6 +53,18 @@ public class DeadbandCompatibilityEvaluator {
                         continue;
                     }
                     tightestTolerance.merge(sp.tagCode().trim(), sp.tolerance(), Math::min);
+                }
+            }
+        }
+        if (rules != null) {
+            for (RecipeRule rule : rules) {
+                if (rule.condition() != null) {
+                    astValidator.referencedTagCodes(rule.condition()).forEach(tagCodes::add);
+                }
+                if (rule.action() != null
+                        && rule.action().targetTagCode() != null
+                        && !rule.action().targetTagCode().isBlank()) {
+                    tagCodes.add(rule.action().targetTagCode().trim());
                 }
             }
         }

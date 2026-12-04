@@ -133,5 +133,6 @@ public final class RecipeDtos {
             String approvedBy,
             Instant approvedAt,
             List<RecipePhaseResponse> phases,
-            List<SignalCompatibilityWarningDto> signalWarnings) {}
+            List<SignalCompatibilityWarningDto> signalWarnings,
+            List<RecipeRuleDtos.RecipeRuleResponse> rules) {}
 }

@@ -12,6 +12,7 @@ import com.factory.central.stream.CommandStreamSink;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,7 +48,8 @@ class CommandAckServiceTest {
                 auditWriter,
                 commandStreamSink,
                 new SimpleMeterRegistry(),
-                Clock.fixed(now, ZoneOffset.UTC));
+                Clock.fixed(now, ZoneOffset.UTC),
+                new CommandOutcomeNotifier(List.of()));
     }
 
     @Test

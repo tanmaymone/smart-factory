@@ -2,6 +2,8 @@ package com.factory.central.recipe.signal;
 
 import com.factory.central.recipe.RecipeProperties;
 import com.factory.central.recipe.domain.RecipePhase;
+import com.factory.central.recipe.domain.RecipeRule;
+import com.factory.central.recipe.rule.ast.RuleAstValidator;
 import com.factory.central.recipe.domain.TargetSetpoint;
 import com.factory.central.recipe.persistence.TagProcessSemanticsJdbcRepository;
 import com.factory.central.registry.RegistryScopeLookup;
@@ -19,17 +21,24 @@ public class RecipeTrackedTagResolver {
     private final RegistryScopeLookup scopeLookup;
     private final TagProcessSemanticsJdbcRepository semanticsRepository;
     private final RecipeProperties properties;
+    private final RuleAstValidator astValidator;
 
     public RecipeTrackedTagResolver(
             RegistryScopeLookup scopeLookup,
             TagProcessSemanticsJdbcRepository semanticsRepository,
-            RecipeProperties properties) {
+            RecipeProperties properties,
+            RuleAstValidator astValidator) {
         this.scopeLookup = scopeLookup;
         this.semanticsRepository = semanticsRepository;
         this.properties = properties;
+        this.astValidator = astValidator;
     }
 
     public List<TrackedTag> resolve(String siteId, String lineId, List<RecipePhase> phases) {
+        return resolve(siteId, lineId, phases, List.of());
+    }
+
+    public List<TrackedTag> resolve(String siteId, String lineId, List<RecipePhase> phases, List<RecipeRule> rules) {
         Set<String> codes = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         Set<String> seeds = new LinkedHashSet<>();
         if (phases != null) {
@@ -59,6 +68,14 @@ public class RecipeTrackedTagResolver {
                         codes.add(ce.targetTagCode().trim());
                     }
                 }));
+        if (rules != null) {
+            for (RecipeRule rule : rules) {
+                astValidator.referencedTagCodes(rule.condition()).forEach(codes::add);
+                if (rule.action() != null && rule.action().targetTagCode() != null) {
+                    codes.add(rule.action().targetTagCode().trim());
+                }
+            }
+        }
 
         int cap = properties.getSignal().getMaxTrackedTagsPerBatch();
         List<TrackedTag> tracked = codes.stream()

@@ -13,4 +13,17 @@ public record CommandRequest(
         @Size(max = 128) String tagCode,
         @NotNull JsonNode targetValue,
         @Size(max = 255) String requestedBy,
-        @NotBlank String reason) {}
+        @NotBlank String reason,
+        UUID proposalId) {
+
+    public CommandRequest(
+            String siteId,
+            String lineId,
+            UUID tagId,
+            String tagCode,
+            JsonNode targetValue,
+            String requestedBy,
+            String reason) {
+        this(siteId, lineId, tagId, tagCode, targetValue, requestedBy, reason, null);
+    }
+}

@@ -92,6 +92,29 @@ class AccessPolicyTest {
     }
 
     @Test
+    void batchAiReadAllowedForAllRolesAdminOnlyForMutations() {
+        ActorContext viewer = new ActorContext("viewer", "Viewer", ActorRole.VIEWER);
+        ActorContext operator = new ActorContext("op", "Op", ActorRole.OPERATOR);
+        ActorContext supervisor = new ActorContext("sup", "Sup", ActorRole.SUPERVISOR);
+        ActorContext admin = new ActorContext("admin", "Admin", ActorRole.ONBOARDING_ADMIN);
+
+        assertThat(AccessPolicy.evaluate(AccessAction.BATCH_AI_READ, new ActorResolution.Resolved(viewer)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertThat(AccessPolicy.evaluate(AccessAction.BATCH_AI_READ, new ActorResolution.Resolved(operator)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertThat(AccessPolicy.evaluate(AccessAction.BATCH_AI_READ, new ActorResolution.Resolved(supervisor)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertThat(AccessPolicy.evaluate(AccessAction.BATCH_AI_ADMIN, new ActorResolution.Resolved(admin)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.BATCH_AI_ADMIN, new ActorResolution.Resolved(viewer)),
+                HttpStatus.FORBIDDEN);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.BATCH_AI_READ, new ActorResolution.EdgeSite(UUID.randomUUID(), "INDORE")),
+                HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void recipeAndBatchRoleMatrix() {
         ActorContext viewer = new ActorContext("viewer", "Viewer", ActorRole.VIEWER);
         ActorContext operator = new ActorContext("op", "Op", ActorRole.OPERATOR);

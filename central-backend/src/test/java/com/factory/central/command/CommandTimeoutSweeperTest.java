@@ -56,7 +56,13 @@ class CommandTimeoutSweeperTest {
 
     CommandTimeoutSweeper sweeper =
             new CommandTimeoutSweeper(
-                    repo, writer, sink, props, new SimpleMeterRegistry(), Clock.fixed(NOW, ZoneOffset.UTC));
+                    repo,
+                    writer,
+                    sink,
+                    props,
+                    new SimpleMeterRegistry(),
+                    Clock.fixed(NOW, ZoneOffset.UTC),
+                    new CommandOutcomeNotifier(List.of()));
 
     assertThat(sweeper.sweepExpired(NOW)).isEqualTo(1);
 

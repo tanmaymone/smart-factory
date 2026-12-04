@@ -21,22 +21,22 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
-abstract class RecipeM61TestSupport {
+public abstract class RecipeM61TestSupport {
 
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(
+    public static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(
                     DockerImageName.parse("timescale/timescaledb:latest-pg16")
                             .asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("smart_factory")
             .withUsername("smartfactory")
             .withPassword("smartfactory");
 
-    static final GenericContainer<?> MOSQUITTO = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2"))
+    public static final GenericContainer<?> MOSQUITTO = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2"))
             .withExposedPorts(1883)
             .withCopyFileToContainer(
                     MountableFile.forClasspathResource("mosquitto-test.conf"),
                     "/mosquitto/config/mosquitto.conf");
 
-    static void registerBaseProperties(DynamicPropertyRegistry registry) {
+    public static void registerBaseProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
@@ -46,13 +46,27 @@ abstract class RecipeM61TestSupport {
         AuthTestSupport.registerBootstrapAdmin(registry);
     }
 
-    static void purgeRecipeData(JdbcTemplate jdbc) {
+    public static void purgeRecipeData(JdbcTemplate jdbc) {
         withTableTriggerDisabled(
                 jdbc,
                 "batch_phase_history",
                 "trg_batch_phase_history_append_only",
                 () -> jdbc.update("DELETE FROM batch_phase_history"));
         jdbc.update("DELETE FROM batch_signal_metrics");
+        withTableTriggerDisabled(
+                jdbc,
+                "recipe_rule_execution_log",
+                "trg_recipe_rule_execution_log_append_only",
+                () -> jdbc.update("DELETE FROM recipe_rule_execution_log"));
+        jdbc.update("DELETE FROM recipe_command_proposal");
+        withTableTriggerDisabled(
+                jdbc,
+                "recipe_rule",
+                "trg_recipe_rule_immutable_when_non_draft",
+                () -> jdbc.update("DELETE FROM recipe_rule"));
+        jdbc.update("DELETE FROM line_automation_policy");
+        jdbc.update("DELETE FROM golden_batch_profile");
+        jdbc.update("DELETE FROM batch_phase_summary");
         jdbc.update("DELETE FROM batch_run");
         withTableTriggerDisabled(
                 jdbc,
@@ -75,7 +89,7 @@ abstract class RecipeM61TestSupport {
         }
     }
 
-    static void activateLine(LineRepository lineRepository, String siteId, String lineId) {
+    public static void activateLine(LineRepository lineRepository, String siteId, String lineId) {
         lineRepository
                 .findById(new LineId(siteId, lineId))
                 .ifPresent(line -> {
@@ -84,7 +98,7 @@ abstract class RecipeM61TestSupport {
                 });
     }
 
-    static Cookie seedAndLogin(
+    public static Cookie seedAndLogin(
             MockMvc springMvc,
             WebApplicationContext ctx,
             ActorRepository actors,
@@ -96,11 +110,11 @@ abstract class RecipeM61TestSupport {
         return AuthTestSupport.login(springMvc, actorId, password);
     }
 
-    static MockMvc mvc(WebApplicationContext ctx, Cookie session) {
+    public static MockMvc mvc(WebApplicationContext ctx, Cookie session) {
         return AuthTestSupport.secureMvc(ctx, session);
     }
 
-    static void seedOnlineEdge(EdgeHealthCache edgeHealthCache, String siteId) {
+    public static void seedOnlineEdge(EdgeHealthCache edgeHealthCache, String siteId) {
         Instant now = Instant.now();
         edgeHealthCache.put(new EdgeHealthState(siteId, now, now, true, "UP", 1L, "OPC_UA", "opc://test", 0));
     }

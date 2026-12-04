@@ -14,6 +14,10 @@ public final class CommandErrorCode {
     public static final String INTERLOCK_REJECTED = "INTERLOCK_REJECTED";
     public static final String MQTT_PUBLISH_FAILED = "MQTT_PUBLISH_FAILED";
     public static final String INVALID_PARAMETER = "INVALID_PARAMETER";
+    public static final String PROPOSAL_NOT_FOUND = "PROPOSAL_NOT_FOUND";
+    public static final String PROPOSAL_NOT_PENDING = "PROPOSAL_NOT_PENDING";
+    public static final String PROPOSAL_EXPIRED = "PROPOSAL_EXPIRED";
+    public static final String PROPOSAL_MISMATCH = "PROPOSAL_MISMATCH";
 
     private CommandErrorCode() {}
 }

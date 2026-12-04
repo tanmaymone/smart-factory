@@ -4,6 +4,7 @@ import com.factory.central.recipe.domain.CqaSpec;
 import com.factory.central.recipe.domain.FailureModeSpec;
 import com.factory.central.recipe.domain.Recipe;
 import com.factory.central.recipe.domain.RecipePhase;
+import com.factory.central.recipe.domain.RecipeRule;
 import com.factory.central.recipe.domain.RecipeVersion;
 import com.factory.central.recipe.domain.TargetSetpoint;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -31,6 +32,10 @@ public class RecipeVersionCanonicalHash {
     }
 
     public String compute(Recipe recipe, RecipeVersion version, List<RecipePhase> phases) {
+        return compute(recipe, version, phases, List.of());
+    }
+
+    public String compute(Recipe recipe, RecipeVersion version, List<RecipePhase> phases, List<RecipeRule> rules) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("recipeId", recipe.id().toString());
         root.put("siteId", recipe.siteId());
@@ -41,6 +46,7 @@ public class RecipeVersionCanonicalHash {
         root.put("cqa", canonicalCqa(version.cqa()));
         root.put("failureModes", canonicalFailureModes(version.failureModes()));
         root.put("phases", canonicalPhases(phases));
+        root.put("rules", canonicalRules(rules));
         try {
             String canonical = objectMapper.writeValueAsString(root);
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -131,5 +137,22 @@ public class RecipeVersionCanonicalHash {
             return null;
         }
         return new BigDecimal(value.toString()).stripTrailingZeros().toPlainString();
+    }
+
+    private static List<Map<String, Object>> canonicalRules(List<RecipeRule> rules) {
+        List<RecipeRule> sorted = new ArrayList<>(rules == null ? List.of() : rules);
+        sorted.sort(Comparator.comparing(RecipeRule::ruleKey, Comparator.nullsLast(String::compareTo)));
+        List<Map<String, Object>> out = new ArrayList<>(sorted.size());
+        for (RecipeRule rule : sorted) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("ruleKey", rule.ruleKey());
+            m.put("executionMode", rule.executionMode() == null ? null : rule.executionMode().name());
+            m.put("dwellSeconds", rule.dwellSeconds());
+            m.put("cooldownSeconds", rule.cooldownSeconds());
+            m.put("priority", rule.priority());
+            m.put("enabled", rule.enabled());
+            out.add(m);
+        }
+        return out;
     }
 }

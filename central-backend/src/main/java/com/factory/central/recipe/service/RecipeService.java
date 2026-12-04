@@ -12,6 +12,7 @@ import com.factory.central.recipe.domain.RecipeVersion;
 import com.factory.central.recipe.domain.RecipeVersionStatus;
 import com.factory.central.recipe.domain.TargetSetpoint;
 import com.factory.central.recipe.persistence.RecipeJdbcRepository;
+import com.factory.central.recipe.domain.RecipeRule;
 import com.factory.central.recipe.signal.DeadbandCompatibilityEvaluator;
 import com.factory.central.recipe.web.dto.RecipeDtos.SignalCompatibilityWarningDto;
 import com.factory.central.recipe.web.dto.RecipeDtos;
@@ -43,6 +44,7 @@ public class RecipeService {
     private final RecipeVersionCanonicalHash canonicalHash;
     private final RecipeIdGenerator idGenerator;
     private final DeadbandCompatibilityEvaluator signalCompatibility;
+    private final RecipeRuleService ruleService;
     private final Clock clock;
 
     public RecipeService(
@@ -51,12 +53,14 @@ public class RecipeService {
             RecipeVersionCanonicalHash canonicalHash,
             RecipeIdGenerator idGenerator,
             DeadbandCompatibilityEvaluator signalCompatibility,
+            RecipeRuleService ruleService,
             Clock clock) {
         this.repository = repository;
         this.scopeLookup = scopeLookup;
         this.canonicalHash = canonicalHash;
         this.idGenerator = idGenerator;
         this.signalCompatibility = signalCompatibility;
+        this.ruleService = ruleService;
         this.clock = clock;
     }
 
@@ -136,9 +140,13 @@ public class RecipeService {
                 null);
         repository.insertVersion(version);
         if (seed != null) {
+            java.util.Map<UUID, UUID> phaseMap = new java.util.HashMap<>();
             for (RecipePhase phase : repository.listPhases(seed.id())) {
-                repository.insertPhase(clonePhase(versionId, phase, idGenerator.newId()));
+                UUID newPhaseId = idGenerator.newId();
+                phaseMap.put(phase.id(), newPhaseId);
+                repository.insertPhase(clonePhase(versionId, phase, newPhaseId));
             }
+            ruleService.cloneRulesToVersion(seed.id(), versionId, phaseMap);
         }
         return getVersion(versionId);
     }
@@ -149,7 +157,10 @@ public class RecipeService {
         Recipe recipe = requireRecipe(version.recipeId());
         List<RecipePhase> phaseEntities = repository.listPhases(versionId);
         List<RecipePhaseResponse> phases = phaseEntities.stream().map(RecipeService::toPhaseResponse).toList();
-        List<SignalCompatibilityWarningDto> signalWarnings = signalWarnings(recipe.siteId(), recipe.lineId(), phaseEntities);
+        var rules = ruleService.listRules(versionId);
+        List<RecipeRule> ruleEntities = ruleService.listRuleEntities(versionId);
+        List<SignalCompatibilityWarningDto> signalWarnings =
+                signalWarnings(recipe.siteId(), recipe.lineId(), phaseEntities, ruleEntities);
         return new RecipeVersionDetailResponse(
                 version.id(),
                 version.recipeId(),
@@ -167,11 +178,13 @@ public class RecipeService {
                 version.approvedBy(),
                 version.approvedAt(),
                 phases,
-                signalWarnings);
+                signalWarnings,
+                rules);
     }
 
-    private List<SignalCompatibilityWarningDto> signalWarnings(String siteId, String lineId, List<RecipePhase> phases) {
-        return signalCompatibility.evaluate(siteId, lineId, phases);
+    private List<SignalCompatibilityWarningDto> signalWarnings(
+            String siteId, String lineId, List<RecipePhase> phases, List<RecipeRule> rules) {
+        return signalCompatibility.evaluate(siteId, lineId, phases, rules);
     }
 
     @Transactional
@@ -212,7 +225,9 @@ public class RecipeService {
             throw unprocessable(RecipeErrorCode.RECIPE_VERSION_NO_PHASES, "Approved version requires at least one phase");
         }
         validatePhaseTags(recipe.siteId(), recipe.lineId(), phases);
-        String hash = canonicalHash.compute(recipe, locked, phases);
+        ruleService.validateRulesForApproval(recipe, versionId);
+        List<RecipeRule> rules = ruleService.listEnabledRules(versionId);
+        String hash = canonicalHash.compute(recipe, locked, phases, rules);
         Instant approvedAt = clock.instant();
         int updated = repository.approveVersion(versionId, hash, actorId, approvedAt);
         if (updated == 0) {
@@ -267,6 +282,7 @@ public class RecipeService {
         if (repository.findPhase(phaseId).filter(p -> p.recipeVersionId().equals(versionId)).isEmpty()) {
             throw notFound(RecipeErrorCode.RECIPE_PHASE_NOT_FOUND, "Recipe phase not found");
         }
+        ruleService.assertPhaseNotReferenced(phaseId);
         repository.deletePhase(phaseId);
     }
 

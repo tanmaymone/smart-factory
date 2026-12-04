@@ -87,6 +87,10 @@ public final class AccessRoute {
         if (isActuatorRead(normalizedPath, normalizedMethod)) {
             return Optional.of(new AccessRouteMatch(AccessAction.OPEN, Optional.empty()));
         }
+        Optional<AccessAction> batchAi = classifyBatchAi(normalizedPath, normalizedMethod);
+        if (batchAi.isPresent()) {
+            return Optional.of(new AccessRouteMatch(batchAi.get(), Optional.empty()));
+        }
         Optional<AccessAction> logbook = classifyLogbook(normalizedPath, normalizedMethod);
         if (logbook.isPresent()) {
             return Optional.of(new AccessRouteMatch(logbook.get(), Optional.empty()));
@@ -106,6 +110,10 @@ public final class AccessRoute {
         if (!startsWith(path, "/api/recipes") && !"/api/recipes".equals(path)) {
             return Optional.empty();
         }
+        final String automationPrefix = "/api/recipes/automation-policy/";
+        if (path.startsWith(automationPrefix) && "PUT".equals(method)) {
+            return Optional.of(AccessAction.AUTOMATION_POLICY_WRITE);
+        }
         final String approvePrefix = "/api/recipes/versions/";
         if ("POST".equals(method) && path.startsWith(approvePrefix) && path.endsWith("/approve")) {
             String middle = path.substring(approvePrefix.length(), path.length() - "/approve".length());
@@ -119,14 +127,48 @@ public final class AccessRoute {
         return Optional.of(AccessAction.RECIPE_WRITE);
     }
 
+    static Optional<AccessAction> classifyBatchAi(String path, String method) {
+        if (!startsWith(path, "/api/batch-ai") && !"/api/batch-ai".equals(path)) {
+            return Optional.empty();
+        }
+        if ("POST".equals(method)) {
+            if (path.matches("^/api/batch-ai/batches/[^/]+/phase-summaries/extract$")) {
+                return Optional.of(AccessAction.BATCH_AI_ADMIN);
+            }
+            if ("/api/batch-ai/golden-profiles".equals(path)) {
+                return Optional.of(AccessAction.BATCH_AI_ADMIN);
+            }
+            if (path.matches("^/api/batch-ai/golden-profiles/[^/]+/activate$")
+                    || path.matches("^/api/batch-ai/golden-profiles/[^/]+/deactivate$")) {
+                return Optional.of(AccessAction.BATCH_AI_ADMIN);
+            }
+        }
+        return Optional.of(AccessAction.BATCH_AI_READ);
+    }
+
     static Optional<AccessAction> classifyBatch(String path, String method) {
         if (!startsWith(path, "/api/batches") && !"/api/batches".equals(path)) {
             return Optional.empty();
+        }
+        if (isBatchRuleExecutionRead(path, method) || isBatchProposalRead(path, method) || isBatchAutomationRead(path, method)) {
+            return Optional.of(AccessAction.RECIPE_READ);
         }
         if ("GET".equals(method) || "HEAD".equals(method)) {
             return Optional.of(AccessAction.RECIPE_READ);
         }
         return Optional.of(AccessAction.BATCH_OPERATE);
+    }
+
+    private static boolean isBatchAutomationRead(String path, String method) {
+        return ("GET".equals(method) || "HEAD".equals(method)) && path.endsWith("/automation");
+    }
+
+    private static boolean isBatchProposalRead(String path, String method) {
+        return ("GET".equals(method) || "HEAD".equals(method)) && path.contains("/proposals");
+    }
+
+    private static boolean isBatchRuleExecutionRead(String path, String method) {
+        return ("GET".equals(method) || "HEAD".equals(method)) && path.endsWith("/rule-executions");
     }
 
     static Optional<AccessAction> classifyLogbook(String path, String method) {

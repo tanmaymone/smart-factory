@@ -54,6 +54,22 @@ public class CommandAuditLog {
     @Column(name = "acked_at")
     private Instant ackedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origin_type", nullable = false, length = 32)
+    private CommandOriginType originType = CommandOriginType.OPERATOR;
+
+    @Column(name = "batch_run_id")
+    private UUID batchRunId;
+
+    @Column(name = "recipe_rule_id")
+    private UUID recipeRuleId;
+
+    @Column(name = "proposal_id")
+    private UUID proposalId;
+
+    @Column(name = "ai_suggestion_id")
+    private UUID aiSuggestionId;
+
     protected CommandAuditLog() {}
 
     public CommandAuditLog(
@@ -68,6 +84,22 @@ public class CommandAuditLog {
             CommandStatus status,
             String rejectionReason,
             Instant createdAt) {
+        this(commandId, siteId, lineId, tagCode, requestedValue, previousValue, requestedBy, reason, status, rejectionReason, createdAt, CommandProvenance.operator());
+    }
+
+    public CommandAuditLog(
+            UUID commandId,
+            String siteId,
+            String lineId,
+            String tagCode,
+            String requestedValue,
+            String previousValue,
+            String requestedBy,
+            String reason,
+            CommandStatus status,
+            String rejectionReason,
+            Instant createdAt,
+            CommandProvenance provenance) {
         this.commandId = commandId;
         this.siteId = siteId;
         this.lineId = lineId;
@@ -79,6 +111,12 @@ public class CommandAuditLog {
         this.status = status;
         this.rejectionReason = rejectionReason;
         this.createdAt = createdAt;
+        CommandProvenance p = provenance == null ? CommandProvenance.operator() : provenance;
+        this.originType = p.originType();
+        this.batchRunId = p.batchRunId();
+        this.recipeRuleId = p.recipeRuleId();
+        this.proposalId = p.proposalId();
+        this.aiSuggestionId = p.aiSuggestionId();
     }
 
     public UUID getCommandId() {
@@ -131,5 +169,25 @@ public class CommandAuditLog {
 
     public Instant getAckedAt() {
         return ackedAt;
+    }
+
+    public CommandOriginType getOriginType() {
+        return originType;
+    }
+
+    public UUID getBatchRunId() {
+        return batchRunId;
+    }
+
+    public UUID getRecipeRuleId() {
+        return recipeRuleId;
+    }
+
+    public UUID getProposalId() {
+        return proposalId;
+    }
+
+    public UUID getAiSuggestionId() {
+        return aiSuggestionId;
     }
 }

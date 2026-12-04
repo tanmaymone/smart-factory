@@ -36,9 +36,21 @@ public class CommandController {
             @RequestParam(required = false) String requestedBy,
             @RequestParam(required = false) String createdFrom,
             @RequestParam(required = false) String createdTo,
+            @RequestParam(required = false) String originType,
+            @RequestParam(required = false) java.util.UUID batchRunId,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         return commandService.listAudit(
-                siteId, lineId, tagCode, status, requestedBy, createdFrom, createdTo, page, size);
+                siteId,
+                lineId,
+                tagCode,
+                status,
+                requestedBy,
+                createdFrom,
+                createdTo,
+                originType,
+                batchRunId,
+                page,
+                size);
     }
 }

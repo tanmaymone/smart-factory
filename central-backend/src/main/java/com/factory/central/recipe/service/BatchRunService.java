@@ -1,5 +1,7 @@
 package com.factory.central.recipe.service;
 
+import com.factory.central.recipe.BatchPhaseLifecycleEvent;
+import com.factory.central.recipe.BatchPhaseLifecycleEvent.TriggerKind;
 import com.factory.central.recipe.RecipeIdGenerator;
 import com.factory.central.recipe.RecipeProperties;
 import com.factory.central.recipe.domain.BatchPhaseHistoryEntry;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -51,7 +54,9 @@ public class BatchRunService {
     private final RecipeProperties properties;
     private final ObjectMapper objectMapper;
     private final BatchSignalEngine batchSignalEngine;
+    private final RecipeProposalService proposalService;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
 
     public BatchRunService(
             BatchRunJdbcRepository batchRepository,
@@ -61,7 +66,9 @@ public class BatchRunService {
             RecipeProperties properties,
             ObjectMapper objectMapper,
             BatchSignalEngine batchSignalEngine,
-            Clock clock) {
+            RecipeProposalService proposalService,
+            Clock clock,
+            ApplicationEventPublisher eventPublisher) {
         this.batchRepository = batchRepository;
         this.recipeRepository = recipeRepository;
         this.livenessService = livenessService;
@@ -69,7 +76,9 @@ public class BatchRunService {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.batchSignalEngine = batchSignalEngine;
+        this.proposalService = proposalService;
         this.clock = clock;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -115,6 +124,9 @@ public class BatchRunService {
                 request.batchCode().trim(),
                 status,
                 startNow ? firstPhaseId : null,
+                false,
+                null,
+                0L,
                 false,
                 request.batchContext() == null ? Map.of() : request.batchContext(),
                 actorId,
@@ -204,7 +216,9 @@ public class BatchRunService {
                 ended,
                 request.notes(),
                 request.outcomeGrade()));
+        proposalService.expirePendingForBatch(batchId);
         scheduleSignalReconcile(batch.siteId(), batch.lineId(), false);
+        publishLifecycleEvent(batch, batch.currentPhaseId(), null, ended, TriggerKind.BATCH_COMPLETED);
         return get(batch.id());
     }
 
@@ -224,7 +238,9 @@ public class BatchRunService {
                 batch.startedAt(),
                 ended,
                 request.notes()));
+        proposalService.expirePendingForBatch(batchId);
         scheduleSignalReconcile(batch.siteId(), batch.lineId(), false);
+        publishLifecycleEvent(batch, batch.currentPhaseId(), null, ended, TriggerKind.BATCH_ABORTED);
         return get(batch.id());
     }
 
@@ -242,11 +258,40 @@ public class BatchRunService {
                 .filter(p -> p.recipeVersionId().equals(batch.recipeVersionId()))
                 .orElseThrow(() -> unprocessable(RecipeErrorCode.INVALID_PHASE_TRANSITION, "Target phase invalid"));
         Instant now = clock.instant();
+        UUID completedPhaseId = batch.currentPhaseId();
         batchRepository.update(copyBatch(
                 batch, BatchRunStatus.RUNNING, target.id(), batch.startedBy(), batch.startedAt(), null, batch.notes()));
         appendHistory(batch.id(), batch.currentPhaseId(), target.id(), actorId, now);
+        proposalService.expirePendingForBatch(batchId);
         scheduleSignalReconcile(batch.siteId(), batch.lineId(), false);
+        publishLifecycleEvent(batch, completedPhaseId, target.id(), now, TriggerKind.PHASE_TRANSITION);
         return get(batch.id());
+    }
+
+    private void publishLifecycleEvent(
+            BatchRun batch, UUID completedPhaseId, UUID enteredPhaseId, Instant occurredAt, TriggerKind kind) {
+        if (completedPhaseId == null) {
+            return;
+        }
+        BatchPhaseLifecycleEvent event = new BatchPhaseLifecycleEvent(
+                batch.id(),
+                batch.siteId(),
+                batch.lineId(),
+                batch.recipeVersionId(),
+                completedPhaseId,
+                enteredPhaseId,
+                occurredAt,
+                kind);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    eventPublisher.publishEvent(event);
+                }
+            });
+        } else {
+            eventPublisher.publishEvent(event);
+        }
     }
 
     private void scheduleSignalReconcile(String siteId, String lineId, boolean forceResetWindows) {
@@ -416,6 +461,9 @@ public class BatchRunService {
                 status,
                 currentPhaseId,
                 batch.autoCommandEnabled(),
+                batch.autoCommandArmedAt(),
+                batch.autoCommandArmEpoch(),
+                batch.autoCircuitOpen(),
                 batch.batchContext(),
                 batch.createdBy(),
                 batch.createdAt(),

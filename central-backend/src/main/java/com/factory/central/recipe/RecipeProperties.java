@@ -5,9 +5,23 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "app.recipe")
 public class RecipeProperties {
 
+    private boolean autoCommandEnabled;
+    private final Rule rule = new Rule();
     private final Semantics semantics = new Semantics();
     private final Batch batch = new Batch();
     private final Signal signal = new Signal();
+
+    public boolean isAutoCommandEnabled() {
+        return autoCommandEnabled;
+    }
+
+    public void setAutoCommandEnabled(boolean autoCommandEnabled) {
+        this.autoCommandEnabled = autoCommandEnabled;
+    }
+
+    public Rule getRule() {
+        return rule;
+    }
 
     public Semantics getSemantics() {
         return semantics;
@@ -228,6 +242,92 @@ public class RecipeProperties {
 
         public void setDeadbandWarningMaxMinD1(double deadbandWarningMaxMinD1) {
             this.deadbandWarningMaxMinD1 = deadbandWarningMaxMinD1;
+        }
+    }
+
+    public static class Rule {
+        private double defaultMinR2 = 0.70;
+        private int defaultProposalTtlSeconds = 300;
+        private int maxRulesPerVersion = 64;
+        private int circuitBreakerThreshold = 3;
+        private long proposalSweepMs = 5_000L;
+        private int proposalSweepBatchSize = 100;
+        private int evalPoolSize = 2;
+        private int evalQueueCapacity = 512;
+
+        public double getDefaultMinR2() {
+            double v = defaultMinR2;
+            if (v < 0) {
+                return 0;
+            }
+            return Math.min(v, 1.0);
+        }
+
+        public void setDefaultMinR2(double defaultMinR2) {
+            this.defaultMinR2 = defaultMinR2;
+        }
+
+        public int getDefaultProposalTtlSeconds() {
+            int v = defaultProposalTtlSeconds;
+            if (v < 15) {
+                return 15;
+            }
+            return Math.min(v, 3600);
+        }
+
+        public void setDefaultProposalTtlSeconds(int defaultProposalTtlSeconds) {
+            this.defaultProposalTtlSeconds = defaultProposalTtlSeconds;
+        }
+
+        public int getMaxRulesPerVersion() {
+            return maxRulesPerVersion < 1 ? 64 : maxRulesPerVersion;
+        }
+
+        public void setMaxRulesPerVersion(int maxRulesPerVersion) {
+            this.maxRulesPerVersion = maxRulesPerVersion;
+        }
+
+        public int getCircuitBreakerThreshold() {
+            int v = circuitBreakerThreshold;
+            return v < 1 ? 3 : v;
+        }
+
+        public void setCircuitBreakerThreshold(int circuitBreakerThreshold) {
+            this.circuitBreakerThreshold = circuitBreakerThreshold;
+        }
+
+        public long getProposalSweepMs() {
+            return proposalSweepMs < 1 ? 5_000L : proposalSweepMs;
+        }
+
+        public void setProposalSweepMs(long proposalSweepMs) {
+            this.proposalSweepMs = proposalSweepMs;
+        }
+
+        public int getProposalSweepBatchSize() {
+            return proposalSweepBatchSize < 1 ? 100 : proposalSweepBatchSize;
+        }
+
+        public void setProposalSweepBatchSize(int proposalSweepBatchSize) {
+            this.proposalSweepBatchSize = proposalSweepBatchSize;
+        }
+
+        public int getEvalPoolSize() {
+            int v = evalPoolSize;
+            return v < 1 ? 2 : Math.min(v, 8);
+        }
+
+        public void setEvalPoolSize(int evalPoolSize) {
+            this.evalPoolSize = evalPoolSize;
+        }
+
+        public int getEvalQueueCapacity() {
+            int v = evalQueueCapacity;
+            return v < 64 ? 512 : Math.min(v, 4096);
+        }
+
+        public void setEvalQueueCapacity(int evalQueueCapacity) {
+            this.evalQueueCapacity = evalQueueCapacity;
         }
     }
 }

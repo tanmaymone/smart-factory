@@ -7,6 +7,8 @@ import com.factory.central.recipe.domain.ControlEffect;
 import com.factory.central.recipe.domain.CqaSpec;
 import com.factory.central.recipe.domain.FailureModeSpec;
 import com.factory.central.recipe.domain.TargetSetpoint;
+import com.factory.central.recipe.rule.ast.RuleAction;
+import com.factory.central.recipe.rule.ast.RuleCondition;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -87,6 +89,53 @@ public class RecipeJsonbCodec {
             return List.of();
         }
         return List.of(tags);
+    }
+
+    public String writeRuleCondition(RuleCondition condition) {
+        return writeJson(condition);
+    }
+
+    public RuleCondition readRuleCondition(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, RuleCondition.class);
+        } catch (JsonProcessingException ex) {
+            return null;
+        }
+    }
+
+    public String writeRuleAction(RuleAction action) {
+        return writeJson(action == null ? Map.of() : action);
+    }
+
+    public RuleAction readRuleAction(String json) {
+        if (json == null || json.isBlank()) {
+            return new RuleAction(null, null, null, null, null, null, null);
+        }
+        try {
+            return objectMapper.readValue(json, RuleAction.class);
+        } catch (JsonProcessingException ex) {
+            return new RuleAction(null, null, null, null, null, null, null);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public String writeTriggerVector(Map<String, Object> vector) {
+        return writeJson(vector == null ? Map.of() : vector);
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> readTriggerVector(String json) {
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return objectMapper.readValue(json, Map.class);
+        } catch (JsonProcessingException ex) {
+            return Map.of();
+        }
     }
 
     private String writeJson(Object value) {

@@ -23,6 +23,7 @@ public class CommandTimeoutSweeper {
     private final CommandProperties commandProperties;
     private final MeterRegistry meterRegistry;
     private final Clock clock;
+    private final CommandOutcomeNotifier outcomeNotifier;
 
     public CommandTimeoutSweeper(
             CommandAuditLogRepository auditLogRepository,
@@ -30,13 +31,15 @@ public class CommandTimeoutSweeper {
             CommandStreamSink commandStreamSink,
             CommandProperties commandProperties,
             MeterRegistry meterRegistry,
-            Clock clock) {
+            Clock clock,
+            CommandOutcomeNotifier outcomeNotifier) {
         this.auditLogRepository = auditLogRepository;
         this.auditWriter = auditWriter;
         this.commandStreamSink = commandStreamSink;
         this.commandProperties = commandProperties;
         this.meterRegistry = meterRegistry;
         this.clock = clock;
+        this.outcomeNotifier = outcomeNotifier;
     }
 
     @Scheduled(fixedDelayString = "${app.command.timeout-sweep-ms:5000}")
@@ -59,6 +62,13 @@ public class CommandTimeoutSweeper {
             if (updated == 1) {
                 timedOut++;
                 meterRegistry.counter("command.timeouts", "site", row.getSiteId()).increment();
+                outcomeNotifier.notifyTerminal(new CommandOutcomeEvent(
+                        row.getCommandId(),
+                        row.getBatchRunId(),
+                        row.getRecipeRuleId(),
+                        row.getOriginType(),
+                        CommandStatus.TIMEOUT,
+                        row.getCreatedAt()));
                 commandStreamSink.publishCommand(new CommandUpdateEvent(
                         row.getCommandId().toString(),
                         row.getSiteId(),

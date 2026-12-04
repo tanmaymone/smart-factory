@@ -40,6 +40,8 @@ public interface CommandAuditLogRepository extends JpaRepository<CommandAuditLog
               AND (:lineId IS NULL OR c.lineId = :lineId)
               AND (:tagCode IS NULL OR c.tagCode = :tagCode)
               AND (:status IS NULL OR c.status = :status)
+              AND (:originType IS NULL OR c.originType = :originType)
+              AND (:batchRunId IS NULL OR c.batchRunId = :batchRunId)
               AND (:requestedByPattern IS NULL OR LOWER(c.requestedBy) LIKE :requestedByPattern)
               AND c.createdAt >= :createdFrom
               AND c.createdAt <= :createdTo
@@ -50,6 +52,8 @@ public interface CommandAuditLogRepository extends JpaRepository<CommandAuditLog
             @Param("lineId") String lineId,
             @Param("tagCode") String tagCode,
             @Param("status") CommandStatus status,
+            @Param("originType") CommandOriginType originType,
+            @Param("batchRunId") UUID batchRunId,
             @Param("requestedByPattern") String requestedByPattern,
             @Param("createdFrom") Instant createdFrom,
             @Param("createdTo") Instant createdTo,
@@ -61,6 +65,8 @@ public interface CommandAuditLogRepository extends JpaRepository<CommandAuditLog
               AND (:lineId IS NULL OR c.lineId = :lineId)
               AND (:tagCode IS NULL OR c.tagCode = :tagCode)
               AND (:status IS NULL OR c.status = :status)
+              AND (:originType IS NULL OR c.originType = :originType)
+              AND (:batchRunId IS NULL OR c.batchRunId = :batchRunId)
               AND (:requestedByPattern IS NULL OR LOWER(c.requestedBy) LIKE :requestedByPattern)
               AND c.createdAt >= :createdFrom
               AND c.createdAt <= :createdTo
@@ -70,9 +76,53 @@ public interface CommandAuditLogRepository extends JpaRepository<CommandAuditLog
             @Param("lineId") String lineId,
             @Param("tagCode") String tagCode,
             @Param("status") CommandStatus status,
+            @Param("originType") CommandOriginType originType,
+            @Param("batchRunId") UUID batchRunId,
             @Param("requestedByPattern") String requestedByPattern,
             @Param("createdFrom") Instant createdFrom,
             @Param("createdTo") Instant createdTo);
+
+    @Query("""
+            SELECT CASE WHEN COUNT(c) > 0 THEN true ELSE false END FROM CommandAuditLog c
+            WHERE c.siteId = :siteId AND c.lineId = :lineId AND c.tagCode = :tagCode
+              AND c.status = com.factory.central.command.CommandStatus.VALIDATED_DISPATCHED
+            """)
+    boolean hasInFlightCommand(
+            @Param("siteId") String siteId, @Param("lineId") String lineId, @Param("tagCode") String tagCode);
+
+    @Query("""
+            SELECT COUNT(c) FROM CommandAuditLog c
+            WHERE c.batchRunId = :batchRunId AND c.recipeRuleId = :recipeRuleId
+              AND c.originType = com.factory.central.command.CommandOriginType.RECIPE_AUTO
+              AND c.createdAt >= :since
+            """)
+    long countRecipeAutoSince(
+            @Param("batchRunId") UUID batchRunId,
+            @Param("recipeRuleId") UUID recipeRuleId,
+            @Param("since") Instant since);
+
+    @Query("""
+            SELECT COUNT(c) FROM CommandAuditLog c
+            WHERE c.batchRunId = :batchRunId AND c.recipeRuleId = :recipeRuleId
+              AND c.originType = com.factory.central.command.CommandOriginType.RECIPE_AUTO
+            """)
+    long countRecipeAutoInBatch(@Param("batchRunId") UUID batchRunId, @Param("recipeRuleId") UUID recipeRuleId);
+
+    @Query("""
+            SELECT c FROM CommandAuditLog c
+            WHERE c.batchRunId = :batchRunId
+              AND c.originType = com.factory.central.command.CommandOriginType.RECIPE_AUTO
+              AND c.createdAt >= :since
+              AND c.status IN (
+                com.factory.central.command.CommandStatus.ACKED,
+                com.factory.central.command.CommandStatus.REJECTED_VALIDATION,
+                com.factory.central.command.CommandStatus.REJECTED_INTERLOCK,
+                com.factory.central.command.CommandStatus.FAILED_EDGE,
+                com.factory.central.command.CommandStatus.TIMEOUT)
+            ORDER BY c.createdAt DESC
+            """)
+    List<CommandAuditLog> findRecipeAutoTerminalSince(
+            @Param("batchRunId") UUID batchRunId, @Param("since") Instant since, Pageable pageable);
 
     @Query("""
             SELECT c FROM CommandAuditLog c
