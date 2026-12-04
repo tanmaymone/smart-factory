@@ -105,6 +105,7 @@ class RecipeRuleCrudAndRbacIT extends RecipeM61TestSupport {
                                 """
                                 {
                                   "sequenceOrder":1,"phaseCode":"HEAT","name":"Heat",
+                                  "targetSetpoints":[{"tagCode":"REACTOR_TEMP_C","targetValue":40.0}],
                                   "allowedManipulatedTags":["REACTOR_TEMP_SP"]
                                 }
                                 """))
@@ -133,7 +134,7 @@ class RecipeRuleCrudAndRbacIT extends RecipeM61TestSupport {
                   "action": {},
                   "dwellSeconds": 0,
                   "cooldownSeconds": 0,
-                  "ownerActorId": "bootstrap-admin",
+                  "ownerActorId": "admin@factory.com",
                   "enabled": true
                 }
                 """
@@ -170,7 +171,7 @@ class RecipeRuleCrudAndRbacIT extends RecipeM61TestSupport {
                   "action": {},
                   "dwellSeconds": 0,
                   "cooldownSeconds": 0,
-                  "ownerActorId": "bootstrap-admin",
+                  "ownerActorId": "admin@factory.com",
                   "enabled": true
                 }
                 """;

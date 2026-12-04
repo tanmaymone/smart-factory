@@ -40,3 +40,35 @@ export function canApproveLogbookCorrection(role: ActorRole | null | undefined):
 export function canRequestLogbookCorrection(role: ActorRole | null | undefined): boolean {
   return role === "OPERATOR" || role === "SUPERVISOR";
 }
+
+export function canReadRecipes(role: ActorRole | null | undefined): boolean {
+  return canReadConsole(role);
+}
+
+export function canWriteRecipes(role: ActorRole | null | undefined): boolean {
+  return role === "SUPERVISOR" || role === "ONBOARDING_ADMIN";
+}
+
+export function canApproveRecipes(role: ActorRole | null | undefined): boolean {
+  return role === "ONBOARDING_ADMIN";
+}
+
+export function canWriteAutomationPolicy(role: ActorRole | null | undefined): boolean {
+  return role === "SUPERVISOR" || role === "ONBOARDING_ADMIN";
+}
+
+export function canOperateBatches(role: ActorRole | null | undefined): boolean {
+  return role === "OPERATOR" || role === "SUPERVISOR";
+}
+
+export function canReadBatchAi(role: ActorRole | null | undefined): boolean {
+  return canReadConsole(role);
+}
+
+export function canOperateBatchAi(role: ActorRole | null | undefined): boolean {
+  return role === "OPERATOR" || role === "SUPERVISOR";
+}
+
+export function canAdminBatchAi(role: ActorRole | null | undefined): boolean {
+  return role === "ONBOARDING_ADMIN";
+}

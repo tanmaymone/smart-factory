@@ -300,12 +300,29 @@ export type TelemetryRow = {
   staleReason?: StaleReason | null;
 };
 
+export type CommandOriginType =
+  | "OPERATOR"
+  | "RECIPE_PROPOSED"
+  | "RECIPE_AUTO"
+  | "AI_ASSISTED";
+
+export const COMMAND_ORIGIN_TYPES: readonly CommandOriginType[] = [
+  "OPERATOR",
+  "RECIPE_PROPOSED",
+  "RECIPE_AUTO",
+  "AI_ASSISTED",
+] as const;
+
 export type CommandRequest = {
   siteId: string;
   lineId: string;
   tagId: string;
+  tagCode?: string;
   targetValue: unknown;
   reason: string;
+  proposalId?: string;
+  aiSuggestionId?: string;
+  aiSuggestionActionIndex?: number;
 };
 
 export type CommandAcceptedResponse = {
@@ -339,6 +356,11 @@ export type CommandAuditResponse = {
   appliedValue: string | null;
   createdAt: string;
   ackedAt: string | null;
+  originType?: CommandOriginType;
+  batchRunId?: string | null;
+  recipeRuleId?: string | null;
+  proposalId?: string | null;
+  aiSuggestionId?: string | null;
 };
 
 export type CommandAuditPageResponse = {

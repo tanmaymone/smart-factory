@@ -5,6 +5,7 @@ import com.factory.central.command.CommandAuditLogRepository;
 import com.factory.central.command.CommandOutcomeEvent;
 import com.factory.central.command.CommandOutcomeListener;
 import com.factory.central.command.CommandStatus;
+import com.factory.central.recipe.RecipeMetrics;
 import com.factory.central.recipe.RecipeProperties;
 import com.factory.central.recipe.domain.BatchRun;
 import com.factory.central.recipe.persistence.BatchRunJdbcRepository;
@@ -38,6 +39,7 @@ public class AutoCommandCircuitBreaker implements CommandOutcomeListener {
     private final BatchStreamSink batchStreamSink;
     private final Executor tripExecutor;
     private final Clock clock;
+    private final RecipeMetrics recipeMetrics;
     private final ConcurrentHashMap<UUID, BreakerState> stateByBatch = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Object> locks = new ConcurrentHashMap<>();
 
@@ -47,13 +49,15 @@ public class AutoCommandCircuitBreaker implements CommandOutcomeListener {
             RecipeProperties properties,
             @Lazy BatchStreamSink batchStreamSink,
             @Qualifier("recipeCircuitTripExecutor") Executor tripExecutor,
-            Clock clock) {
+            Clock clock,
+            RecipeMetrics recipeMetrics) {
         this.batchRepository = batchRepository;
         this.auditRepository = auditRepository;
         this.properties = properties;
         this.batchStreamSink = batchStreamSink;
         this.tripExecutor = tripExecutor;
         this.clock = clock;
+        this.recipeMetrics = recipeMetrics;
     }
 
     public boolean isOpen(UUID batchRunId) {
@@ -116,7 +120,8 @@ public class AutoCommandCircuitBreaker implements CommandOutcomeListener {
         int rows = batchRepository.tripAutoCircuitIfArmed(batchRunId, epoch);
         if (rows == 1) {
             BatchRun batch = batchRepository.findById(batchRunId).orElse(null);
-            if (batch != null) {
+            if (batch != null && recipeMetrics != null) {
+                recipeMetrics.recordAutoCircuitTrip(batch.siteId(), batch.lineId());
                 batchStreamSink.publishBatchEvent(BatchStreamEvent.autoCircuitOpen(
                         batch.siteId(),
                         batch.lineId(),

@@ -37,7 +37,9 @@ const equipment: EquipmentByQrResponse = {
       maxValue: 20,
       active: true,
       linkedTagId: null,
+      linkedTagCode: null,
       discrepancyDelta: null,
+      liveTelemetry: null,
     },
   ],
 };

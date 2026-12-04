@@ -1,5 +1,6 @@
 package com.factory.central.batchai.scheduler;
 
+import com.factory.central.batchai.BatchAiMetrics;
 import com.factory.central.batchai.persistence.AiBatchSuggestionJdbcRepository;
 import com.factory.central.batchai.persistence.AiBatchSuggestionRow;
 import com.factory.central.batchai.service.BatchSuggestionStreamPublisher;
@@ -19,16 +20,19 @@ public class BatchSuggestionExpirySweeper {
     private final BatchSuggestionStreamPublisher streamPublisher;
     private final BatchAiProperties properties;
     private final Clock clock;
+    private final BatchAiMetrics batchAiMetrics;
 
     public BatchSuggestionExpirySweeper(
             AiBatchSuggestionJdbcRepository repository,
             BatchSuggestionStreamPublisher streamPublisher,
             BatchAiProperties properties,
-            Clock clock) {
+            Clock clock,
+            BatchAiMetrics batchAiMetrics) {
         this.repository = repository;
         this.streamPublisher = streamPublisher;
         this.properties = properties;
         this.clock = clock;
+        this.batchAiMetrics = batchAiMetrics;
     }
 
     @Scheduled(fixedDelayString = "${app.batchai.suggestions.expiry-sweep-ms:5000}")
@@ -41,6 +45,7 @@ public class BatchSuggestionExpirySweeper {
                 repository.listExpiredPending(now, properties.getSuggestions().getExpirySweepBatchSize());
         for (AiBatchSuggestionRow row : expired) {
             if (repository.expirePending(row.id(), now) == 1) {
+                batchAiMetrics.recordDisposition(row.siteId(), row.lineId(), "EXPIRED", "NONE");
                 repository.findById(row.id()).ifPresent(updated -> streamPublisher.publishUpdated(updated, now));
             }
         }

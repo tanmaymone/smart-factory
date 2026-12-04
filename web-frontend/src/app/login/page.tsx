@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { LoginForm } from "@/components/LoginForm";
-import { ScadaConsoleShell } from "@/components/ScadaConsoleShell";
+import { LoginSparklesShell } from "@/components/LoginSparklesShell";
 
 export default function LoginPage() {
   return (
-    <ScadaConsoleShell frame={false} className="flex items-center justify-center px-6 py-10">
-      <div className="w-full max-w-md rounded-md border border-border bg-panel p-6">
+    <LoginSparklesShell>
+      <div className="rounded-md border border-border bg-card/90 p-6 backdrop-blur-sm">
         <div className="mb-6 flex items-center gap-3">
           <BrandLogo priority />
           <div>
@@ -22,6 +22,6 @@ export default function LoginPage() {
           <LoginForm />
         </Suspense>
       </div>
-    </ScadaConsoleShell>
+    </LoginSparklesShell>
   );
 }

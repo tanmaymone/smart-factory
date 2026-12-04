@@ -1,5 +1,6 @@
 package com.factory.central.batchai.service;
 
+import com.factory.central.batchai.BatchAiMetrics;
 import com.factory.central.batchai.BatchAiProperties;
 import com.factory.central.batchai.domain.BatchAiErrorCode;
 import com.factory.central.batchai.domain.BatchAiException;
@@ -25,16 +26,19 @@ public class BatchSuggestionQueryService {
     private final BatchSuggestionResponseMapper responseMapper;
     private final BatchAiProperties properties;
     private final BatchSuggestionStreamPublisher streamPublisher;
+    private final BatchAiMetrics batchAiMetrics;
 
     public BatchSuggestionQueryService(
             AiBatchSuggestionJdbcRepository repository,
             BatchSuggestionResponseMapper responseMapper,
             BatchAiProperties properties,
-            BatchSuggestionStreamPublisher streamPublisher) {
+            BatchSuggestionStreamPublisher streamPublisher,
+            BatchAiMetrics batchAiMetrics) {
         this.repository = repository;
         this.responseMapper = responseMapper;
         this.properties = properties;
         this.streamPublisher = streamPublisher;
+        this.batchAiMetrics = batchAiMetrics;
     }
 
     @Transactional(readOnly = true)
@@ -70,6 +74,11 @@ public class BatchSuggestionQueryService {
         int updated = repository.dismissPending(suggestionId, reason, reviewNote, actorId, now);
         if (updated == 1) {
             AiBatchSuggestionRow row = repository.findById(suggestionId).orElseThrow();
+            batchAiMetrics.recordDisposition(
+                    row.siteId(),
+                    row.lineId(),
+                    "REJECTED",
+                    BatchAiMetrics.dismissalReasonTag(reason));
             streamPublisher.publishUpdated(row, now);
             return responseMapper.toResponse(row);
         }

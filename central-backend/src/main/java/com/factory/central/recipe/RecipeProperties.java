@@ -10,6 +10,7 @@ public class RecipeProperties {
     private final Semantics semantics = new Semantics();
     private final Batch batch = new Batch();
     private final Signal signal = new Signal();
+    private final Backtest backtest = new Backtest();
 
     public boolean isAutoCommandEnabled() {
         return autoCommandEnabled;
@@ -33,6 +34,10 @@ public class RecipeProperties {
 
     public Signal getSignal() {
         return signal;
+    }
+
+    public Backtest getBacktest() {
+        return backtest;
     }
 
     public static class Semantics {
@@ -242,6 +247,61 @@ public class RecipeProperties {
 
         public void setDeadbandWarningMaxMinD1(double deadbandWarningMaxMinD1) {
             this.deadbandWarningMaxMinD1 = deadbandWarningMaxMinD1;
+        }
+    }
+
+    public static class Backtest {
+        private int maxSamples = 50_000;
+        private int maxWindowDays = 14;
+        private int maxTriggerEvents = 1_000;
+        private int queryTimeoutMs = 15_000;
+
+        public int getMaxSamples() {
+            int v = maxSamples;
+            if (v < 1) {
+                return 1;
+            }
+            return Math.min(v, 200_000);
+        }
+
+        public void setMaxSamples(int maxSamples) {
+            this.maxSamples = maxSamples;
+        }
+
+        public int getMaxWindowDays() {
+            int v = maxWindowDays;
+            if (v < 1) {
+                return 1;
+            }
+            return Math.min(v, 30);
+        }
+
+        public void setMaxWindowDays(int maxWindowDays) {
+            this.maxWindowDays = maxWindowDays;
+        }
+
+        public int getMaxTriggerEvents() {
+            int v = maxTriggerEvents;
+            if (v < 1) {
+                return 1;
+            }
+            return Math.min(v, 5_000);
+        }
+
+        public void setMaxTriggerEvents(int maxTriggerEvents) {
+            this.maxTriggerEvents = maxTriggerEvents;
+        }
+
+        public int getQueryTimeoutMs() {
+            int v = queryTimeoutMs;
+            if (v < 1_000) {
+                return 1_000;
+            }
+            return Math.min(v, 60_000);
+        }
+
+        public void setQueryTimeoutMs(int queryTimeoutMs) {
+            this.queryTimeoutMs = queryTimeoutMs;
         }
     }
 

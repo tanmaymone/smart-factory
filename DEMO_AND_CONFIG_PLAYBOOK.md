@@ -8,6 +8,8 @@ For **empty-DB plant onboarding**, downloadable tag templates, and the five-doma
 
 For the **digital logbook round** (field WebAuthn, catalog/QR, corrections, export), use [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md).
 
+For **recipe rules, shadow backtest, Batch AI env, Prometheus M6.7 metrics, and sign-off commands**, use [RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md).
+
 Use `curl.exe` in PowerShell so the shell does not invoke the `Invoke-WebRequest` alias named `curl`. Prefer `--data-binary "@file.json"` (or `.\scripts\Prepare-Demo.ps1`) for request bodies; inline `-d "{...}"` is easy to mangle under PowerShell quoting.
 
 Helper script (health checks, interlock toggle, valve ingest, NodeId PUT):

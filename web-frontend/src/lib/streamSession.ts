@@ -1,4 +1,6 @@
+import { parseBatchStreamEvent } from "@/lib/batchStreamTypes";
 import { parseEdgeHealthEvent } from "@/lib/edgeHealth";
+import type { BatchStreamEvent } from "@/lib/batchStreamTypes";
 import type { CommandUpdateEvent, ConnectionStatus, EdgeHealthState } from "@/lib/types";
 
 export type StreamEventName =
@@ -6,6 +8,7 @@ export type StreamEventName =
   | "ALARM_EVENT"
   | "COMMAND_UPDATE"
   | "EDGE_STATUS"
+  | "BATCH_EVENT"
   | "connected"
   | "ping";
 
@@ -14,6 +17,7 @@ export type StreamHandlers = {
   onTag?: (data: string) => void;
   onAlarm?: (data: string) => void;
   onCommand?: (event: CommandUpdateEvent) => void;
+  onBatchEvent?: (event: BatchStreamEvent) => void;
   onEdgeStatus?: (state: EdgeHealthState) => void;
   onUnauthorized?: () => void;
 };
@@ -105,6 +109,13 @@ function dispatchFrame(
     const parsed = parseEdgeHealthEvent(data);
     if (parsed) {
       handlers.onEdgeStatus?.(parsed);
+    }
+    return;
+  }
+  if (eventName === "BATCH_EVENT") {
+    const parsed = parseBatchStreamEvent(data);
+    if (parsed) {
+      handlers.onBatchEvent?.(parsed);
     }
   }
 }

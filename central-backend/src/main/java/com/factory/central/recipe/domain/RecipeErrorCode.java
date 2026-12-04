@@ -54,6 +54,9 @@ public final class RecipeErrorCode {
     public static final String PROPOSAL_EXPIRED = "PROPOSAL_EXPIRED";
     public static final String PROPOSAL_MISMATCH = "PROPOSAL_MISMATCH";
     public static final String LINE_AUTOMATION_POLICY_NOT_FOUND = "LINE_AUTOMATION_POLICY_NOT_FOUND";
+    public static final String BACKTEST_BATCH_NOT_COMPLETED = "BACKTEST_BATCH_NOT_COMPLETED";
+    public static final String BACKTEST_INVALID_BATCH_WINDOW = "BACKTEST_INVALID_BATCH_WINDOW";
+    public static final String BACKTEST_WINDOW_TOO_LARGE = "BACKTEST_WINDOW_TOO_LARGE";
 
     private RecipeErrorCode() {}
 }

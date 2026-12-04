@@ -55,7 +55,10 @@ export function LogbookMonitorEquipmentCard({
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span className="font-mono">{param.liveTelemetry.tagCode}</span>
                   <span className="font-mono text-cyan-400 tabular-nums slashed-zero">
-                    {param.liveTelemetry.liveValue ?? param.liveTelemetry.liveNumericValue ?? "—"}
+                    {param.liveTelemetry.liveNumericValue ??
+                      (param.liveTelemetry.liveValue != null
+                        ? String(param.liveTelemetry.liveValue)
+                        : "—")}
                     {param.unit ? ` ${param.unit}` : ""}
                   </span>
                   {param.liveTelemetry.liveQuality ? (

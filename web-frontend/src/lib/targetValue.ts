@@ -6,6 +6,22 @@ export type TargetDraft =
   | { kind: "BOOLEAN"; value: boolean | null }
   | { kind: "STRING"; text: string };
 
+export function targetDraftFromValue(
+  dataType: TagDataType | null,
+  value: unknown,
+): TargetDraft {
+  if (dataType === "BOOLEAN") {
+    return { kind: "BOOLEAN", value: typeof value === "boolean" ? value : null };
+  }
+  if (dataType === "STRING") {
+    return { kind: "STRING", text: value == null ? "" : String(value) };
+  }
+  if (dataType === "INT") {
+    return { kind: "INT", text: value == null ? "" : String(value) };
+  }
+  return { kind: "FLOAT", text: value == null ? "" : String(value) };
+}
+
 export function emptyTargetDraft(dataType: TagDataType | null): TargetDraft {
   if (dataType === "BOOLEAN") {
     return { kind: "BOOLEAN", value: null };

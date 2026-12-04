@@ -115,6 +115,12 @@ public final class AccessRoute {
             return Optional.of(AccessAction.AUTOMATION_POLICY_WRITE);
         }
         final String approvePrefix = "/api/recipes/versions/";
+        if ("POST".equals(method) && path.startsWith(approvePrefix) && path.endsWith("/backtest")) {
+            String middle = path.substring(approvePrefix.length(), path.length() - "/backtest".length());
+            if (!middle.isEmpty() && !middle.contains("/")) {
+                return Optional.of(AccessAction.RECIPE_WRITE);
+            }
+        }
         if ("POST".equals(method) && path.startsWith(approvePrefix) && path.endsWith("/approve")) {
             String middle = path.substring(approvePrefix.length(), path.length() - "/approve".length());
             if (!middle.isEmpty() && !middle.contains("/")) {

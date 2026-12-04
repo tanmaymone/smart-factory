@@ -25,4 +25,13 @@ describe("SF-UX-NAV isConsoleNavActive", () => {
     expect(isConsoleNavActive("/logbook/catalog", "/logbook/monitor")).toBe(true);
     expect(isConsoleNavActive("/round", "/logbook/monitor")).toBe(false);
   });
+
+  it("SF-M66 includes Batches and Recipes nav entries", () => {
+    const operations = CONSOLE_NAV_GROUPS.find((g) => g.id === "operations")?.items ?? [];
+    const config = CONSOLE_NAV_GROUPS.find((g) => g.id === "configuration")?.items ?? [];
+    expect(operations.some((e) => e.href === "/batches" && e.label === "Batches")).toBe(true);
+    expect(config.some((e) => e.href === "/recipes" && e.label === "Recipes")).toBe(true);
+    expect(isConsoleNavActive("/batches", "/batches")).toBe(true);
+    expect(isConsoleNavActive("/recipes", "/recipes")).toBe(true);
+  });
 });

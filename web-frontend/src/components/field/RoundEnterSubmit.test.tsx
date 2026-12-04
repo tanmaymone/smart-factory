@@ -26,7 +26,9 @@ const equipment: EquipmentByQrResponse = {
       maxValue: 20,
       active: true,
       linkedTagId: null,
+      linkedTagCode: null,
       discrepancyDelta: null,
+      liveTelemetry: null,
     },
     {
       id: "p-temp",
@@ -37,7 +39,9 @@ const equipment: EquipmentByQrResponse = {
       maxValue: 40,
       active: true,
       linkedTagId: null,
+      linkedTagCode: null,
       discrepancyDelta: null,
+      liveTelemetry: null,
     },
   ],
 };

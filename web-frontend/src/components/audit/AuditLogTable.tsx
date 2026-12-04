@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  auditOriginLabel,
   describeAuditActiveFilters,
   formatCommandValueLine,
   type AuditFilterSummary,
@@ -59,6 +60,7 @@ export function AuditLogTable({
               <TableHead>{entityColumnHeader(entityLabels)}</TableHead>
               <TableHead>Tag</TableHead>
               <TableHead>Value</TableHead>
+              <TableHead>Origin</TableHead>
               <TableHead>Actor</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
@@ -66,7 +68,7 @@ export function AuditLogTable({
           <TableBody>
             {rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center">
+                <TableCell colSpan={7} className="py-10 text-center">
                   <p className="text-sm text-muted-foreground">No audit entries for this filter.</p>
                   <p className="mt-2 text-sm text-muted-foreground">
                     Active: {activeFilters || "none"}
@@ -104,6 +106,9 @@ export function AuditLogTable({
                       row.requestedValue,
                       row.appliedValue,
                     )}
+                  </TableCell>
+                  <TableCell className="text-compact text-secondary-foreground">
+                    {auditOriginLabel(row.originType ?? "OPERATOR")}
                   </TableCell>
                   <TableCell className="text-secondary-foreground">{row.requestedBy}</TableCell>
                   <TableCell>

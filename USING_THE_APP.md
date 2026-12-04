@@ -1,6 +1,6 @@
 # Using the Smart Factory UI
 
-Quick guide after the stack is running. For install order, rejection demos, and registry cutover, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For the field round logbook walkthrough and phone HTTPS setup, see [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md).
+Quick guide after the stack is running. For install order, rejection demos, and registry cutover, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For the field round logbook walkthrough and phone HTTPS setup, see [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md). For recipe commissioning, shadow backtests, Batch AI, and `SF-M67` sign-off, see [RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md).
 
 ## Docker laptop demo (`docker-compose.dev.yml`)
 

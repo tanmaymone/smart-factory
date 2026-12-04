@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -79,7 +80,7 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
 
     @BeforeEach
     void setUp() throws Exception {
-        purgeRecipeData(jdbc);
+        purgeRecipeDomainAndReconcile(jdbc, batchSignalEngine);
         siteRepository.findById("INDORE").ifPresent(site -> {
             site.apply(
                     site.getName(),
@@ -124,6 +125,15 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                         "supervisor-m63prop"));
     }
 
+    @AfterEach
+    void tearDown() throws Exception {
+        if (operatorMvc != null) {
+            cleanupIndoreLineAfterTest(operatorMvc, jdbc, batchSignalEngine);
+        } else {
+            reconcileIndoreLineAfterPurge(batchSignalEngine);
+        }
+    }
+
     @Test
     void sfM6302ProposalCasExpiryAndAuditImmutability() throws Exception {
         ApprovedRecipeContext recipe = createApprovedRecipeWithPhase(adminMvc, admin2Mvc, objectMapper);
@@ -154,12 +164,13 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                   },
                   "dwellSeconds": 0,
                   "cooldownSeconds": 0,
-                  "ownerActorId": "bootstrap-admin",
+                  "ownerActorId": "admin@factory.com",
                   "enabled": true
                 }
                 """);
         approveVersion(admin2Mvc, recipe.versionId());
-        String batchId = startRunningBatch(operatorMvc, objectMapper, recipe.versionId(), "M63-TC2");
+        String batchId =
+                startRunningBatch(operatorMvc, objectMapper, recipe.versionId(), "M63-TC2", batchSignalEngine);
         UUID batchUuid = UUID.fromString(batchId);
 
         Instant now = Instant.now();
@@ -226,6 +237,9 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                 .andExpect(jsonPath("$.code").value("PROPOSAL_NOT_PENDING"));
         assertThat(countAuditLogs(jdbc)).isEqualTo(auditBefore + 1);
 
+        RecipeM67TestSupport.completeBatch(operatorMvc, batchId);
+        reconcileIndoreLineAfterPurge(batchSignalEngine);
+
         ApprovedRecipeContext r2 = createApprovedRecipeWithPhase(adminMvc, admin2Mvc, objectMapper);
         addRule(
                 adminMvc,
@@ -233,7 +247,8 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                 r2.phaseId(),
                 proposeRuleBody("propose-short", 15));
         approveVersion(admin2Mvc, r2.versionId());
-        String batch2 = startRunningBatch(operatorMvc, objectMapper, r2.versionId(), "M63-TC2-EXP");
+        String batch2 =
+                startRunningBatch(operatorMvc, objectMapper, r2.versionId(), "M63-TC2-EXP", batchSignalEngine);
         UUID batch2Uuid = UUID.fromString(batch2);
         Instant t = Instant.now();
         ingestTemp(adminMvc, objectMapper, 70.0, "GOOD", t, t);
@@ -286,7 +301,7 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                   },
                   "dwellSeconds": 0,
                   "cooldownSeconds": 0,
-                  "ownerActorId": "bootstrap-admin",
+                  "ownerActorId": "admin@factory.com",
                   "enabled": true
                 }
                 """
@@ -307,13 +322,14 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                 recipe.phaseId(),
                 autoRuleBody("auto-step", 10.0, 5.0, 10, 10, 10));
         approveVersion(admin2Mvc, recipe.versionId());
-        String batchId = startRunningBatch(operatorMvc, objectMapper, recipe.versionId(), "M63-TC3");
+        String batchId =
+                startRunningBatch(operatorMvc, objectMapper, recipe.versionId(), "M63-TC3", batchSignalEngine);
         UUID batchUuid = UUID.fromString(batchId);
         seedLiveSp(40.0);
 
         Instant t = Instant.now();
         ingestTemp(adminMvc, objectMapper, 65.0, "GOOD", t, t);
-        await().atMost(Duration.ofSeconds(20))
+        await().atMost(Duration.ofSeconds(12))
                 .until(() -> countExecLogsWithOutcome(jdbc, batchUuid, "DOWNGRADED_TO_PROPOSAL") >= 1);
         assertThat(countAuditLogs(jdbc)).isZero();
 
@@ -345,29 +361,45 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                                 """))
                 .andExpect(status().isAccepted());
         ingestTemp(adminMvc, objectMapper, 66.0, "GOOD", t.plusSeconds(2), t.plusSeconds(2));
-        await().atMost(Duration.ofSeconds(20))
+        await().atMost(Duration.ofSeconds(12))
                 .until(() -> countExecLogsWithOutcome(jdbc, batchUuid, "SKIPPED_IN_FLIGHT") >= 1);
 
-        jdbc.update(
-                "UPDATE command_audit_logs SET status = 'ACKED', acked_at = now() "
-                        + "WHERE status = 'VALIDATED_DISPATCHED' AND tag_code = 'REACTOR_TEMP_SP'");
+        ackDispatchedSpCommands(jdbc);
+        awaitNoInFlightReactorSpCommands(jdbc, Duration.ofSeconds(5));
 
         ingestTemp(adminMvc, objectMapper, 67.0, "GOOD", t.plusSeconds(3), t.plusSeconds(3));
-        await().atMost(Duration.ofSeconds(20))
+        await().atMost(Duration.ofSeconds(12))
+                .until(() -> countExecLogsWithOutcome(jdbc, batchUuid, "AUTO_DISPATCHED") >= 1);
+        ackDispatchedSpCommands(jdbc);
+        awaitNoInFlightReactorSpCommands(jdbc, Duration.ofSeconds(5));
+        seedLiveSp(43.0);
+
+        Instant stepProbe = Instant.now();
+        ingestTemp(adminMvc, objectMapper, 67.5, "GOOD", stepProbe, stepProbe);
+        await().atMost(Duration.ofSeconds(12))
+                .until(() -> countExecLogsWithOutcome(jdbc, batchUuid, "AUTO_DISPATCHED") >= 2);
+        ackDispatchedSpCommands(jdbc);
+        awaitNoInFlightReactorSpCommands(jdbc, Duration.ofSeconds(5));
+
+        Instant stepBlock = Instant.now();
+        ingestTemp(adminMvc, objectMapper, 68.0, "GOOD", stepBlock, stepBlock);
+        await().atMost(Duration.ofSeconds(12))
                 .until(() -> countExecLogsWithOutcome(jdbc, batchUuid, "BLOCKED_STEP_LIMIT") >= 1);
 
         for (int i = 0; i < 2; i++) {
-            Instant ts = t.plusSeconds(5 + i);
+            Instant ts = Instant.now().plusMillis(i * 200L);
             ingestTemp(adminMvc, objectMapper, 68.0 + i, "GOOD", ts, ts);
-            await().pollDelay(Duration.ofMillis(500)).until(() -> true);
+            ackDispatchedSpCommands(jdbc);
+            awaitNoInFlightReactorSpCommands(jdbc, Duration.ofSeconds(5));
         }
-        await().atMost(Duration.ofSeconds(30)).until(() -> jdbc.queryForObject(
+        await().atMost(Duration.ofSeconds(12)).until(() -> jdbc.queryForObject(
                         "SELECT COUNT(*) FROM command_audit_logs WHERE origin_type = 'RECIPE_AUTO' AND batch_run_id = ?",
                         Long.class,
                         batchUuid)
                 >= 2);
-        ingestTemp(adminMvc, objectMapper, 70.0, "GOOD", t.plusSeconds(8), t.plusSeconds(8));
-        await().atMost(Duration.ofSeconds(20))
+        Instant rateCap = Instant.now();
+        ingestTemp(adminMvc, objectMapper, 70.0, "GOOD", rateCap, rateCap);
+        await().atMost(Duration.ofSeconds(12))
                 .until(() -> countExecLogsWithOutcome(jdbc, batchUuid, "BLOCKED_RATE_CAP") >= 1);
     }
 
@@ -380,7 +412,8 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                 recipe.phaseId(),
                 autoRuleBody("auto-trip", 2.0, 20.0, 10, 10, 0));
         approveVersion(admin2Mvc, recipe.versionId());
-        String batchId = startRunningBatch(operatorMvc, objectMapper, recipe.versionId(), "M63-TC4");
+        String batchId =
+                startRunningBatch(operatorMvc, objectMapper, recipe.versionId(), "M63-TC4", batchSignalEngine);
         UUID batchUuid = UUID.fromString(batchId);
         supervisorMvc.perform(put("/api/recipes/automation-policy/INDORE/LINE-01")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -391,6 +424,7 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                         .content("{\"autoCommandEnabled\":true}"))
                 .andExpect(status().isOk());
 
+        seedReactorSpInletInterlock(jdbc);
         seedLiveSp(40.0);
         latestTagCache.put(LatestTagState.initial(
                 "INDORE",
@@ -406,11 +440,16 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
             for (int i = 0; i < 3; i++) {
                 int expected = i + 1;
                 ingestTemp(adminMvc, objectMapper, 65.0 + i, "GOOD", t.plusSeconds(i), t.plusSeconds(i));
-                await().atMost(Duration.ofSeconds(20)).until(() -> jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM command_audit_logs WHERE batch_run_id = ? AND origin_type = 'RECIPE_AUTO'",
-                                Long.class,
-                                batchUuid)
-                        == expected);
+                await().pollInterval(Duration.ofMillis(200))
+                        .atMost(Duration.ofSeconds(20))
+                        .until(() -> jdbc.queryForObject(
+                                        "SELECT COUNT(*) FROM command_audit_logs WHERE batch_run_id = ? AND origin_type = 'RECIPE_AUTO'",
+                                        Long.class,
+                                        batchUuid)
+                                == expected);
+                if (expected < 3) {
+                    ackDispatchedSpCommands(jdbc);
+                }
             }
             assertThat(jdbc.queryForObject(
                             "SELECT status FROM command_audit_logs WHERE batch_run_id = ? AND origin_type = 'RECIPE_AUTO' ORDER BY created_at DESC LIMIT 1",
@@ -507,7 +546,7 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                   "maxDeltaPerCommand": %s,
                   "maxAutoCommandsPerHour": %d,
                   "maxAutoCommandsPerBatch": %d,
-                  "ownerActorId": "bootstrap-admin",
+                  "ownerActorId": "admin@factory.com",
                   "enabled": true
                 }
                 """

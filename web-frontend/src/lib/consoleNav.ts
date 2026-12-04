@@ -3,6 +3,8 @@ import {
   Activity,
   ClipboardList,
   FileText,
+  FlaskConical,
+  SlidersHorizontal,
   Tags,
   Waypoints,
 } from "lucide-react";
@@ -29,6 +31,7 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
       { href: "/", label: "Live Console", icon: Activity },
       { href: "/audit", label: "Audit Logbook", icon: FileText },
       { href: "/logbook/monitor", label: "Round logbook", icon: ClipboardList },
+      { href: "/batches", label: "Batches", icon: FlaskConical },
     ],
   },
   {
@@ -37,6 +40,7 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
     items: [
       { href: "/registry", label: "Tag Registry", icon: Tags },
       { href: "/onboarding", label: "Onboarding", icon: Waypoints },
+      { href: "/recipes", label: "Recipes", icon: SlidersHorizontal },
     ],
   },
 ];

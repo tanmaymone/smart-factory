@@ -219,6 +219,7 @@ describe("SF-M18 audit query and patches", () => {
       describeAuditActiveFilters({
         tagCode: "VALVE_101",
         status: "ACKED",
+        originType: "",
         actor: "op@plant",
         datePreset: "7d",
         customFrom: "",

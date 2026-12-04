@@ -14,13 +14,26 @@ export function isCommandStatus(value: string): value is CommandStatus {
 }
 
 export function buildCommandBody(request: CommandRequest): CommandRequest {
-  return {
+  const body: CommandRequest = {
     siteId: request.siteId.trim(),
     lineId: request.lineId.trim(),
     tagId: request.tagId,
     targetValue: request.targetValue,
     reason: request.reason.trim(),
   };
+  if (request.tagCode?.trim()) {
+    body.tagCode = request.tagCode.trim();
+  }
+  if (request.proposalId) {
+    body.proposalId = request.proposalId;
+  }
+  if (request.aiSuggestionId) {
+    body.aiSuggestionId = request.aiSuggestionId;
+  }
+  if (request.aiSuggestionActionIndex != null) {
+    body.aiSuggestionActionIndex = request.aiSuggestionActionIndex;
+  }
+  return body;
 }
 
 export function parseCommandError(payload: unknown): CommandErrorResponse {
@@ -82,6 +95,8 @@ export type AuditQuery = {
   lineId?: string;
   tagCode?: string;
   status?: string;
+  originType?: string;
+  batchRunId?: string;
   requestedBy?: string;
   createdFrom?: string;
   createdTo?: string;
@@ -95,6 +110,8 @@ export function buildAuditQuery(query: AuditQuery): string {
   if (query.lineId) params.set("lineId", query.lineId);
   if (query.tagCode) params.set("tagCode", query.tagCode);
   if (query.status) params.set("status", query.status);
+  if (query.originType) params.set("originType", query.originType);
+  if (query.batchRunId) params.set("batchRunId", query.batchRunId);
   if (query.requestedBy) params.set("requestedBy", query.requestedBy);
   if (query.createdFrom) params.set("createdFrom", query.createdFrom);
   if (query.createdTo) params.set("createdTo", query.createdTo);
@@ -113,6 +130,8 @@ export function nextAuditPageOnFilterChange(
     "lineId",
     "tagCode",
     "status",
+    "originType",
+    "batchRunId",
     "requestedBy",
     "createdFrom",
     "createdTo",

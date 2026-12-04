@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatCommandValueLine } from "@/lib/auditUi";
+import { auditOriginLabel, formatCommandValueLine } from "@/lib/auditUi";
 import { formatTimestamp } from "@/lib/format";
 import type { CommandAuditResponse } from "@/lib/types";
 
@@ -70,6 +70,15 @@ export function AuditEntryDetailDialog({
             </DetailField>
           ) : null}
           <DetailField label="Actor">{row.requestedBy}</DetailField>
+          <DetailField label="Provenance">
+            <div className="flex flex-col gap-1 font-mono text-xs tabular-nums text-secondary-foreground">
+              <span>Origin: {auditOriginLabel(row.originType ?? "OPERATOR")}</span>
+              {row.batchRunId ? <span>Batch: {row.batchRunId}</span> : null}
+              {row.recipeRuleId ? <span>Rule: {row.recipeRuleId}</span> : null}
+              {row.proposalId ? <span>Proposal: {row.proposalId}</span> : null}
+              {row.aiSuggestionId ? <span>AI suggestion: {row.aiSuggestionId}</span> : null}
+            </div>
+          </DetailField>
           {row.ackedAt ? (
             <DetailField label="ACK time">
               <span className="font-mono tabular-nums text-secondary-foreground">

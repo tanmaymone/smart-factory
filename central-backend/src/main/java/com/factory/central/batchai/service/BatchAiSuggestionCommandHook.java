@@ -2,6 +2,7 @@ package com.factory.central.batchai.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.factory.central.batchai.BatchAiMetrics;
 import com.factory.central.batchai.domain.ActionGuardrailStatus;
 import com.factory.central.batchai.domain.BatchAiErrorCode;
 import com.factory.central.batchai.domain.SuggestionGuardrailStatus;
@@ -30,18 +31,21 @@ public class BatchAiSuggestionCommandHook implements CommandAiSuggestionHook {
     private final BatchSuggestionJsonMapper jsonMapper;
     private final BatchSuggestionStreamPublisher streamPublisher;
     private final ObjectMapper objectMapper;
+    private final BatchAiMetrics batchAiMetrics;
 
     public BatchAiSuggestionCommandHook(
             AiBatchSuggestionJdbcRepository repository,
             BatchProfileReadPort batchProfileReadPort,
             BatchSuggestionJsonMapper jsonMapper,
             BatchSuggestionStreamPublisher streamPublisher,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            BatchAiMetrics batchAiMetrics) {
         this.repository = repository;
         this.batchProfileReadPort = batchProfileReadPort;
         this.jsonMapper = jsonMapper;
         this.streamPublisher = streamPublisher;
         this.objectMapper = objectMapper;
+        this.batchAiMetrics = batchAiMetrics;
     }
 
     @Override
@@ -184,6 +188,7 @@ public class BatchAiSuggestionCommandHook implements CommandAiSuggestionHook {
 
     @Override
     public void afterClaimed(SuggestionClaimedEvent event) {
+        batchAiMetrics.recordDisposition(event.siteId(), event.lineId(), event.status(), "NONE");
         repository.findById(event.aiSuggestionId()).ifPresent(row -> streamPublisher.publishUpdated(row, Instant.now()));
     }
 

@@ -12,6 +12,7 @@ import com.factory.central.command.CommandService;
 import com.factory.central.command.RecipeCommandExecutionResult;
 import com.factory.central.command.RecipeCommandRequest;
 import com.factory.central.recipe.RecipeIdGenerator;
+import com.factory.central.recipe.RecipeMetrics;
 import com.factory.central.recipe.RecipeProperties;
 import com.factory.central.recipe.domain.Recipe;
 import com.factory.central.recipe.domain.RecipePhase;
@@ -81,6 +82,7 @@ public class RecipeRuleEvaluatorService {
     private final RecipeIdGenerator idGenerator;
     private final BatchStreamSink batchStreamSink;
     private final Clock clock;
+    private final RecipeMetrics recipeMetrics;
 
     private final ConcurrentHashMap<DwellKey, DwellState> dwellState = new ConcurrentHashMap<>();
     private final DwellEpochRegistry dwellEpochRegistry;
@@ -104,7 +106,9 @@ public class RecipeRuleEvaluatorService {
             RecipeProperties properties,
             RecipeIdGenerator idGenerator,
             @Lazy BatchStreamSink batchStreamSink,
-            Clock clock) {
+            Clock clock,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+                    RecipeMetrics recipeMetrics) {
         this.ruleRepository = ruleRepository;
         this.recipeRepository = recipeRepository;
         this.batchRepository = batchRepository;
@@ -124,6 +128,7 @@ public class RecipeRuleEvaluatorService {
         this.idGenerator = idGenerator;
         this.batchStreamSink = batchStreamSink;
         this.clock = clock;
+        this.recipeMetrics = recipeMetrics;
     }
 
     public void evaluateTask(RuleEvalTask task) {
@@ -438,6 +443,10 @@ public class RecipeRuleEvaluatorService {
                 detail,
                 commandId,
                 proposalId));
+        if (recipeMetrics != null) {
+            recipeMetrics.recordRuleTrigger(
+                    task.siteId(), task.lineId(), rule.executionMode().name(), outcome.name());
+        }
     }
 
     private Map<String, Object> buildInputVector(RuleEvalTask task) {

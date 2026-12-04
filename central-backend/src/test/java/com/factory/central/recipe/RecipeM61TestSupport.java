@@ -47,6 +47,13 @@ public abstract class RecipeM61TestSupport {
     }
 
     public static void purgeRecipeData(JdbcTemplate jdbc) {
+        jdbc.update(
+                """
+                UPDATE batch_run
+                   SET status = 'COMPLETED', ended_at = COALESCE(ended_at, now())
+                 WHERE site_id = 'INDORE' AND line_id = 'LINE-01'
+                   AND status IN ('RUNNING', 'PAUSED')
+                """);
         withTableTriggerDisabled(
                 jdbc,
                 "batch_phase_history",
@@ -61,6 +68,11 @@ public abstract class RecipeM61TestSupport {
         jdbc.update("DELETE FROM recipe_command_proposal");
         withTableTriggerDisabled(
                 jdbc,
+                "command_audit_logs",
+                "trg_command_audit_logs_immutable",
+                () -> jdbc.update("DELETE FROM command_audit_logs"));
+        withTableTriggerDisabled(
+                jdbc,
                 "recipe_rule",
                 "trg_recipe_rule_immutable_when_non_draft",
                 () -> jdbc.update("DELETE FROM recipe_rule"));
@@ -68,6 +80,7 @@ public abstract class RecipeM61TestSupport {
         jdbc.update("DELETE FROM golden_batch_profile");
         jdbc.update("DELETE FROM batch_phase_summary");
         jdbc.update("DELETE FROM ai_batch_suggestion");
+        jdbc.update("DELETE FROM batch_signal_metrics");
         jdbc.update("DELETE FROM batch_run");
         withTableTriggerDisabled(
                 jdbc,

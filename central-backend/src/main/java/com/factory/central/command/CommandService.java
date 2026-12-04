@@ -221,7 +221,7 @@ public class CommandService {
                 request.siteId(),
                 request.lineId(),
                 request.tagId(),
-                request.tagCode(),
+                request.tagId() != null ? null : request.tagCode(),
                 request.targetValue(),
                 request.requestedBy(),
                 request.reason(),
@@ -229,7 +229,6 @@ public class CommandService {
         GovernedResult result = executeGoverned(commandRequest, request.requestedBy(), now, request.provenance(), false);
         if (!result.success()) {
             UUID commandId = recordRecipeRejection(result);
-            notifyRecipeAutoOutcome(commandId, request.provenance(), result.status(), now);
             return RecipeCommandExecutionResult.rejected(
                     commandId, result.status(), result.exception().getCode(), result.exception().getMessage());
         }

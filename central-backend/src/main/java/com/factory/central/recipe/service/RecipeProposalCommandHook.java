@@ -1,10 +1,10 @@
 package com.factory.central.recipe.service;
 
+import com.factory.central.command.CommandErrorCode;
+import com.factory.central.command.CommandException;
 import com.factory.central.command.CommandProposalHook;
 import com.factory.central.recipe.domain.ProposalStatus;
 import com.factory.central.recipe.domain.RecipeCommandProposal;
-import com.factory.central.recipe.domain.RecipeErrorCode;
-import com.factory.central.recipe.domain.RecipeException;
 import com.factory.central.recipe.persistence.RecipeCommandProposalJdbcRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -32,20 +32,19 @@ public class RecipeProposalCommandHook implements CommandProposalHook {
             UUID proposalId, String siteId, String lineId, String tagCode, Instant now) {
         RecipeCommandProposal proposal = proposalRepository
                 .findById(proposalId)
-                .orElseThrow(() -> new RecipeException(RecipeErrorCode.PROPOSAL_NOT_FOUND, "Proposal not found", HttpStatus.NOT_FOUND));
+                .orElseThrow(() ->
+                        new CommandException(CommandErrorCode.PROPOSAL_NOT_FOUND, "Proposal not found", HttpStatus.NOT_FOUND));
         if (!proposal.siteId().equals(siteId)
                 || !proposal.lineId().equals(lineId)
                 || !proposal.tagCode().equalsIgnoreCase(tagCode)) {
-            throw new RecipeException(
-                    RecipeErrorCode.PROPOSAL_MISMATCH,
-                    "Proposal tag/line mismatch",
-                    HttpStatus.UNPROCESSABLE_ENTITY);
+            throw new CommandException(
+                    CommandErrorCode.PROPOSAL_MISMATCH, "Proposal tag/line mismatch", HttpStatus.UNPROCESSABLE_ENTITY);
         }
         if (proposal.status() != ProposalStatus.PENDING) {
-            throw new RecipeException(RecipeErrorCode.PROPOSAL_NOT_PENDING, "Proposal not pending", HttpStatus.CONFLICT);
+            throw new CommandException(CommandErrorCode.PROPOSAL_NOT_PENDING, "Proposal not pending", HttpStatus.CONFLICT);
         }
         if (!proposal.expiresAt().isAfter(now)) {
-            throw new RecipeException(RecipeErrorCode.PROPOSAL_EXPIRED, "Proposal expired", HttpStatus.CONFLICT);
+            throw new CommandException(CommandErrorCode.PROPOSAL_EXPIRED, "Proposal expired", HttpStatus.CONFLICT);
         }
         return new ProposalInspection(
                 proposal.batchRunId(), proposal.recipeRuleId(), proposal.proposedValue(), proposal.tagCode());

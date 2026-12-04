@@ -1,13 +1,33 @@
 export type AuditDatePreset = "24h" | "7d" | "all" | "custom";
 
+import type { CommandOriginType } from "@/lib/types";
+
 export type AuditFilterSummary = {
   tagCode: string;
   status: string;
+  originType: string;
   actor: string;
   datePreset: AuditDatePreset;
   customFrom: string;
   customTo: string;
 };
+
+const ORIGIN_LABELS: Record<CommandOriginType, string> = {
+  OPERATOR: "Operator",
+  RECIPE_PROPOSED: "Recipe Proposed",
+  RECIPE_AUTO: "Recipe Auto",
+  AI_ASSISTED: "AI-Assisted",
+};
+
+export function auditOriginLabel(
+  originType: CommandOriginType | string | null | undefined,
+): string {
+  if (!originType) return "Operator";
+  if (originType in ORIGIN_LABELS) {
+    return ORIGIN_LABELS[originType as CommandOriginType];
+  }
+  return originType;
+}
 
 export function resolveAuditDateRange(
   preset: AuditDatePreset,
@@ -104,6 +124,9 @@ export function describeAuditActiveFilters(filters: AuditFilterSummary): string 
   if (filters.status) {
     parts.push(`status ${filters.status}`);
   }
+  if (filters.originType) {
+    parts.push(`origin ${auditOriginLabel(filters.originType)}`);
+  }
   if (filters.actor.trim()) {
     parts.push(`actor matching “${filters.actor.trim()}”`);
   }
@@ -114,6 +137,7 @@ export function defaultAuditFilters(): AuditFilterSummary {
   return {
     tagCode: "",
     status: "",
+    originType: "",
     actor: "",
     datePreset: "7d",
     customFrom: "",

@@ -3,7 +3,7 @@ package com.factory.central.recipe.rule.ast;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type", visible = true)
 @JsonSubTypes({
     @JsonSubTypes.Type(value = GroupCondition.class, name = "ALL"),
     @JsonSubTypes.Type(value = GroupCondition.class, name = "ANY"),

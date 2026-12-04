@@ -10,17 +10,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { COMMAND_STATUSES } from "@/lib/types";
+import { COMMAND_ORIGIN_TYPES, COMMAND_STATUSES } from "@/lib/types";
+import { auditOriginLabel } from "@/lib/auditUi";
 
 export function AuditFilters({
   tagCode,
   status,
+  originType,
   actor,
   datePreset,
   customFrom,
   customTo,
   onTagCodeChange,
   onStatusChange,
+  onOriginTypeChange,
   onActorChange,
   onDatePresetChange,
   onCustomFromChange,
@@ -28,12 +31,14 @@ export function AuditFilters({
 }: {
   tagCode: string;
   status: string;
+  originType: string;
   actor: string;
   datePreset: AuditDatePreset;
   customFrom: string;
   customTo: string;
   onTagCodeChange: (value: string) => void;
   onStatusChange: (value: string) => void;
+  onOriginTypeChange: (value: string) => void;
   onActorChange: (value: string) => void;
   onDatePresetChange: (value: AuditDatePreset) => void;
   onCustomFromChange: (value: string) => void;
@@ -109,6 +114,25 @@ export function AuditFilters({
               {COMMAND_STATUSES.map((item) => (
                 <SelectItem key={item} value={item}>
                   {item}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex min-w-[12rem] flex-col gap-1.5">
+          <Label>Origin</Label>
+          <Select
+            value={originType || "ALL"}
+            onValueChange={(value) => onOriginTypeChange(value === "ALL" ? "" : value)}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="All origins" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All origins</SelectItem>
+              {COMMAND_ORIGIN_TYPES.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {auditOriginLabel(item)}
                 </SelectItem>
               ))}
             </SelectContent>

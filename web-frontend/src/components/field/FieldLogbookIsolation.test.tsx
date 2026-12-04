@@ -39,7 +39,9 @@ const equipment: EquipmentByQrResponse = {
       maxValue: 20,
       active: true,
       linkedTagId: null,
+      linkedTagCode: null,
       discrepancyDelta: null,
+      liveTelemetry: null,
     },
   ],
 };
@@ -132,6 +134,8 @@ describe("SF-M54-02 Field logbook isolation", () => {
       </FieldLogbookLayout>,
     );
     expect(screen.queryByText("Live Console")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /batches/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /recipes/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /registry/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /audit/i })).not.toBeInTheDocument();
     expect(screen.getByText("Round logbook")).toBeInTheDocument();

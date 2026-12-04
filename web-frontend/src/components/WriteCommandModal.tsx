@@ -25,6 +25,7 @@ import {
   canSubmitCommand,
   emptyTargetDraft,
   resolveTargetValue,
+  targetDraftFromValue,
   type TargetDraft,
 } from "@/lib/targetValue";
 import { writeBlock } from "@/lib/writeNodeGuard";
@@ -34,6 +35,35 @@ import type {
   TelemetryRow,
 } from "@/lib/types";
 
+export type WriteCommandProvenance =
+  | {
+      kind: "proposal";
+      proposalId: string;
+      ruleKey: string;
+      proposedValue: unknown;
+      defaultReason: string;
+    }
+  | {
+      kind: "ai";
+      aiSuggestionId: string;
+      aiSuggestionActionIndex: number;
+      proposedValue: unknown;
+      defaultReason: string;
+      modelId: string;
+    };
+
+const PROVENANCE_CONFLICT_CODES = new Set([
+  "PROPOSAL_MISMATCH",
+  "AI_SUGGESTION_MISMATCH",
+  "AI_SUGGESTION_GUARDRAIL_BLOCKED",
+  "PROPOSAL_NOT_PENDING",
+  "PROPOSAL_EXPIRED",
+  "AI_SUGGESTION_NOT_PENDING",
+  "AI_SUGGESTION_EXPIRED",
+  "BATCH_NOT_ACTIVE_FOR_AI",
+  "BATCH_PHASE_CHANGED",
+]);
+
 export function WriteCommandModal({
   open,
   row,
@@ -41,6 +71,9 @@ export function WriteCommandModal({
   lineId,
   liveRow,
   lastCommandEvent,
+  provenance,
+  onSubmitted,
+  onProvenanceConflict,
   onOpenChange,
 }: {
   open: boolean;
@@ -49,6 +82,9 @@ export function WriteCommandModal({
   lineId: string;
   liveRow: TelemetryRow | null;
   lastCommandEvent: CommandUpdateEvent | null;
+  provenance?: WriteCommandProvenance | null;
+  onSubmitted?: (commandId: string) => void;
+  onProvenanceConflict?: (code: string) => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const [snapshot, setSnapshot] = useState<WriteSnapshot | null>(null);
@@ -74,14 +110,19 @@ export function WriteCommandModal({
       maxValue: row.maxValue,
       unit: row.unit,
     });
-    setDraft(emptyTargetDraft(row.dataType));
-    setReason("");
+    if (provenance) {
+      setDraft(targetDraftFromValue(row.dataType, provenance.proposedValue));
+      setReason(provenance.defaultReason);
+    } else {
+      setDraft(emptyTargetDraft(row.dataType));
+      setReason("");
+    }
     setConfirmed(false);
     setPhase("idle");
     setCommandId(null);
     setStatus(null);
     setError(null);
-  }, [open, row]);
+  }, [open, row, provenance]);
 
   useEffect(() => {
     if (!lastCommandEvent || !commandId) {
@@ -134,19 +175,28 @@ export function WriteCommandModal({
       siteId,
       lineId,
       tagId: row.tagId,
+      tagCode: row.tagCode,
       targetValue: resolveTargetValue(draft),
       reason,
+      proposalId: provenance?.kind === "proposal" ? provenance.proposalId : undefined,
+      aiSuggestionId: provenance?.kind === "ai" ? provenance.aiSuggestionId : undefined,
+      aiSuggestionActionIndex:
+        provenance?.kind === "ai" ? provenance.aiSuggestionActionIndex : undefined,
     });
     if (result.ok) {
       setPhase("accepted");
       setCommandId(result.response.commandId);
       setStatus(result.response.status);
+      onSubmitted?.(result.response.commandId);
       return;
     }
     setPhase("rejected");
     setCommandId(result.error.commandId);
     setStatus(result.error.code);
     setError(result.error);
+    if (PROVENANCE_CONFLICT_CODES.has(result.error.code)) {
+      onProvenanceConflict?.(result.error.code);
+    }
   };
 
   return (
@@ -161,6 +211,21 @@ export function WriteCommandModal({
         </DialogHeader>
 
         <div className="space-y-3 text-sm">
+          {provenance ? (
+            <div className="rounded-md border border-border bg-card/60 px-3 py-2 text-compact text-muted-foreground">
+              {provenance.kind === "proposal" ? (
+                <p>
+                  Recipe proposal{" "}
+                  <span className="font-mono text-foreground">{provenance.ruleKey}</span>
+                </p>
+              ) : (
+                <p>
+                  AI-assisted action from{" "}
+                  <span className="font-mono text-foreground">{provenance.modelId}</span>
+                </p>
+              )}
+            </div>
+          ) : null}
           <WriteSnapshotPanel snapshot={snapshot} liveDrift={liveDrift} />
           <TargetValueField
             draft={draft}

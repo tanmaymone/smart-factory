@@ -173,6 +173,11 @@ app:
       deadband-warning-span-ratio: ${RECIPE_SIGNAL_DEADBAND_SPAN_RATIO:0.02}
       deadband-warning-tolerance-ratio: ${RECIPE_SIGNAL_DEADBAND_TOLERANCE_RATIO:0.5}
       deadband-warning-max-min-d1: ${RECIPE_SIGNAL_DEADBAND_MAX_MIN_D1:0.1}
+    backtest:
+      max-samples: ${RECIPE_BACKTEST_MAX_SAMPLES:50000}
+      max-window-days: ${RECIPE_BACKTEST_MAX_WINDOW_DAYS:14}
+      max-trigger-events: ${RECIPE_BACKTEST_MAX_TRIGGER_EVENTS:1000}
+      query-timeout-ms: ${RECIPE_BACKTEST_QUERY_TIMEOUT_MS:15000}
   batchai:
     enabled: ${BATCHAI_ENABLED:false}
     llm:

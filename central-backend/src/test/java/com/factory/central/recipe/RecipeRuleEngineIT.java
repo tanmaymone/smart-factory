@@ -7,6 +7,7 @@ import com.factory.central.access.ActorRepository;
 import com.factory.central.access.ActorRole;
 import com.factory.central.access.AuthTestSupport;
 import com.factory.central.cache.EdgeHealthCache;
+import com.factory.central.recipe.signal.BatchSignalEngine;
 import com.factory.central.registry.LineRepository;
 import com.factory.central.registry.RegistryLifecycle;
 import com.factory.central.registry.SiteRepository;
@@ -14,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,7 @@ class RecipeRuleEngineIT extends RecipeM63TestSupport {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
         registerBaseProperties(registry);
+        registry.add("app.recipe.rule.eval-pool-size", () -> "1");
     }
 
     @Autowired private MockMvc springMvc;
@@ -54,6 +57,7 @@ class RecipeRuleEngineIT extends RecipeM63TestSupport {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private EdgeHealthCache edgeHealthCache;
+    @Autowired private BatchSignalEngine batchSignalEngine;
 
     private MockMvc adminMvc;
     private MockMvc admin2Mvc;
@@ -61,7 +65,7 @@ class RecipeRuleEngineIT extends RecipeM63TestSupport {
 
     @BeforeEach
     void setUp() throws Exception {
-        purgeRecipeData(jdbc);
+        purgeRecipeDomainAndReconcile(jdbc, batchSignalEngine);
         siteRepository.findById("INDORE").ifPresent(site -> {
             site.apply(
                     site.getName(),
@@ -94,6 +98,15 @@ class RecipeRuleEngineIT extends RecipeM63TestSupport {
                         "operator-m63eng@factory.com",
                         ActorRole.OPERATOR,
                         "operator-m63eng"));
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        if (operatorMvc != null) {
+            cleanupIndoreLineAfterTest(operatorMvc, jdbc, batchSignalEngine);
+        } else {
+            reconcileIndoreLineAfterPurge(batchSignalEngine);
+        }
     }
 
     @Test
@@ -130,50 +143,38 @@ class RecipeRuleEngineIT extends RecipeM63TestSupport {
                   "action": {},
                   "dwellSeconds": 6,
                   "cooldownSeconds": 30,
-                  "ownerActorId": "bootstrap-admin",
+                  "ownerActorId": "admin@factory.com",
                   "enabled": true
                 }
                 """;
         String ruleId = addRule(adminMvc, recipe.versionId(), recipe.phaseId(), ruleBody);
         approveVersion(admin2Mvc, recipe.versionId());
-        String batchId = startRunningBatch(operatorMvc, objectMapper, recipe.versionId(), "M63-TC1");
+        String batchId =
+                startRunningBatch(operatorMvc, objectMapper, recipe.versionId(), "M63-TC1", batchSignalEngine);
         UUID batchUuid = UUID.fromString(batchId);
 
         try (MqttCommandTap mqtt = attachMqttCommandTap(brokerUrl(mosquitto))) {
-            Instant t0 = Instant.now().minusSeconds(30);
-            ingestLinearRamp(adminMvc, 52.0, 1.25, t0);
-            await().pollDelay(Duration.ofMillis(800)).atMost(Duration.ofSeconds(12)).until(() -> true);
-            Instant live = Instant.now();
-            ingestTemp(adminMvc, objectMapper, 65.0, "GOOD", live.minusSeconds(4), live);
-            ingestTemp(adminMvc, objectMapper, 55.0, "GOOD", live, live);
+            // maxLiveSkewMs=30s: keep source timestamps within 30s of server ingest (not replay-ignored).
+            Instant base = Instant.now().minusSeconds(25);
+            ingestLinearRamp(adminMvc, 52.0, 1.0, base, 6);
+            ingestTemp(adminMvc, objectMapper, 65.0, "GOOD", base.plusSeconds(7), base.plusSeconds(7));
+            ingestTemp(adminMvc, objectMapper, 55.0, "GOOD", base.plusSeconds(8), base.plusSeconds(8));
             assertThat(countExecLogs(jdbc, batchUuid)).isZero();
 
-            ingestTemp(adminMvc, objectMapper, 65.0, "BAD", live.plusSeconds(1), live.plusSeconds(1));
-            ingestTemp(
-                    adminMvc,
-                    objectMapper,
-                    65.0,
-                    "GOOD",
-                    live.minusSeconds(120),
-                    live.plusSeconds(2));
+            ingestTemp(adminMvc, objectMapper, 65.0, "BAD", base.plusSeconds(9), base.plusSeconds(9));
+            ingestTemp(adminMvc, objectMapper, 65.0, "GOOD", base.plusSeconds(10), base.plusSeconds(10));
             assertThat(countExecLogs(jdbc, batchUuid)).isZero();
 
-            Instant ramp = Instant.now();
-            for (int i = 0; i < 8; i++) {
-                Instant ts = ramp.plusSeconds(i);
-                ingestTemp(adminMvc, objectMapper, 62.0 + i, "GOOD", ts, ts);
-                await().pollDelay(Duration.ofMillis(250)).until(() -> true);
-            }
-            awaitExecLogCount(jdbc, batchUuid, 1, Duration.ofSeconds(25));
+            Instant dwellStart = base.plusSeconds(11);
+            ingestLinearRamp(adminMvc, 62.0, 1.0, dwellStart, 12);
+            Instant dwellTail = Instant.now();
+            ingestTemp(adminMvc, objectMapper, 73.0, "GOOD", dwellTail, dwellTail);
+            awaitExecLogCount(jdbc, batchUuid, 1, Duration.ofSeconds(10), batchSignalEngine);
             assertThat(countExecLogsWithOutcome(jdbc, batchUuid, "SHADOW_MATCHED")).isEqualTo(1);
 
-            Instant more = Instant.now();
-            for (int i = 0; i < 6; i++) {
-                Instant ts = more.plusSeconds(i);
-                ingestTemp(adminMvc, objectMapper, 70.0, "GOOD", ts, ts);
-                await().pollDelay(Duration.ofMillis(200)).until(() -> true);
-            }
-            await().atMost(Duration.ofSeconds(10)).until(() -> countExecLogs(jdbc, batchUuid) == 1);
+            Instant cooldownStart = Instant.now().minusSeconds(5);
+            ingestLinearRamp(adminMvc, 70.0, 1.0, cooldownStart, 6);
+            await().atMost(Duration.ofSeconds(8)).until(() -> countExecLogs(jdbc, batchUuid) == 1);
 
             assertThat(countProposals(jdbc, batchUuid, "PENDING")).isZero();
             assertThat(countAuditLogs(jdbc)).isZero();

@@ -72,3 +72,83 @@ groups:
           severity: critical
         annotations:
           summary: "Central MQTT client disconnected"
+
+  - name: smart-factory-m67
+    rules:
+      - alert: RecipeAutoCircuitTripped
+        expr: >-
+          (increase(recipe_auto_circuit_trips_total[5m]) > 0)
+          or (recipe_auto_circuit_trips_total > 0 unless recipe_auto_circuit_trips_total offset 5m)
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AUTO_COMMAND circuit breaker tripped for {{ $labels.site_id }}/{{ $labels.line_id }}"
+
+      - alert: RecipeDerivativeWindowResetsHigh
+        expr: sum by (site_id, line_id) (increase(recipe_derivative_window_resets_total[5m])) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated derivative window resets on {{ $labels.site_id }}/{{ $labels.line_id }} (check deadband/noise/gaps)"
+
+      - alert: RecipeAutoCommandsBlockedSpike
+        expr: >-
+          sum by (site_id, line_id, outcome) (
+            increase(recipe_rule_triggers_total{mode="AUTO_COMMAND",outcome=~"BLOCKED_.*|AUTO_REJECTED_COMMAND"}[10m])
+          ) >= 3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Repeated AUTO_COMMAND blocks ({{ $labels.outcome }}) on {{ $labels.site_id }}/{{ $labels.line_id }}"
+
+      - alert: BatchAiInferenceP95High
+        expr: >-
+          histogram_quantile(
+            0.95,
+            sum by (le, provider) (rate(batchai_inference_duration_seconds_bucket[5m]))
+          ) > 12
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Batch AI p95 inference latency exceeds 12s (near 15s read timeout) for provider {{ $labels.provider }}"
+
+      - alert: BatchAiInferenceTimeouts
+        expr: >-
+          (sum by (provider) (increase(batchai_inference_duration_seconds_count{status="TIMEOUT"}[10m])) > 0)
+          or (
+            sum by (provider) (batchai_inference_duration_seconds_count{status="TIMEOUT"}) > 0
+            unless sum by (provider) (batchai_inference_duration_seconds_count{status="TIMEOUT"} offset 10m)
+          )
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Batch AI inference timeouts detected for provider {{ $labels.provider }}"
+
+      - alert: BatchAiSuggestionFailuresHigh
+        expr: >-
+          sum by (provider) (
+            increase(batchai_suggestions_total{outcome=~"TIMEOUT|PROVIDER_UNAVAILABLE|MALFORMED_OUTPUT|CIRCUIT_OPEN|ERROR"}[10m])
+          ) >= 3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated Batch AI suggestion failures for provider {{ $labels.provider }}"
+
+      - alert: BatchAiSafetyConcernDismissals
+        expr: >-
+          (sum by (site_id, line_id) (increase(batchai_suggestion_disposition_total{disposition="REJECTED",reason="SAFETY_CONCERN"}[15m])) > 0)
+          or (
+            sum by (site_id, line_id) (batchai_suggestion_disposition_total{disposition="REJECTED",reason="SAFETY_CONCERN"}) > 0
+            unless sum by (site_id, line_id) (batchai_suggestion_disposition_total{disposition="REJECTED",reason="SAFETY_CONCERN"} offset 15m)
+          )
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Operator dismissed AI suggestion for SAFETY_CONCERN on {{ $labels.site_id }}/{{ $labels.line_id }}"

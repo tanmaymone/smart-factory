@@ -12,6 +12,7 @@ import com.factory.central.cache.TagFreshness;
 import com.factory.central.ingestion.TelemetrySampleEvent;
 import com.factory.central.ingestion.TelemetrySampleListener;
 import com.factory.central.recipe.RecipeIdGenerator;
+import com.factory.central.recipe.RecipeMetrics;
 import com.factory.central.recipe.RecipeProperties;
 import com.factory.central.recipe.domain.BatchRun;
 import com.factory.central.recipe.domain.BatchRunStatus;
@@ -68,6 +69,7 @@ public class BatchSignalEngine
     private final RuleEvalTaskFactory ruleEvalTaskFactory;
     private final RecipeRuleEvalDispatcher ruleEvalDispatcher;
     private final AutoCommandCircuitBreaker circuitBreaker;
+    private final RecipeMetrics recipeMetrics;
 
     private final ConcurrentHashMap<LineKey, ActiveBatchSignalContext> activeByLine = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ActiveBatchSignalContext> activeByBatchId = new ConcurrentHashMap<>();
@@ -93,7 +95,9 @@ public class BatchSignalEngine
             DwellEpochRegistry dwellEpochRegistry,
             RuleEvalTaskFactory ruleEvalTaskFactory,
             @Lazy RecipeRuleEvalDispatcher ruleEvalDispatcher,
-            AutoCommandCircuitBreaker circuitBreaker) {
+            AutoCommandCircuitBreaker circuitBreaker,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+                    RecipeMetrics recipeMetrics) {
         this.batchRepository = batchRepository;
         this.recipeRepository = recipeRepository;
         this.tagResolver = tagResolver;
@@ -111,6 +115,14 @@ public class BatchSignalEngine
         this.ruleEvalTaskFactory = ruleEvalTaskFactory;
         this.ruleEvalDispatcher = ruleEvalDispatcher;
         this.circuitBreaker = circuitBreaker;
+        this.recipeMetrics = recipeMetrics;
+    }
+
+    private void recordWindowResetIfPresent(String siteId, String lineId, String resetReason) {
+        if (recipeMetrics == null || resetReason == null || resetReason.isBlank()) {
+            return;
+        }
+        recipeMetrics.recordWindowReset(siteId, lineId, resetReason);
     }
 
     public long nextLifecycleSeq() {
@@ -190,6 +202,9 @@ public class BatchSignalEngine
         if (outcome.liveReplayIgnored()) {
             return;
         }
+        if (outcome.statusOrValidityChanged() && outcome.resetReason() != null) {
+            recordWindowResetIfPresent(ctx.siteId(), ctx.lineId(), outcome.resetReason());
+        }
         String quality = event.quality() == null ? "" : event.quality().trim().toUpperCase();
         if ("BAD".equals(quality) || "UNCERTAIN".equals(quality)) {
             dwellEpochRegistry.resetTagDwell(key, event.tagCode());
@@ -250,7 +265,9 @@ public class BatchSignalEngine
             dwellEpochRegistry.resetLineDwell(new LineKey(ctx.siteId(), ctx.lineId()));
             boolean any = false;
             for (TagSignalWindow w : ctx.windows().values()) {
-                w.applyEdgeOrStale(reason, true);
+                if (w.applyEdgeOrStale(reason, true)) {
+                    recordWindowResetIfPresent(ctx.siteId(), ctx.lineId(), reason);
+                }
                 maybePersist(ctx, w);
                 any = true;
             }
@@ -287,7 +304,9 @@ public class BatchSignalEngine
         if (w == null) {
             return;
         }
-        w.resetInPlace("TAG_NOT_ACTIVE");
+        if (w.resetInPlace("TAG_NOT_ACTIVE")) {
+            recordWindowResetIfPresent(ctx.siteId(), ctx.lineId(), "TAG_NOT_ACTIVE");
+        }
         maybePersist(ctx, w);
         lastSseMs.remove(ctx.batchRunId());
         emitFullBatch(ctx);
@@ -333,7 +352,9 @@ public class BatchSignalEngine
 
     private void resetAllTags(ActiveBatchSignalContext ctx, String reason, boolean emit) {
         for (TagSignalWindow w : ctx.windows().values()) {
-            w.resetInPlace(reason);
+            if (w.resetInPlace(reason)) {
+                recordWindowResetIfPresent(ctx.siteId(), ctx.lineId(), reason);
+            }
             maybePersist(ctx, w);
         }
         if (emit) {

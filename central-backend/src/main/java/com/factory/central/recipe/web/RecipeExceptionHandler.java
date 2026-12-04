@@ -23,7 +23,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
             BatchRunController.class,
             RecipeRuleController.class,
             AutomationPolicyController.class,
-            BatchAutomationController.class
+            BatchAutomationController.class,
+            RecipeBacktestController.class
         })
 public class RecipeExceptionHandler {
 

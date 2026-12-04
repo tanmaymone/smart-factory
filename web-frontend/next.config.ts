@@ -52,6 +52,26 @@ const nextConfig: NextConfig = {
         source: "/api/logbook/:path*",
         destination: `${backendOrigin}/api/logbook/:path*`,
       },
+      {
+        source: "/api/recipes",
+        destination: `${backendOrigin}/api/recipes`,
+      },
+      {
+        source: "/api/recipes/:path*",
+        destination: `${backendOrigin}/api/recipes/:path*`,
+      },
+      {
+        source: "/api/batches",
+        destination: `${backendOrigin}/api/batches`,
+      },
+      {
+        source: "/api/batches/:path*",
+        destination: `${backendOrigin}/api/batches/:path*`,
+      },
+      {
+        source: "/api/batch-ai/:path*",
+        destination: `${backendOrigin}/api/batch-ai/:path*`,
+      },
     ];
   },
 };

@@ -60,7 +60,17 @@ public final class TagSignalWindow {
         return snapshot;
     }
 
-    public record IngestOutcome(boolean statusOrValidityChanged, boolean liveReplayIgnored) {}
+    public static final IngestGuardrails HISTORICAL_ONLINE =
+            new IngestGuardrails(true, null, false, null);
+
+    public record IngestOutcome(boolean statusOrValidityChanged, boolean liveReplayIgnored, String resetReason) {}
+
+    public synchronized IngestOutcome ingestHistorical(Instant eventTime, Double numericValue, String quality) {
+        Object value = numericValue;
+        TelemetrySampleEvent event = new TelemetrySampleEvent(
+                "", "", tagCode, value, quality, eventTime, eventTime);
+        return ingest(event, HISTORICAL_ONLINE);
+    }
 
     public synchronized IngestOutcome ingest(TelemetrySampleEvent event, IngestGuardrails guardrails) {
         long skewMs = Duration.between(event.sourceTimestamp(), event.ingestedAt()).toMillis();
@@ -69,34 +79,37 @@ public final class TagSignalWindow {
             lastReplayAt = event.sourceTimestamp();
             if (samples.isEmpty()) {
                 snapshot = emptySnapshot(SignalStatus.REPLAY, false, "REPLAY_BACKLOG");
-                return new IngestOutcome(true, true);
+                return new IngestOutcome(true, true, "REPLAY_BACKLOG");
             }
-            return new IngestOutcome(false, true);
+            return new IngestOutcome(false, true, null);
         }
         if (skewMs < -maxFutureSkewMs) {
-            return new IngestOutcome(false, true);
+            return new IngestOutcome(false, true, null);
         }
 
         if (!guardrails.edgeOnline()) {
-            clearSamples(SignalStatus.STALE, false, guardrails.edgeResetReason());
-            return new IngestOutcome(true, false);
+            String reason = guardrails.edgeResetReason();
+            clearSamples(SignalStatus.STALE, false, reason);
+            return new IngestOutcome(true, false, reason);
         }
         if (guardrails.tagStale()) {
-            clearSamples(SignalStatus.STALE, false, guardrails.tagStaleReason());
-            return new IngestOutcome(true, false);
+            String reason = guardrails.tagStaleReason();
+            clearSamples(SignalStatus.STALE, false, reason);
+            return new IngestOutcome(true, false, reason);
         }
 
         if (!QualityGate.requireGood(event.quality())) {
             String q = event.quality() == null || event.quality().isBlank()
                     ? "UNKNOWN"
                     : event.quality().trim().toUpperCase();
-            clearSamples(SignalStatus.RESET, false, "QUALITY_" + q);
-            return new IngestOutcome(true, false);
+            String reason = "QUALITY_" + q;
+            clearSamples(SignalStatus.RESET, false, reason);
+            return new IngestOutcome(true, false, reason);
         }
         Double numeric = coerceNumeric(event.value());
         if (numeric == null) {
             clearSamples(SignalStatus.RESET, false, "NON_FINITE_VALUE");
-            return new IngestOutcome(true, false);
+            return new IngestOutcome(true, false, "NON_FINITE_VALUE");
         }
 
         SignalStatus priorStatus = snapshot.status();
@@ -108,7 +121,7 @@ public final class TagSignalWindow {
 
         if (lastSampleAt != null) {
             if (sourceTimestamp.isBefore(lastSampleAt)) {
-                return new IngestOutcome(false, false);
+                return new IngestOutcome(false, false, null);
             } else if (sourceTimestamp.equals(lastSampleAt)) {
                 if (!samples.isEmpty()) {
                     RollingOlsEstimator.SamplePoint tail = samples.removeLast();
@@ -117,7 +130,7 @@ public final class TagSignalWindow {
                     replacedTail = true;
                 } else if (lastIngestedAt != null
                         && Duration.between(lastIngestedAt, event.ingestedAt()).toMillis() > maxGapMs) {
-                    return new IngestOutcome(false, false);
+                    return new IngestOutcome(false, false, null);
                 }
             } else if (!samples.isEmpty()
                     && Duration.between(lastSampleAt, sourceTimestamp).toMillis() > maxGapMs) {
@@ -166,26 +179,38 @@ public final class TagSignalWindow {
         }
 
         boolean changed = priorStatus != snapshot.status() || priorValid != snapshot.valid();
-        return new IngestOutcome(changed, false);
+        String resetReason = gapReset ? "MAX_GAP_EXCEEDED" : snapshot.resetReason();
+        if (!changed && resetReason == null && snapshot.status() == SignalStatus.RESET) {
+            resetReason = snapshot.resetReason();
+        }
+        return new IngestOutcome(changed, false, resetReason);
     }
 
-    public synchronized void applyReadTimeGapExpiry(Instant now, long maxGapMs) {
+    public synchronized boolean applyReadTimeGapExpiry(Instant now) {
+        return applyReadTimeGapExpiry(now, maxGapMs);
+    }
+
+    public synchronized boolean applyReadTimeGapExpiry(Instant now, long gapMs) {
         if (samples.isEmpty() || lastIngestedAt == null) {
-            return;
+            return false;
         }
-        if (Duration.between(lastIngestedAt, now).toMillis() > maxGapMs) {
+        if (Duration.between(lastIngestedAt, now).toMillis() > gapMs) {
             samples.clear();
             rebuildSnapshot(SignalStatus.RESET, false, "MAX_GAP_EXCEEDED", 0);
+            return true;
         }
+        return false;
     }
 
-    public synchronized void applyEdgeOrStale(String resetReason, boolean stale) {
+    public synchronized boolean applyEdgeOrStale(String resetReason, boolean stale) {
         clearSamples(stale ? SignalStatus.STALE : SignalStatus.RESET, false, resetReason);
+        return true;
     }
 
-    public synchronized void resetInPlace(String resetReason) {
+    public synchronized boolean resetInPlace(String resetReason) {
         samples.clear();
         rebuildSnapshot(SignalStatus.RESET, false, resetReason, 0);
+        return true;
     }
 
     private void clearSamples(SignalStatus status, boolean valid, String reason) {

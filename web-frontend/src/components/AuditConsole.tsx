@@ -57,6 +57,7 @@ export function AuditConsole() {
   const defaults = defaultAuditFilters();
   const [tagCode, setTagCode] = useState(defaults.tagCode);
   const [statusFilter, setStatusFilter] = useState(defaults.status);
+  const [originType, setOriginType] = useState(defaults.originType);
   const [actor, setActor] = useState(defaults.actor);
   const [datePreset, setDatePreset] = useState<AuditDatePreset>(defaults.datePreset);
   const [customFrom, setCustomFrom] = useState(defaults.customFrom);
@@ -81,6 +82,7 @@ export function AuditConsole() {
     () => ({
       tagCode,
       status: statusFilter,
+      originType,
       actor,
       datePreset,
       customFrom,
@@ -94,6 +96,7 @@ export function AuditConsole() {
     lineId: selection.lineId,
     tagCode: tagCode.trim() || undefined,
     status: statusFilter || undefined,
+    originType: originType || undefined,
     requestedBy: actor.trim() || undefined,
     createdFrom: dateRange.createdFrom,
     createdTo: dateRange.createdTo,
@@ -137,6 +140,7 @@ export function AuditConsole() {
     selection.lineId,
     tagCode,
     statusFilter,
+    originType,
     actor,
     datePreset,
     customFrom,
@@ -165,6 +169,7 @@ export function AuditConsole() {
   const applyFilters = (next: {
     tagCode?: string;
     status?: string;
+    originType?: string;
     actor?: string;
     datePreset?: AuditDatePreset;
     customFrom?: string;
@@ -172,6 +177,7 @@ export function AuditConsole() {
   }) => {
     const nextTag = next.tagCode ?? tagCode;
     const nextStatus = next.status ?? statusFilter;
+    const nextOrigin = next.originType ?? originType;
     const nextActor = next.actor ?? actor;
     const nextPreset = next.datePreset ?? datePreset;
     const nextCustomFrom = next.customFrom ?? customFrom;
@@ -186,12 +192,14 @@ export function AuditConsole() {
       ...buildQuery(page),
       tagCode: nextTag.trim() || undefined,
       status: nextStatus || undefined,
+      originType: nextOrigin || undefined,
       requestedBy: nextActor.trim() || undefined,
       createdFrom: nextRange.createdFrom,
       createdTo: nextRange.createdTo,
     });
     setTagCode(nextTag);
     setStatusFilter(nextStatus);
+    setOriginType(nextOrigin);
     setActor(nextActor);
     setDatePreset(nextPreset);
     setCustomFrom(nextCustomFrom);
@@ -203,6 +211,7 @@ export function AuditConsole() {
     const fresh = defaultAuditFilters();
     setTagCode(fresh.tagCode);
     setStatusFilter(fresh.status);
+    setOriginType(fresh.originType);
     setActor(fresh.actor);
     setDatePreset(fresh.datePreset);
     setCustomFrom(fresh.customFrom);
@@ -277,12 +286,14 @@ export function AuditConsole() {
       <AuditFilters
         tagCode={tagCode}
         status={statusFilter}
+        originType={originType}
         actor={actor}
         datePreset={datePreset}
         customFrom={customFrom}
         customTo={customTo}
         onTagCodeChange={(value) => applyFilters({ tagCode: value })}
         onStatusChange={(value) => applyFilters({ status: value })}
+        onOriginTypeChange={(value) => applyFilters({ originType: value })}
         onActorChange={(value) => applyFilters({ actor: value })}
         onDatePresetChange={(value) => applyFilters({ datePreset: value })}
         onCustomFromChange={(value) => applyFilters({ customFrom: value })}
