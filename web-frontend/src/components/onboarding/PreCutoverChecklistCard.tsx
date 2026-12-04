@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { PreCutoverChecklistList } from "@/components/onboarding/PreCutoverChecklistList";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,10 +13,16 @@ import {
 } from "@/components/ui/dialog";
 import { fetchPreCutoverChecklist } from "@/lib/onboardingCatalogApi";
 import {
+  allItemsRequired,
   checklistProgress,
+  CHECKLIST_STEP_FILTER_KEY,
+  detectDefaultShell,
+  loadChecklistShellPreference,
   loadChecklistSignOff,
+  saveChecklistShellPreference,
   saveChecklistSignOff,
   type ChecklistFilterMode,
+  type ChecklistShell,
 } from "@/lib/preCutoverChecklist";
 import type { PreCutoverChecklistItem } from "@/lib/types";
 
@@ -28,6 +35,7 @@ export function PreCutoverChecklistCard({
   lineId: string;
   wizardStep: 1 | 2 | 3 | 4;
 }) {
+  const { state: authState } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inlineOpen, setInlineOpen] = useState(wizardStep === 4);
   const [loading, setLoading] = useState(true);
@@ -35,6 +43,8 @@ export function PreCutoverChecklistCard({
   const [items, setItems] = useState<PreCutoverChecklistItem[]>([]);
   const [signed, setSigned] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<ChecklistFilterMode>("all");
+  const [shell, setShell] = useState<ChecklistShell>("bash");
+  const [stepFilterOn, setStepFilterOn] = useState(false);
 
   useEffect(() => {
     if (wizardStep === 4) {
@@ -48,6 +58,17 @@ export function PreCutoverChecklistCard({
   useEffect(() => {
     setSigned(loadChecklistSignOff(siteId, lineId));
   }, [siteId, lineId]);
+
+  useEffect(() => {
+    const stored = loadChecklistShellPreference();
+    setShell(stored ?? detectDefaultShell());
+    try {
+      const stepPref = sessionStorage.getItem(CHECKLIST_STEP_FILTER_KEY);
+      if (stepPref === "1") setStepFilterOn(true);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -71,6 +92,8 @@ export function PreCutoverChecklistCard({
   }, []);
 
   const progress = useMemo(() => checklistProgress(items, signed), [items, signed]);
+  const actorId =
+    authState.status === "authenticated" ? authState.user.actorId : undefined;
 
   const toggleSignOff = (id: string, checked: boolean) => {
     setSigned((current) => {
@@ -80,7 +103,25 @@ export function PreCutoverChecklistCard({
     });
   };
 
+  const onShellChange = (next: ChecklistShell) => {
+    setShell(next);
+    saveChecklistShellPreference(next);
+  };
+
+  const onStepFilterChange = (on: boolean) => {
+    setStepFilterOn(on);
+    try {
+      sessionStorage.setItem(CHECKLIST_STEP_FILTER_KEY, on ? "1" : "0");
+    } catch {
+      // ignore
+    }
+  };
+
   const progressLabel = `Pre-cutover checklist · ${progress.checked} / ${progress.total} verified`;
+  const requiredLine =
+    allItemsRequired(items) && items.length > 0
+      ? `${items.length} required checks`
+      : "Five domains to verify before production cutover.";
 
   const listProps = {
     items,
@@ -90,6 +131,14 @@ export function PreCutoverChecklistCard({
     onToggle: toggleSignOff,
     loading,
     error,
+    siteId,
+    shell,
+    onShellChange,
+    wizardStep,
+    stepFilterOn,
+    onStepFilterChange,
+    actorId,
+    onResetSignOff: () => setSigned({}),
   };
 
   const showInline = wizardStep === 4 && inlineOpen;
@@ -122,8 +171,8 @@ export function PreCutoverChecklistCard({
           )}
         </div>
         {showInline ? (
-          <div className="mt-4 flex flex-col gap-4">
-            <PreCutoverChecklistList {...listProps} />
+          <div className="mt-4 flex min-h-[24rem] flex-col">
+            <PreCutoverChecklistList {...listProps} variant="inline" showFooter />
           </div>
         ) : null}
         {showSlimOnly && wizardStep < 4 ? (
@@ -132,14 +181,12 @@ export function PreCutoverChecklistCard({
       </section>
 
       <Dialog open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <DialogContent className="left-auto right-0 top-0 h-full max-h-full w-[min(100%,28rem)] max-w-none translate-x-0 translate-y-0 flex-col rounded-none rounded-l-lg border-border">
-          <DialogHeader>
+        <DialogContent className="left-auto right-0 top-0 flex h-full max-h-full w-[min(100%,40rem)] max-w-none translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none rounded-l-lg border-border sm:max-w-[40rem]">
+          <DialogHeader className="shrink-0">
             <DialogTitle>{progressLabel}</DialogTitle>
-            <DialogDescription>Five domains to verify before production cutover.</DialogDescription>
+            <DialogDescription>{requiredLine}</DialogDescription>
           </DialogHeader>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
-            <PreCutoverChecklistList {...listProps} />
-          </div>
+          <PreCutoverChecklistList {...listProps} variant="drawer" showFooter />
         </DialogContent>
       </Dialog>
     </>
