@@ -1,10 +1,15 @@
 package com.factory.central.ingestion;
 
+import com.factory.central.cache.AlarmSeverity;
 import com.factory.central.cache.LatestTagCache;
 import com.factory.central.cache.LatestTagState;
+import com.factory.central.cache.StalenessProperties;
 import com.factory.central.registry.RegistryLivenessService;
 import com.factory.central.registry.TagMapping;
 import com.factory.central.registry.TagMappingRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -21,19 +26,22 @@ public class LatestTagCacheHydrationService {
     private final TelemetryHistoryRepository historyRepository;
     private final TagMappingRepository tagMappingRepository;
     private final RegistryLivenessService livenessService;
-    private final AlarmEvaluator alarmEvaluator;
+    private final StalenessProperties stalenessProperties;
+    private final Clock clock;
 
     public LatestTagCacheHydrationService(
             LatestTagCache latestTagCache,
             TelemetryHistoryRepository historyRepository,
             TagMappingRepository tagMappingRepository,
             RegistryLivenessService livenessService,
-            AlarmEvaluator alarmEvaluator) {
+            StalenessProperties stalenessProperties,
+            Clock clock) {
         this.latestTagCache = latestTagCache;
         this.historyRepository = historyRepository;
         this.tagMappingRepository = tagMappingRepository;
         this.livenessService = livenessService;
-        this.alarmEvaluator = alarmEvaluator;
+        this.stalenessProperties = stalenessProperties;
+        this.clock = clock;
     }
 
     /**
@@ -61,10 +69,16 @@ public class LatestTagCacheHydrationService {
         if (liveTagCodes.isEmpty()) {
             return 0;
         }
+        Instant now = clock.instant();
+        long maxAgeMs = stalenessProperties.getTagStaleMs();
         List<TelemetryHistoryRow> latestRows = historyRepository.findLatestPerTag(site, line);
         int hydrated = 0;
         for (TelemetryHistoryRow row : latestRows) {
             if (!liveTagCodes.contains(row.tagCode())) {
+                continue;
+            }
+            long sampleAgeMs = Duration.between(row.time(), now).toMillis();
+            if (sampleAgeMs > maxAgeMs) {
                 continue;
             }
             TagMapping tag = tagMappingRepository
@@ -77,9 +91,12 @@ public class LatestTagCacheHydrationService {
                 continue;
             }
             Object value = resolveValue(row);
+            if (value == null) {
+                continue;
+            }
             String quality =
                     row.quality() == null || row.quality().isBlank() ? "GOOD" : row.quality().trim();
-            var evaluation = alarmEvaluator.evaluate(tag, value, quality);
+            // Display-only backfill: do not raise threshold alarms from aged DB rows.
             LatestTagState state = LatestTagState.initial(
                     site,
                     line,
@@ -87,8 +104,8 @@ public class LatestTagCacheHydrationService {
                     value,
                     quality,
                     row.time(),
-                    evaluation.severity(),
-                    evaluation.direction(),
+                    AlarmSeverity.NONE,
+                    null,
                     null,
                     null);
             latestTagCache.put(state);

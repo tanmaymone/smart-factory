@@ -1,5 +1,6 @@
 package com.factory.central.ingestion;
 
+import com.factory.central.cache.AlarmSeverity;
 import com.factory.central.cache.EdgeHealthCache;
 import com.factory.central.cache.EdgeHealthEvaluator;
 import com.factory.central.cache.EdgeHealthState;
@@ -51,17 +52,21 @@ public class TelemetryQueryService {
     public List<LatestTagStateResponse> latestResponses(String siteId, String lineId, String tagCode) {
         Instant now = clock.instant();
         cacheHydrationService.hydrateMissing(siteId, lineId, tagCode);
+        long tagStaleMs = stalenessProperties.getTagStaleMs();
         return livenessService
                 .filterLive(latestTagCache.find(siteId, lineId, tagCode))
                 .stream()
                 .map(state -> LatestTagStateResponse.from(state, freshnessFor(state, now)))
+                .map(response -> suppressAlarmsWhenAged(response, tagStaleMs))
                 .toList();
     }
 
     public List<LatestTagStateResponse> alarmResponses(String siteId, String lineId) {
         Instant now = clock.instant();
+        long tagStaleMs = stalenessProperties.getTagStaleMs();
         return livenessService.filterLive(latestTagCache.findAlarms(siteId, lineId)).stream()
                 .map(state -> LatestTagStateResponse.from(state, freshnessFor(state, now)))
+                .filter(response -> isAlarmSampleFresh(response, tagStaleMs))
                 .toList();
     }
 
@@ -80,6 +85,42 @@ public class TelemetryQueryService {
 
     private EdgeHealthView siteView(EdgeHealthState state, Instant now) {
         return EdgeHealthEvaluator.evaluateSite(state, now, stalenessProperties);
+    }
+
+    private static boolean isAlarmSampleFresh(LatestTagStateResponse response, long tagStaleMs) {
+        if (response.stale()) {
+            return false;
+        }
+        Long ageMs = response.ageMs();
+        return ageMs == null || ageMs <= tagStaleMs;
+    }
+
+    private static LatestTagStateResponse suppressAlarmsWhenAged(
+            LatestTagStateResponse response, long tagStaleMs) {
+        if (response.severity() == AlarmSeverity.NONE) {
+            return response;
+        }
+        Long ageMs = response.ageMs();
+        if (ageMs == null || ageMs <= tagStaleMs) {
+            return response;
+        }
+        return new LatestTagStateResponse(
+                response.siteId(),
+                response.lineId(),
+                response.tagCode(),
+                response.value(),
+                response.quality(),
+                response.timestamp(),
+                AlarmSeverity.NONE,
+                null,
+                false,
+                null,
+                null,
+                response.observedDataType(),
+                response.nodeWritable(),
+                response.ageMs(),
+                response.stale(),
+                response.staleReason());
     }
 
     private TagFreshness freshnessFor(LatestTagState state, Instant now) {
