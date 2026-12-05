@@ -28,6 +28,7 @@ public class TelemetryQueryService {
     private final StalenessProperties stalenessProperties;
     private final RegistryLivenessService livenessService;
     private final TelemetryHistoryRepository historyRepository;
+    private final LatestTagCacheHydrationService cacheHydrationService;
     private final Clock clock;
 
     public TelemetryQueryService(
@@ -36,18 +37,23 @@ public class TelemetryQueryService {
             StalenessProperties stalenessProperties,
             RegistryLivenessService livenessService,
             TelemetryHistoryRepository historyRepository,
+            LatestTagCacheHydrationService cacheHydrationService,
             Clock clock) {
         this.latestTagCache = latestTagCache;
         this.edgeHealthCache = edgeHealthCache;
         this.stalenessProperties = stalenessProperties;
         this.livenessService = livenessService;
         this.historyRepository = historyRepository;
+        this.cacheHydrationService = cacheHydrationService;
         this.clock = clock;
     }
 
     public List<LatestTagStateResponse> latestResponses(String siteId, String lineId, String tagCode) {
         Instant now = clock.instant();
-        return livenessService.filterLive(latestTagCache.find(siteId, lineId, tagCode)).stream()
+        cacheHydrationService.hydrateMissing(siteId, lineId, tagCode);
+        return livenessService
+                .filterLive(latestTagCache.find(siteId, lineId, tagCode))
+                .stream()
                 .map(state -> LatestTagStateResponse.from(state, freshnessFor(state, now)))
                 .toList();
     }

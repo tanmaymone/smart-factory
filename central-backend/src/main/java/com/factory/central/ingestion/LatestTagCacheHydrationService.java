@@ -1,0 +1,109 @@
+package com.factory.central.ingestion;
+
+import com.factory.central.cache.LatestTagCache;
+import com.factory.central.cache.LatestTagState;
+import com.factory.central.registry.RegistryLivenessService;
+import com.factory.central.registry.TagMapping;
+import com.factory.central.registry.TagMappingRepository;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+
+/**
+ * Fills in-memory latest cache from TimescaleDB when points are missing (e.g. after central restart
+ * while the edge holds deadband).
+ */
+@Service
+public class LatestTagCacheHydrationService {
+
+    private final LatestTagCache latestTagCache;
+    private final TelemetryHistoryRepository historyRepository;
+    private final TagMappingRepository tagMappingRepository;
+    private final RegistryLivenessService livenessService;
+    private final AlarmEvaluator alarmEvaluator;
+
+    public LatestTagCacheHydrationService(
+            LatestTagCache latestTagCache,
+            TelemetryHistoryRepository historyRepository,
+            TagMappingRepository tagMappingRepository,
+            RegistryLivenessService livenessService,
+            AlarmEvaluator alarmEvaluator) {
+        this.latestTagCache = latestTagCache;
+        this.historyRepository = historyRepository;
+        this.tagMappingRepository = tagMappingRepository;
+        this.livenessService = livenessService;
+        this.alarmEvaluator = alarmEvaluator;
+    }
+
+    /**
+     * @return number of cache entries added from history for this scope
+     */
+    public int hydrateMissing(String siteId, String lineId, String tagCode) {
+        if (siteId == null || siteId.isBlank() || lineId == null || lineId.isBlank()) {
+            return 0;
+        }
+        String site = siteId.trim();
+        String line = lineId.trim();
+        Set<String> liveTagCodes = new HashSet<>();
+        for (TagMapping tag : tagMappingRepository.findBySiteIdAndLineId(site, line)) {
+            if (!livenessService.isLive(tag)) {
+                continue;
+            }
+            if (tagCode != null && !tagCode.isBlank() && !tagCode.trim().equals(tag.getTagCode())) {
+                continue;
+            }
+            if (latestTagCache.get(site, line, tag.getTagCode()).isPresent()) {
+                continue;
+            }
+            liveTagCodes.add(tag.getTagCode());
+        }
+        if (liveTagCodes.isEmpty()) {
+            return 0;
+        }
+        List<TelemetryHistoryRow> latestRows = historyRepository.findLatestPerTag(site, line);
+        int hydrated = 0;
+        for (TelemetryHistoryRow row : latestRows) {
+            if (!liveTagCodes.contains(row.tagCode())) {
+                continue;
+            }
+            TagMapping tag = tagMappingRepository
+                    .findBySiteIdAndLineIdAndTagCode(site, line, row.tagCode())
+                    .orElse(null);
+            if (tag == null || !livenessService.isLive(tag)) {
+                continue;
+            }
+            if (latestTagCache.get(site, line, row.tagCode()).isPresent()) {
+                continue;
+            }
+            Object value = resolveValue(row);
+            String quality =
+                    row.quality() == null || row.quality().isBlank() ? "GOOD" : row.quality().trim();
+            var evaluation = alarmEvaluator.evaluate(tag, value, quality);
+            LatestTagState state = LatestTagState.initial(
+                    site,
+                    line,
+                    row.tagCode(),
+                    value,
+                    quality,
+                    row.time(),
+                    evaluation.severity(),
+                    evaluation.direction(),
+                    null,
+                    null);
+            latestTagCache.put(state);
+            hydrated++;
+        }
+        return hydrated;
+    }
+
+    private static Object resolveValue(TelemetryHistoryRow row) {
+        if (row.numericValue() != null) {
+            return row.numericValue();
+        }
+        if (row.booleanValue() != null) {
+            return row.booleanValue();
+        }
+        return row.stringValue();
+    }
+}
