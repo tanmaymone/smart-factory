@@ -1,9 +1,20 @@
-# Dev-only: approve COMMISSIONING on HOWRAH/MX-01 and start a batch for M6.8 UI smoke.
+# Dev-only (https://localhost): approve COMMISSIONING on HOWRAH/MX-01 and start a batch for M6.8 UI smoke.
+# Fresh DB: demo seed leaves COMMISSIONING in DRAFT as admin; recipe_version requires approved_by <> created_by,
+# so draft approval must run as a second enabled ONBOARDING_ADMIN (checker below).
 $ErrorActionPreference = "Stop"
 $Base = "https://localhost"
+$ApproverActorId = "checker@factory.local"
+$ApproverPassword = "admin-dev"
+$OperatorActorId = "m68-op@factory.local"
+$OperatorPassword = "m68-op-pass-1"
 $Tmp = $env:TEMP
 $Cookie = Join-Path $Tmp "sf-m68-smoke-cookies.txt"
 if (Test-Path $Cookie) { Remove-Item $Cookie -Force }
+
+$baseUri = [Uri]$Base
+if ($baseUri.Host -notin @("localhost", "127.0.0.1")) {
+    throw "Refusing to run against non-local host '$($baseUri.Host)'. Use https://localhost only."
+}
 
 function Write-JsonFile([string]$name, [string]$content) {
     $p = Join-Path $Tmp $name
@@ -32,9 +43,39 @@ function Invoke-SfApi {
     }
 }
 
-Write-Host "=== Login admin (RECIPE_APPROVE) ===" -ForegroundColor Cyan
-$loginFile = Write-JsonFile "sf-m68-login.json" '{"actorId":"admin@factory.local","password":"admin-dev"}'
-$null = Invoke-SfApi -Method POST -Path "/api/auth/login" -BodyFile $loginFile
+function Login-Admin {
+    Remove-Item $Cookie -Force -ErrorAction SilentlyContinue
+    $loginFile = Write-JsonFile "sf-m68-login.json" '{"actorId":"admin@factory.local","password":"admin-dev"}'
+    $null = Invoke-SfApi -Method POST -Path "/api/auth/login" -BodyFile $loginFile
+}
+
+function Ensure-SecondOnboardingAdmin {
+    $checkerJson = (@{
+        actorId     = $ApproverActorId
+        displayName = "Recipe Checker"
+        role        = "ONBOARDING_ADMIN"
+        password    = $ApproverPassword
+        enabled     = $true
+    } | ConvertTo-Json -Compress)
+    $checkerFile = Write-JsonFile "sf-m68-upsert-checker.json" $checkerJson
+    $null = Invoke-SfApi -Method POST -Path "/api/access/actors" -BodyFile $checkerFile
+}
+
+function Ensure-OperatorActor {
+    $opJson = (@{
+        actorId     = $OperatorActorId
+        displayName = "M68 Operator"
+        role        = "OPERATOR"
+        password    = $OperatorPassword
+        enabled     = $true
+    } | ConvertTo-Json -Compress)
+    $opFile = Write-JsonFile "sf-m68-upsert-op.json" $opJson
+    $null = Invoke-SfApi -Method POST -Path "/api/access/actors" -BodyFile $opFile
+}
+
+Write-Host "=== Login admin ===" -ForegroundColor Cyan
+Login-Admin
+Ensure-SecondOnboardingAdmin
 
 Write-Host "=== List recipes HOWRAH/MX-01 ===" -ForegroundColor Cyan
 $list = @(Invoke-SfApi -Path "/api/recipes?siteId=HOWRAH&lineId=MX-01").Where({ $_ -ne $null })
@@ -48,16 +89,16 @@ if ($approvedVersion) {
 } else {
     $draftVersion = $commissioning.versions | Where-Object { $_.status -eq "DRAFT" } | Select-Object -First 1
     if (-not $draftVersion) { throw "No DRAFT or APPROVED COMMISSIONING version." }
-    Write-Host "Approving draft $($draftVersion.id) as second admin (avoid self-approval)" -ForegroundColor Cyan
-    Remove-Item $Cookie -Force -ErrorAction SilentlyContinue
-    $approverLogin = Write-JsonFile "sf-m68-approver-login.json" '{"actorId":"guard-b@factory.local","password":"guard-b-pass-1"}'
-    $null = Invoke-SfApi -Method POST -Path "/api/auth/login" -BodyFile $approverLogin
-    $enableB = Write-JsonFile "sf-m68-enable-guard-b.json" '{"actorId":"guard-b@factory.local","displayName":"Guard B","role":"ONBOARDING_ADMIN","enabled":true}'
-    try {
-        $null = Invoke-SfApi -Method POST -Path "/api/access/actors" -BodyFile $enableB
-    } catch {
-        Write-Warning "Could not re-enable guard-b (approve may still work if already enabled): $_"
+    if ($draftVersion.createdBy -eq $ApproverActorId) {
+        throw "Draft created by $ApproverActorId; need a different approver than creator (DB approved_by <> created_by)."
     }
+    Write-Host "Approving draft $($draftVersion.id) as $ApproverActorId (maker-checker)" -ForegroundColor Cyan
+    Remove-Item $Cookie -Force -ErrorAction SilentlyContinue
+    $approverLogin = Write-JsonFile "sf-m68-approver-login.json" (@{
+        actorId   = $ApproverActorId
+        password  = $ApproverPassword
+    } | ConvertTo-Json -Compress)
+    $null = Invoke-SfApi -Method POST -Path "/api/auth/login" -BodyFile $approverLogin
     $approved = Invoke-SfApi -Method POST -Path "/api/recipes/versions/$($draftVersion.id)/approve" -BodyFile (Write-JsonFile "sf-m68-approve-empty.json" "{}")
     Write-Host "Approved v$($approved.versionNumber)"
     $recheck = @(Invoke-SfApi -Path "/api/recipes?siteId=HOWRAH&lineId=MX-01")
@@ -66,20 +107,24 @@ if ($approvedVersion) {
     if (-not $versionId) { throw "No APPROVED COMMISSIONING version after approve." }
 }
 
-Write-Host "=== Login operator for batch ===" -ForegroundColor Cyan
+Write-Host "=== Ensure operator + start batch ===" -ForegroundColor Cyan
+Login-Admin
+Ensure-OperatorActor
 Remove-Item $Cookie -Force -ErrorAction SilentlyContinue
-$opLogin = Write-JsonFile "sf-m68-op-login.json" '{"actorId":"handoff-op@factory.local","password":"handoff-op-1"}'
+$opLogin = Write-JsonFile "sf-m68-op-login.json" (@{
+    actorId  = $OperatorActorId
+    password = $OperatorPassword
+} | ConvertTo-Json -Compress)
 $null = Invoke-SfApi -Method POST -Path "/api/auth/login" -BodyFile $opLogin
 
-Write-Host "=== Create & start batch ===" -ForegroundColor Cyan
 $batchBody = @{
-    siteId = "HOWRAH"
-    lineId = "MX-01"
-    recipeVersionId = $versionId
-    batchCode = "M68-SMOKE-" + (Get-Date -Format "HHmmss")
-    startImmediately = $true
-    batchContext = @{}
-    notes = "M6.8 browser smoke"
+    siteId            = "HOWRAH"
+    lineId            = "MX-01"
+    recipeVersionId   = $versionId
+    batchCode         = "M68-SMOKE-" + (Get-Date -Format "HHmmss")
+    startImmediately  = $true
+    batchContext      = @{}
+    notes             = "M6.8 browser smoke"
 } | ConvertTo-Json -Compress
 $batchFile = Write-JsonFile "sf-m68-batch.json" $batchBody
 try {
