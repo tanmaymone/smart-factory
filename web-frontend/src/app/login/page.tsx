@@ -2,12 +2,19 @@ import { Suspense } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { LoginForm } from "@/components/LoginForm";
 import { LoginSparklesShell } from "@/components/LoginSparklesShell";
+import { GlowingStarsBackgroundCard } from "@/components/ui/glowing-stars";
+import { SCADA_GLOWING_STAR_PROPS } from "@/lib/scadaGlowingStars";
 
 export default function LoginPage() {
   return (
     <LoginSparklesShell>
-      <div className="rounded-md border border-border bg-card/90 p-6 backdrop-blur-sm">
-        <div className="mb-6 flex items-center gap-3">
+      <GlowingStarsBackgroundCard
+        layout="overlay-header"
+        className="rounded-md border border-border bg-card p-6"
+        illustrationClassName="h-32 w-full"
+        {...SCADA_GLOWING_STAR_PROPS}
+      >
+        <div className="relative mb-5 flex items-center gap-3 pb-1">
           <BrandLogo priority />
           <div>
             <p className="font-display text-xs uppercase tracking-[0.2em] text-muted-foreground">
@@ -18,10 +25,12 @@ export default function LoginPage() {
             </h1>
           </div>
         </div>
-        <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-          <LoginForm />
-        </Suspense>
-      </div>
+        <div className="rounded-md border border-border bg-background p-4">
+          <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+            <LoginForm />
+          </Suspense>
+        </div>
+      </GlowingStarsBackgroundCard>
     </LoginSparklesShell>
   );
 }
