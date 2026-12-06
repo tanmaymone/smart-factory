@@ -2,6 +2,7 @@ package com.factory.central.access;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
@@ -61,6 +62,8 @@ public class ActorAdminService {
         ActorRole role = parseAssignableRole(roleRaw);
         boolean enabled = request.enabled() == null || request.enabled();
 
+        enforceAdminRetentionGuard(actorId, role, enabled);
+
         return actorRepository
                 .findById(actorId)
                 .map(existing -> updateExisting(existing, displayName, role, password, enabled))
@@ -112,6 +115,43 @@ public class ActorAdminService {
             authService.revokeSessionsForActor(existing.getActorId());
         }
         return new ActorUpsertResult(false, ActorResponse.from(actorRepository.save(existing)));
+    }
+
+    private void enforceAdminRetentionGuard(String normalizedActorId, ActorRole targetRole, boolean targetEnabled) {
+        if (targetEnabled && targetRole == ActorRole.ONBOARDING_ADMIN) {
+            return;
+        }
+
+        List<String> enabledAdminIds =
+                actorRepository.findEnabledIdsByRoleForUpdate(ActorRole.ONBOARDING_ADMIN.name());
+
+        ArrayList<AccessErrorResponse.FieldErrorDetail> fieldErrors = new ArrayList<>();
+        if (!targetEnabled) {
+            fieldErrors.add(new AccessErrorResponse.FieldErrorDetail("enabled", "cannot disable this onboarding admin"));
+        }
+        if (targetRole != ActorRole.ONBOARDING_ADMIN) {
+            fieldErrors.add(new AccessErrorResponse.FieldErrorDetail("role", "cannot change role off ONBOARDING_ADMIN"));
+        }
+        if (fieldErrors.isEmpty()) {
+            return;
+        }
+
+        if (enabledAdminIds.contains(normalizedActorId) && enabledAdminIds.size() <= 1) {
+            throw new AccessException(
+                    AccessErrorCode.LAST_ONBOARDING_ADMIN,
+                    "At least one enabled ONBOARDING_ADMIN is required",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    List.copyOf(fieldErrors));
+        }
+
+        String callerId = ActorContextHolder.current().actorId();
+        if (callerId != null && callerId.equals(normalizedActorId)) {
+            throw new AccessException(
+                    AccessErrorCode.SELF_LOCKOUT,
+                    "Another admin must disable or change the role of this account",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    List.copyOf(fieldErrors));
+        }
     }
 
     private static ActorRole parseAssignableRole(String roleRaw) {

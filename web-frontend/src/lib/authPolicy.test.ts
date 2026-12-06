@@ -3,6 +3,7 @@ import {
   canAdminLogbook,
   canApproveLogbookCorrection,
   canApproveRecipes,
+  canManageActors,
   canManageRegistry,
   canOperateBatchAi,
   canOperateBatches,
@@ -24,6 +25,8 @@ describe("SF-M42 auth policy", () => {
     expect(canWriteCommands("OPERATOR")).toBe(true);
     expect(canManageRegistry("OPERATOR")).toBe(false);
     expect(canManageRegistry("ONBOARDING_ADMIN")).toBe(true);
+    expect(canManageActors("OPERATOR")).toBe(false);
+    expect(canManageActors("ONBOARDING_ADMIN")).toBe(true);
     expect(canRunOnboardingProbe("SUPERVISOR")).toBe(false);
     expect(canRunOnboardingProbe("ONBOARDING_ADMIN")).toBe(true);
     expect(canReadConsole("VIEWER")).toBe(true);

@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   ConsoleHeader,
   ConsoleHeaderFallback,
@@ -20,6 +22,7 @@ import {
 import type { AccessActorResponse, ActorFieldCredentialsResponse } from "@/lib/logbookTypes";
 
 export function LogbookFieldAccessConsole() {
+  const searchParams = useSearchParams();
   const { catalog, catalogLoading, selection, replaceSelection } = useRegistryCatalogSelection();
   const { state } = useAuth();
   const role = state.status === "authenticated" ? state.user.role : null;
@@ -31,12 +34,21 @@ export function LogbookFieldAccessConsole() {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  const qs =
+    selection.siteId && selection.lineId
+      ? `?siteId=${encodeURIComponent(selection.siteId)}&lineId=${encodeURIComponent(selection.lineId)}`
+      : "";
+
   useEffect(() => {
     if (!admin) return;
     void listAccessActors()
-      .then(setActors)
+      .then((rows) => {
+        setActors(rows);
+        const preselect = searchParams.get("actorId")?.trim() ?? "";
+        if (preselect) setSelectedId(preselect);
+      })
       .catch((err) => setMessage(err instanceof Error ? err.message : "Failed to load actors"));
-  }, [admin]);
+  }, [admin, searchParams]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -106,6 +118,11 @@ export function LogbookFieldAccessConsole() {
       )}
       <ConsolePageTitle>Field access</ConsolePageTitle>
       <LogbookConsoleNav />
+      <p className="text-sm text-muted-foreground">
+        <Link href={`/access${qs}`} className="text-foreground underline-offset-2 hover:underline">
+          Create / manage actors
+        </Link>
+      </p>
       <label className="flex max-w-md flex-col gap-1 text-sm text-muted-foreground">
         Operator actor
         <select

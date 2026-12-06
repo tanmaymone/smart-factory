@@ -12,6 +12,8 @@ import {
   isConsoleNavActive,
   type ConsoleNavItem,
 } from "@/lib/consoleNav";
+import { useAuth } from "@/components/AuthProvider";
+import { canManageActors } from "@/lib/authPolicy";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "sf-console-sidebar-collapsed";
@@ -123,6 +125,9 @@ export function ConsoleSidebarFallback() {
 export function ConsoleSidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { state: authState } = useAuth();
+  const manageActors =
+    authState.status === "authenticated" && canManageActors(authState.user.role);
   const { collapsed, toggle } = useSidebarCollapsed();
   const siteId = searchParams.get("siteId")?.trim() ?? "";
   const lineId = searchParams.get("lineId")?.trim() ?? "";
@@ -165,6 +170,7 @@ export function ConsoleSidebar() {
               <div className="mx-auto h-px w-6 bg-border" aria-hidden />
             )}
             {group.items.map((item) => {
+              if (item.adminOnly && !manageActors) return null;
               const active = item.href
                 ? isConsoleNavActive(pathname, item.href)
                 : false;

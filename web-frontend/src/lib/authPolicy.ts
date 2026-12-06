@@ -8,6 +8,10 @@ export function canManageRegistry(role: ActorRole | null | undefined): boolean {
   return role === "ONBOARDING_ADMIN";
 }
 
+export function canManageActors(role: ActorRole | null | undefined): boolean {
+  return role === "ONBOARDING_ADMIN";
+}
+
 export function canRunOnboardingProbe(role: ActorRole | null | undefined): boolean {
   return role === "ONBOARDING_ADMIN";
 }

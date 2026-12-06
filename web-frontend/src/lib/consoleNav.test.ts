@@ -26,6 +26,14 @@ describe("SF-UX-NAV isConsoleNavActive", () => {
     expect(isConsoleNavActive("/round", "/logbook/monitor")).toBe(false);
   });
 
+  it("SF-M42 includes Access nav for onboarding admin only", () => {
+    const config = CONSOLE_NAV_GROUPS.find((g) => g.id === "configuration")?.items ?? [];
+    const access = config.find((e) => e.href === "/access");
+    expect(access?.label).toBe("Access");
+    expect(access?.adminOnly).toBe(true);
+    expect(isConsoleNavActive("/access", "/access")).toBe(true);
+  });
+
   it("SF-M66 includes Batches and Recipes nav entries", () => {
     const operations = CONSOLE_NAV_GROUPS.find((g) => g.id === "operations")?.items ?? [];
     const config = CONSOLE_NAV_GROUPS.find((g) => g.id === "configuration")?.items ?? [];

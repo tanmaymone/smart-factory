@@ -366,11 +366,7 @@ export async function deleteLogbookParameter(parameterId: string, signal?: Abort
   }
 }
 
-export async function listAccessActors(signal?: AbortSignal): Promise<AccessActorResponse[]> {
-  const response = await fetch("/api/access/actors", { ...fetchInit, signal });
-  if (!response.ok) throw new Error("Actors list failed");
-  return (await response.json()) as AccessActorResponse[];
-}
+export { listActors as listAccessActors } from "@/lib/accessApi";
 
 export async function fetchActorFieldCredentials(
   actorId: string,

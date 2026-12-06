@@ -4,6 +4,7 @@ import {
   ClipboardList,
   FileText,
   FlaskConical,
+  KeyRound,
   SlidersHorizontal,
   Tags,
   Waypoints,
@@ -15,6 +16,7 @@ export type ConsoleNavItem = {
   icon: LucideIcon;
   disabled?: boolean;
   disabledReason?: string;
+  adminOnly?: boolean;
 };
 
 export type ConsoleNavGroup = {
@@ -39,6 +41,7 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
     label: "Configuration",
     items: [
       { href: "/registry", label: "Tag Registry", icon: Tags },
+      { href: "/access", label: "Access", icon: KeyRound, adminOnly: true },
       { href: "/onboarding", label: "Onboarding", icon: Waypoints },
       { href: "/recipes", label: "Recipes", icon: SlidersHorizontal },
     ],

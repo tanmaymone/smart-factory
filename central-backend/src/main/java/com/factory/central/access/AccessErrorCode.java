@@ -14,6 +14,8 @@ public final class AccessErrorCode {
     public static final String SITE_NOT_FOUND = "SITE_NOT_FOUND";
     public static final String CREDENTIAL_NOT_FOUND = "CREDENTIAL_NOT_FOUND";
     public static final String CSRF_TOKEN_INVALID = "CSRF_TOKEN_INVALID";
+    public static final String LAST_ONBOARDING_ADMIN = "LAST_ONBOARDING_ADMIN";
+    public static final String SELF_LOCKOUT = "SELF_LOCKOUT";
 
     private AccessErrorCode() {}
 }

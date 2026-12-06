@@ -16,8 +16,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.eclipse.paho.client.mqttv3.IMqttMessageListener;
 import org.eclipse.paho.client.mqttv3.MqttClient;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
@@ -50,6 +56,8 @@ class ActorAccessIT {
     private static final String OPERATOR_PASSWORD = "operator-pass";
     private static final String PLANT_OP_PASSWORD = "plant-op-pass";
     private static final String PLANT_SUP_PASSWORD = "plant-sup-pass";
+    private static final String ADMIN_B_ID = "admin-b@factory.com";
+    private static final String ADMIN_B_PASSWORD = "admin-b-pass-1";
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
@@ -93,6 +101,254 @@ class ActorAccessIT {
 
     @Autowired
     private CommandAuditLogRepository auditLogRepository;
+
+    @Autowired
+    private AuthSessionRepository sessionRepository;
+
+    @Test
+    void actorUpsertRevokesSessionsAndEnforcesAdminGuards() throws Exception {
+        try {
+        Cookie adminCookie = AuthTestSupport.adminSession(mockMvc);
+        long actorCountBefore = actorRepository.count();
+
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"%s","displayName":"Admin B","role":"ONBOARDING_ADMIN","password":"%s"}
+                                """
+                                        .formatted(ADMIN_B_ID, ADMIN_B_PASSWORD)))
+                .andExpect(status().isCreated());
+
+        Cookie adminBCookie = AuthTestSupport.login(mockMvc, ADMIN_B_ID, ADMIN_B_PASSWORD);
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"victim@factory.com","displayName":"Victim","role":"OPERATOR","password":"victim-pass-1"}
+                                """))
+                .andExpect(status().isCreated());
+
+        Cookie victimCookie = AuthTestSupport.login(mockMvc, "victim@factory.com", "victim-pass-1");
+
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"victim@factory.com","displayName":"Victim","role":"OPERATOR","password":"rotated-pass-9"}
+                                """))
+                .andExpect(status().isOk());
+
+        assertThat(actorRepository.count()).isEqualTo(actorCountBefore + 2);
+        ActorEntity victim = actorRepository.findById("victim@factory.com").orElseThrow();
+        assertThat(passwordEncoder.matches("rotated-pass-9", victim.getPasswordHash())).isTrue();
+        assertThat(sessionRepository.findAll().stream()
+                        .filter(s -> "victim@factory.com".equals(s.getActorId()))
+                        .allMatch(s -> s.getRevokedAt() != null))
+                .isTrue();
+
+        mockMvc.perform(get("/api/auth/me").cookie(victimCookie)).andExpect(status().isUnauthorized());
+
+        Cookie victimCookie2 = AuthTestSupport.login(mockMvc, "victim@factory.com", "rotated-pass-9");
+
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"victim@factory.com","displayName":"Victim","role":"OPERATOR","enabled":false}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/auth/me").cookie(victimCookie2)).andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"victim@factory.com","password":"rotated-pass-9"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"));
+
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"%s","displayName":"Admin B","role":"ONBOARDING_ADMIN","enabled":false}
+                                """
+                                        .formatted(ADMIN_B_ID)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/auth/me").cookie(adminBCookie)).andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"%s","displayName":"Test Admin","role":"SUPERVISOR","enabled":true}
+                                """
+                                        .formatted(AuthTestSupport.ADMIN_ID)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("LAST_ONBOARDING_ADMIN"));
+
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"%s","displayName":"Test Admin","role":"ONBOARDING_ADMIN","enabled":false}
+                                """
+                                        .formatted(AuthTestSupport.ADMIN_ID)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("LAST_ONBOARDING_ADMIN"));
+
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"%s","displayName":"Admin B","role":"ONBOARDING_ADMIN","password":"%s","enabled":true}
+                                """
+                                        .formatted(ADMIN_B_ID, ADMIN_B_PASSWORD)))
+                .andExpect(status().isOk());
+
+        Cookie adminBCookie2 = AuthTestSupport.login(mockMvc, ADMIN_B_ID, ADMIN_B_PASSWORD);
+
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminBCookie2)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"%s","displayName":"Admin B","role":"ONBOARDING_ADMIN","enabled":false}
+                                """
+                                        .formatted(ADMIN_B_ID)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("SELF_LOCKOUT"));
+
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminBCookie2)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"%s","displayName":"Admin B","role":"SUPERVISOR","enabled":true}
+                                """
+                                        .formatted(ADMIN_B_ID)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("SELF_LOCKOUT"));
+
+        mockMvc.perform(post("/api/access/actors")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"actorId":"%s","displayName":"Admin B","role":"SUPERVISOR","enabled":true}
+                                """
+                                        .formatted(ADMIN_B_ID)))
+                .andExpect(status().isOk());
+
+        AtomicInteger okCount = new AtomicInteger();
+        AtomicInteger lastAdminCount = new AtomicInteger();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            AuthTestSupport.seedActor(
+                    actorRepository,
+                    passwordEncoder,
+                    "race-a@factory.com",
+                    "Race A",
+                    ActorRole.ONBOARDING_ADMIN,
+                    "race-a-pass-1");
+            AuthTestSupport.seedActor(
+                    actorRepository,
+                    passwordEncoder,
+                    "race-b@factory.com",
+                    "Race B",
+                    ActorRole.ONBOARDING_ADMIN,
+                    "race-b-pass-1");
+            for (ActorEntity actor : actorRepository.findAll()) {
+                if (actor.getRole() == ActorRole.ONBOARDING_ADMIN
+                        && !"race-a@factory.com".equals(actor.getActorId())
+                        && !"race-b@factory.com".equals(actor.getActorId())) {
+                    actor.setEnabled(false);
+                    actorRepository.save(actor);
+                }
+            }
+
+            Cookie cookieRaceA = AuthTestSupport.login(mockMvc, "race-a@factory.com", "race-a-pass-1");
+            Cookie cookieRaceB = AuthTestSupport.login(mockMvc, "race-b@factory.com", "race-b-pass-1");
+
+            Future<?> f1 = pool.submit(() -> {
+                try {
+                    int status = mockMvc.perform(post("/api/access/actors")
+                                    .cookie(cookieRaceA)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            """
+                                            {"actorId":"race-b@factory.com","displayName":"Race B","role":"ONBOARDING_ADMIN","enabled":false}
+                                            """))
+                            .andReturn()
+                            .getResponse()
+                            .getStatus();
+                    if (status == 200) {
+                        okCount.incrementAndGet();
+                    } else if (status == 422) {
+                        lastAdminCount.incrementAndGet();
+                    }
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            Future<?> f2 = pool.submit(() -> {
+                try {
+                    int status = mockMvc.perform(post("/api/access/actors")
+                                    .cookie(cookieRaceB)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            """
+                                            {"actorId":"race-a@factory.com","displayName":"Race A","role":"ONBOARDING_ADMIN","enabled":false}
+                                            """))
+                            .andReturn()
+                            .getResponse()
+                            .getStatus();
+                    if (status == 200) {
+                        okCount.incrementAndGet();
+                    } else if (status == 422) {
+                        lastAdminCount.incrementAndGet();
+                    }
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            f1.get(30, TimeUnit.SECONDS);
+            f2.get(30, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(okCount.get()).isEqualTo(1);
+        assertThat(lastAdminCount.get()).isEqualTo(1);
+        long enabledRaceAdmins =
+                actorRepository.findAll().stream()
+                        .filter(a -> a.getRole() == ActorRole.ONBOARDING_ADMIN && a.isEnabled())
+                        .filter(a -> "race-a@factory.com".equals(a.getActorId())
+                                || "race-b@factory.com".equals(a.getActorId()))
+                        .count();
+        assertThat(enabledRaceAdmins).isEqualTo(1);
+        } finally {
+            actorRepository
+                    .findById(AuthTestSupport.ADMIN_ID)
+                    .ifPresent(bootstrap -> {
+                        bootstrap.setRole(ActorRole.ONBOARDING_ADMIN);
+                        bootstrap.setEnabled(true);
+                        actorRepository.save(bootstrap);
+                    });
+        }
+    }
 
     @Test
     void enforcesRolesAndDerivesAuditIdentity() throws Exception {
