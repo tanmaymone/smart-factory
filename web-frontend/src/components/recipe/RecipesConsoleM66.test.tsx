@@ -3,7 +3,13 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecipesConsole } from "@/components/recipe/RecipesConsole";
-import { validateAutoCommandLimits, validateRuleCondition, createPredicateCondition } from "@/lib/recipeRuleAst";
+import {
+  validateAutoCommandLimits,
+  validateDwellCooldown,
+  validateRuleCondition,
+  createPredicateCondition,
+} from "@/lib/recipeRuleAst";
+import { RecipeVersionDetailPanel } from "@/components/recipe/RecipeVersionDetailPanel";
 import type { RecipeVersionDetailResponse } from "@/lib/recipeTypes";
 
 const fetchMock = vi.fn();
@@ -107,6 +113,12 @@ describe("SF-M66-01 recipes console", () => {
     expect(validateRuleCondition(predicate).length).toBe(0);
   });
 
+  it("SF-M66-01 rejects negative dwell/cooldown", () => {
+    expect(validateDwellCooldown(-1, 0).length).toBeGreaterThan(0);
+    expect(validateDwellCooldown(0, -1).length).toBeGreaterThan(0);
+    expect(validateDwellCooldown(0, 0).length).toBe(0);
+  });
+
   it("SF-M66-01 gates self-approval on approve button", () => {
     const version: RecipeVersionDetailResponse = {
       id: "v1",
@@ -141,12 +153,21 @@ describe("SF-M66-01 recipes console", () => {
     };
     mockActorId = "admin-self";
     render(
-      <div>
-        {/* panel-only check for deadband card */}
-        <span data-testid="deadband-warnings-proxy" />
-      </div>,
+      <RecipeVersionDetailPanel
+        version={version}
+        siteId="INDORE"
+        lineId="LINE-01"
+        tags={[]}
+        actorId={mockActorId}
+        canWrite
+        canApprove
+        onRefresh={() => {}}
+      />,
     );
-    expect(version.signalWarnings[0].code).toBe("DEADBAND_COARSE_FOR_SPAN");
-    expect(version.createdBy).toBe(mockActorId);
+    const btn = screen.getByTestId("approve-version");
+    expect(btn).toBeDisabled();
+    expect(
+      screen.getByText("Requires a different ONBOARDING_ADMIN than the draft creator."),
+    ).toBeTruthy();
   });
 });

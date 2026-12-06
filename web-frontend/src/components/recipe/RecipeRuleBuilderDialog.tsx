@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,10 +19,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { RecipePredicateEditor } from "@/components/recipe/RecipePredicateEditor";
 import {
   createGroupCondition,
-  createPredicateCondition,
   validateAutoCommandLimits,
+  validateDwellCooldown,
   validateRuleAction,
   validateRuleCondition,
 } from "@/lib/recipeRuleAst";
@@ -33,7 +34,10 @@ import type {
   RecipeRuleResponse,
   RuleExecutionMode,
   SignalCompatibilityWarningDto,
+  TargetCalculationMode,
 } from "@/lib/recipeTypes";
+import type { TagMapping } from "@/lib/types";
+import { isRegistryLive } from "@/lib/registryLiveness";
 
 const MODES: RuleExecutionMode[] = [
   "SHADOW",
@@ -41,11 +45,17 @@ const MODES: RuleExecutionMode[] = [
   "PROPOSE_COMMAND",
   "AUTO_COMMAND",
 ];
+const CALC_MODES: TargetCalculationMode[] = [
+  "ABSOLUTE",
+  "DELTA_FROM_LIVE",
+  "OFFSET_FROM_SETPOINT",
+];
 
 export function RecipeRuleBuilderDialog({
   open,
   rule,
   phases,
+  tags,
   warnings,
   actorId,
   readOnly,
@@ -55,6 +65,7 @@ export function RecipeRuleBuilderDialog({
   open: boolean;
   rule: RecipeRuleResponse | null;
   phases: RecipePhaseResponse[];
+  tags: TagMapping[];
   warnings: SignalCompatibilityWarningDto[];
   actorId: string;
   readOnly: boolean;
@@ -62,10 +73,17 @@ export function RecipeRuleBuilderDialog({
   onSave: (body: RecipeRuleRequest) => void;
 }) {
   const [draft, setDraft] = useState<RecipeRuleRequest>(() => rule ?? defaultRule(actorId));
+  useEffect(() => {
+    if (open) {
+      setDraft(rule ?? defaultRule(actorId));
+    }
+  }, [open, rule, actorId]);
+
   const errors = useMemo(() => {
     const list: RecipeFieldErrorDetail[] = [
       ...validateRuleCondition(draft.condition),
       ...validateRuleAction(draft.executionMode, draft.action),
+      ...validateDwellCooldown(draft.dwellSeconds, draft.cooldownSeconds),
       ...validateAutoCommandLimits(
         draft.executionMode,
         draft.maxDeltaPerCommand,
@@ -77,6 +95,20 @@ export function RecipeRuleBuilderDialog({
   }, [draft]);
 
   const phase = phases.find((p) => p.id === draft.phaseId);
+  const targetOptions =
+    phase && phase.allowedManipulatedTags.length > 0
+      ? phase.allowedManipulatedTags
+      : tags
+          .filter(
+            (t) =>
+              t.writable &&
+              isRegistryLive({
+                siteLifecycle: "ACTIVE",
+                lineLifecycle: "ACTIVE",
+                tagLifecycle: t.lifecycle,
+              }),
+          )
+          .map((t) => t.tagCode);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -84,12 +116,15 @@ export function RecipeRuleBuilderDialog({
         <DialogHeader>
           <DialogTitle>{rule ? "Edit rule" : "Add rule"}</DialogTitle>
         </DialogHeader>
-        {warnings.length ? (
-          <p className="text-compact text-amber-300" data-testid="rule-deadband-inline">
-            {warnings[0].code} on {warnings[0].tagCode}
-          </p>
-        ) : null}
-        <RuleFields draft={draft} setDraft={setDraft} readOnly={readOnly} phases={phases} />
+        <RuleFields
+          draft={draft}
+          setDraft={setDraft}
+          readOnly={readOnly}
+          phases={phases}
+          tags={tags}
+          warnings={warnings}
+          targetOptions={targetOptions}
+        />
         {!readOnly && errors.length ? (
           <ul className="text-sm text-rose-400" data-testid="rule-validation-errors">
             {errors.map((e) => (
@@ -101,19 +136,10 @@ export function RecipeRuleBuilderDialog({
         ) : null}
         {!readOnly ? (
           <DialogFooter>
-            <Button
-              type="button"
-              disabled={errors.length > 0}
-              onClick={() => onSave(draft)}
-            >
+            <Button type="button" disabled={errors.length > 0} onClick={() => onSave(draft)}>
               Save rule
             </Button>
           </DialogFooter>
-        ) : null}
-        {phase ? (
-          <p className="text-compact text-muted-foreground">
-            Allowed MV: {phase.allowedManipulatedTags.join(", ") || "—"}
-          </p>
         ) : null}
       </DialogContent>
     </Dialog>
@@ -152,23 +178,33 @@ function RuleFields({
   setDraft,
   readOnly,
   phases,
+  tags,
+  warnings,
+  targetOptions,
 }: {
   draft: RecipeRuleRequest;
   setDraft: React.Dispatch<React.SetStateAction<RecipeRuleRequest>>;
   readOnly: boolean;
   phases: RecipePhaseResponse[];
+  tags: TagMapping[];
+  warnings: SignalCompatibilityWarningDto[];
+  targetOptions: string[];
 }) {
   return (
     <div className="grid gap-2">
       <div className="grid gap-2 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label>Rule key</Label>
-          <Input
-            disabled={readOnly}
-            value={draft.ruleKey}
-            onChange={(e) => setDraft((d) => ({ ...d, ruleKey: e.target.value }))}
-          />
-        </div>
+        <RuleInput
+          label="Rule key"
+          value={draft.ruleKey}
+          readOnly={readOnly}
+          onChange={(v) => setDraft((d) => ({ ...d, ruleKey: v }))}
+        />
+        <RuleInput
+          label="Name"
+          value={draft.name}
+          readOnly={readOnly}
+          onChange={(v) => setDraft((d) => ({ ...d, name: v }))}
+        />
         <div className="space-y-1">
           <Label>Mode</Label>
           <Select
@@ -212,56 +248,77 @@ function RuleFields({
             </SelectContent>
           </Select>
         </div>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          disabled={readOnly}
-          onClick={() =>
-            setDraft((d) => ({
-              ...d,
-              condition: {
-                type: "ALL",
-                conditions: [
-                  ...(d.condition.type === "ALL" || d.condition.type === "ANY"
-                    ? d.condition.conditions
-                    : [d.condition]),
-                  createPredicateCondition(),
-                ],
-              },
-            }))
+        <RuleInput
+          label="Dwell (seconds)"
+          value={String(draft.dwellSeconds)}
+          readOnly={readOnly}
+          onChange={(v) =>
+            setDraft((d) => ({ ...d, dwellSeconds: v === "" ? 0 : Number(v) }))
           }
-        >
-          Add predicate
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          disabled={readOnly}
-          onClick={() =>
-            setDraft((d) => ({
-              ...d,
-              condition: createGroupCondition("ANY"),
-            }))
+        />
+        <RuleInput
+          label="Cooldown (seconds)"
+          value={String(draft.cooldownSeconds)}
+          readOnly={readOnly}
+          onChange={(v) =>
+            setDraft((d) => ({ ...d, cooldownSeconds: v === "" ? 0 : Number(v) }))
           }
-        >
-          Nest ANY group
-        </Button>
+        />
       </div>
-      {(draft.executionMode === "PROPOSE_COMMAND" ||
-        draft.executionMode === "AUTO_COMMAND") && (
+      <RecipePredicateEditor
+        condition={draft.condition}
+        tags={tags}
+        warnings={warnings}
+        readOnly={readOnly}
+        onChange={(condition) => setDraft((d) => ({ ...d, condition }))}
+      />
+      {(draft.executionMode === "PROPOSE_COMMAND" || draft.executionMode === "AUTO_COMMAND") && (
         <div className="grid gap-2 sm:grid-cols-2">
-          <RuleInput
-            label="Target tag"
-            value={draft.action.targetTagCode ?? ""}
-            readOnly={readOnly}
-            onChange={(v) =>
-              setDraft((d) => ({ ...d, action: { ...d.action, targetTagCode: v } }))
-            }
-          />
+          <div className="space-y-1">
+            <Label>Target tag</Label>
+            <Select
+              disabled={readOnly}
+              value={draft.action.targetTagCode ?? ""}
+              onValueChange={(v) =>
+                setDraft((d) => ({ ...d, action: { ...d.action, targetTagCode: v } }))
+              }
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="MV" />
+              </SelectTrigger>
+              <SelectContent>
+                {targetOptions.map((code) => (
+                  <SelectItem key={code} value={code}>
+                    {code}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label>Calculation mode</Label>
+            <Select
+              disabled={readOnly}
+              value={draft.action.calculationMode ?? ""}
+              onValueChange={(v) =>
+                setDraft((d) => ({
+                  ...d,
+                  action: { ...d.action, calculationMode: v as TargetCalculationMode },
+                }))
+              }
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CALC_MODES.map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {m}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <RuleInput
             label="Value"
             value={draft.action.value != null ? String(draft.action.value) : ""}
@@ -269,7 +326,7 @@ function RuleFields({
             onChange={(v) =>
               setDraft((d) => ({
                 ...d,
-                action: { ...d.action, value: Number(v), calculationMode: "ABSOLUTE" },
+                action: { ...d.action, value: Number(v) },
               }))
             }
           />
@@ -296,9 +353,7 @@ function RuleFields({
           <RuleInput
             label="Max auto / hour"
             value={
-              draft.maxAutoCommandsPerHour != null
-                ? String(draft.maxAutoCommandsPerHour)
-                : ""
+              draft.maxAutoCommandsPerHour != null ? String(draft.maxAutoCommandsPerHour) : ""
             }
             readOnly={readOnly}
             onChange={(v) =>
@@ -308,9 +363,7 @@ function RuleFields({
           <RuleInput
             label="Max auto / batch"
             value={
-              draft.maxAutoCommandsPerBatch != null
-                ? String(draft.maxAutoCommandsPerBatch)
-                : ""
+              draft.maxAutoCommandsPerBatch != null ? String(draft.maxAutoCommandsPerBatch) : ""
             }
             readOnly={readOnly}
             onChange={(v) =>

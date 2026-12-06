@@ -11,8 +11,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { MvStatusPills } from "@/components/batch/MvStatusPills";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { buildBatchAiPromptChips } from "@/lib/batchAiPromptChips";
 import { matchesBatchEventScope } from "@/lib/batchEventScope";
 import type { BatchStreamEvent } from "@/lib/batchStreamTypes";
 import {
@@ -27,7 +29,15 @@ import {
   resolveWriteHandoffRow,
   writeHandoffBlockMessage,
 } from "@/lib/writeHandoff";
-import type { CommandUpdateEvent, LatestTagState, RegistryLifecycle, TagMapping, TelemetryRow } from "@/lib/types";
+import type { RecipePhaseResponse } from "@/lib/recipeTypes";
+import type {
+  CommandUpdateEvent,
+  EdgeHealthState,
+  LatestTagState,
+  RegistryLifecycle,
+  TagMapping,
+  TelemetryRow,
+} from "@/lib/types";
 
 export function BatchAiAssistantDrawer({
   open,
@@ -40,6 +50,9 @@ export function BatchAiAssistantDrawer({
   lineLifecycle,
   registry,
   liveSamples,
+  edgeHealth,
+  phases,
+  currentPhaseId,
   lastCommandEvent,
   canOperate,
   canWrite,
@@ -54,11 +67,15 @@ export function BatchAiAssistantDrawer({
   lineLifecycle?: RegistryLifecycle | null;
   registry: TagMapping[];
   liveSamples: Record<string, LatestTagState>;
+  edgeHealth?: EdgeHealthState | null;
+  phases: RecipePhaseResponse[];
+  currentPhaseId: string | null;
   lastCommandEvent: CommandUpdateEvent | null;
   canOperate: boolean;
   canWrite: boolean;
 }) {
   const [prompt, setPrompt] = useState("");
+  const promptChips = buildBatchAiPromptChips(phases, currentPhaseId);
   const [diagnosticOnly, setDiagnosticOnly] = useState(false);
   const [suggestions, setSuggestions] = useState<AiBatchSuggestionResponse[]>([]);
   const [drawerError, setDrawerError] = useState<BatchAiApiError | null>(null);
@@ -186,8 +203,22 @@ export function BatchAiAssistantDrawer({
         ) : null}
         {canOperate ? (
           <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {promptChips.map((chip) => (
+                <Button
+                  key={chip.id}
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  data-testid={`ai-prompt-chip-${chip.id}`}
+                  onClick={() => setPrompt(chip.text)}
+                >
+                  {chip.label}
+                </Button>
+              ))}
+            </div>
             <Label htmlFor="ai-prompt">Operator prompt (optional)</Label>
-            <Input id="ai-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+            <Textarea id="ai-prompt" rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -228,8 +259,17 @@ export function BatchAiAssistantDrawer({
                     action.guardrailStatus === "BLOCKED_BY_GUARDRAIL" || handoff.blockReason;
                   return (
                     <li key={action.actionIndex} className="border-t border-border pt-1">
-                      <span className="font-mono text-compact">{action.tagCode}</span> →{" "}
-                      {String(action.proposedValue)}
+                      <span className="inline-flex flex-wrap items-center gap-2 font-mono text-compact">
+                        {action.tagCode} → {String(action.proposedValue)}
+                        <MvStatusPills
+                          tagCode={action.tagCode}
+                          registry={registry}
+                          liveSamples={liveSamples}
+                          siteLifecycle={siteLifecycle}
+                          lineLifecycle={lineLifecycle}
+                          edgeHealth={edgeHealth}
+                        />
+                      </span>
                       {action.guardrailFailureCodes.length ? (
                         <p className="text-compact text-amber-300">
                           {action.guardrailFailureCodes.join(", ")}

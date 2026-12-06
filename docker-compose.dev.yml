@@ -25,6 +25,7 @@ services:
   central-backend:
     environment:
       APP_REGISTRY_SEED_ENABLED: "false"
+      APP_RECIPE_DEMO_SEED_ENABLED: "true"
       MQTT_USERNAME: ${MQTT_CENTRAL_USERNAME:-central-backend}
       MQTT_PASSWORD: ${MQTT_CENTRAL_PASSWORD:-central-dev}
       APP_ONBOARDING_PROBE_ENABLED: "true"

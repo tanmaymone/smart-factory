@@ -378,6 +378,15 @@ export type RecipeRuleExecutionLogPageResponse = {
   totalElements: number;
   totalPages: number;
 };
+export type RecipeDemoStatusResponse = { enabled: boolean };
+export type RecipeDemoSeedResponse = {
+  recipeId: string;
+  versionId: string;
+  phaseId: string;
+  ruleIds: string[];
+  seeded: boolean;
+};
+
 export type RecipeFieldErrorDetail = { field: string; message: string };
 export type RecipeErrorResponse = {
   code: string;

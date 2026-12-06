@@ -127,6 +127,9 @@ public final class AccessRoute {
                 return Optional.of(AccessAction.RECIPE_APPROVE);
             }
         }
+        if ("POST".equals(method) && "/api/recipes/demo/seed".equals(path)) {
+            return Optional.of(AccessAction.RECIPE_APPROVE);
+        }
         if ("GET".equals(method) || "HEAD".equals(method)) {
             return Optional.of(AccessAction.RECIPE_READ);
         }

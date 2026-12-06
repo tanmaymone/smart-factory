@@ -140,6 +140,7 @@ app:
       transcode-acquire-timeout-ms: ${LOGBOOK_EVIDENCE_TRANSCODE_ACQUIRE_TIMEOUT_MS:5000}
   recipe:
     auto-command-enabled: ${RECIPE_AUTO_COMMAND_ENABLED:false}
+    demo-seed-enabled: ${APP_RECIPE_DEMO_SEED_ENABLED:false}
     rule:
       default-min-r2: 0.70
       default-proposal-ttl-seconds: 300

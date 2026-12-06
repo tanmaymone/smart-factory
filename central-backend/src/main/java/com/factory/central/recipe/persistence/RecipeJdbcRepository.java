@@ -36,6 +36,40 @@ public class RecipeJdbcRepository {
         return queryRecipe("id = :id FOR UPDATE", Map.of("id", recipeId));
     }
 
+    public Optional<Recipe> lockRecipeForUpdateBySiteLineCode(String siteId, String lineId, String code) {
+        return queryRecipe(
+                "site_id = :siteId AND line_id = :lineId AND code = :code FOR UPDATE",
+                Map.of("siteId", siteId.trim(), "lineId", lineId.trim(), "code", code.trim()));
+    }
+
+    /** @return true when a new row was inserted */
+    public boolean insertRecipeOnConflictDoNothing(Recipe recipe) {
+        int updated = jdbc.update(
+                """
+                INSERT INTO recipe (id, site_id, line_id, code, name, description, owner_actor_id, created_at)
+                VALUES (:id, :siteId, :lineId, :code, :name, :description, :ownerActorId, :createdAt)
+                ON CONFLICT (site_id, line_id, code) DO NOTHING
+                """,
+                recipeParams(recipe));
+        return updated > 0;
+    }
+
+    public Optional<RecipeVersion> lockFirstDraftVersionForRecipeForUpdate(UUID recipeId) {
+        List<UUID> ids = jdbc.query(
+                """
+                SELECT id FROM recipe_version
+                 WHERE recipe_id = :recipeId AND status = 'DRAFT'
+                 ORDER BY version_number ASC
+                 LIMIT 1
+                """,
+                Map.of("recipeId", recipeId),
+                (rs, rowNum) -> rs.getObject("id", UUID.class));
+        if (ids.isEmpty()) {
+            return Optional.empty();
+        }
+        return lockVersionForUpdate(ids.getFirst());
+    }
+
     public List<Recipe> listRecipes(String siteId, String lineId) {
         StringBuilder sql = new StringBuilder(
                 """

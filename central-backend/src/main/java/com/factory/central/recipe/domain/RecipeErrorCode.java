@@ -57,6 +57,8 @@ public final class RecipeErrorCode {
     public static final String BACKTEST_BATCH_NOT_COMPLETED = "BACKTEST_BATCH_NOT_COMPLETED";
     public static final String BACKTEST_INVALID_BATCH_WINDOW = "BACKTEST_INVALID_BATCH_WINDOW";
     public static final String BACKTEST_WINDOW_TOO_LARGE = "BACKTEST_WINDOW_TOO_LARGE";
+    public static final String RECIPE_DEMO_SEED_DISABLED = "RECIPE_DEMO_SEED_DISABLED";
+    public static final String RECIPE_DEMO_SEED_INSUFFICIENT_TAGS = "RECIPE_DEMO_SEED_INSUFFICIENT_TAGS";
 
     private RecipeErrorCode() {}
 }

@@ -118,6 +118,9 @@ describe("SF-M66-03 proposals and AI drawer", () => {
         lineLifecycle="ACTIVE"
         registry={[tag]}
         liveSamples={{}}
+        edgeHealth={{ siteId: "INDORE", status: "ONLINE", stale: false } as never}
+        phases={[]}
+        currentPhaseId={null}
         lastCommandEvent={null}
         canOperate
         canWrite
@@ -162,6 +165,8 @@ describe("SF-M66-03 proposals and AI drawer", () => {
         lineLifecycle="ACTIVE"
         registry={[tag]}
         liveSamples={{}}
+        phases={[]}
+        currentPhaseId={null}
         lastCommandEvent={null}
         canOperate
         canWrite
@@ -169,5 +174,57 @@ describe("SF-M66-03 proposals and AI drawer", () => {
     );
     await user.click(await screen.findByRole("button", { name: /analyze batch/i }));
     expect(await screen.findByTestId("context-incomplete")).toBeTruthy();
+  });
+
+  it("SF-M68 prompt chip fills textarea without analyze", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockClear();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 }),
+    });
+    render(
+      <BatchAiAssistantDrawer
+        open
+        onOpenChange={() => {}}
+        siteId="INDORE"
+        lineId="LINE-01"
+        batchId="b1"
+        generation={1}
+        siteLifecycle="ACTIVE"
+        lineLifecycle="ACTIVE"
+        registry={[tag]}
+        liveSamples={{}}
+        phases={[
+          {
+            id: "p1",
+            recipeVersionId: "rv1",
+            sequenceOrder: 1,
+            phaseCode: "RUN",
+            name: "Run",
+            phaseObjective: null,
+            entryCriteria: null,
+            exitCriteria: null,
+            targetDurationSec: null,
+            maxDurationSec: null,
+            targetSetpoints: [{ tagCode: "PV1", targetValue: 10, tolerance: null, unit: null }],
+            allowedManipulatedTags: ["MV1"],
+          },
+        ]}
+        currentPhaseId="p1"
+        lastCommandEvent={null}
+        canOperate
+        canWrite
+      />,
+    );
+    await user.click(screen.getByTestId("ai-prompt-chip-zero-reading"));
+    const area = screen.getByLabelText(/operator prompt/i) as HTMLTextAreaElement;
+    expect(area.value).toContain("PV1");
+    const postAnalyze = fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        String(url).includes("/suggestions") && init?.method === "POST",
+    );
+    expect(postAnalyze.length).toBe(0);
   });
 });

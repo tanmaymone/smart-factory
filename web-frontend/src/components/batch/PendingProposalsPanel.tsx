@@ -8,11 +8,18 @@ import type { BatchStreamEvent } from "@/lib/batchStreamTypes";
 import { listBatchProposals, rejectBatchProposal } from "@/lib/recipeApi";
 import type { RecipeCommandProposalResponse } from "@/lib/recipeTypes";
 import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
+import { MvStatusPills } from "@/components/batch/MvStatusPills";
 import {
   resolveWriteHandoffRow,
   writeHandoffBlockMessage,
 } from "@/lib/writeHandoff";
-import type { LatestTagState, RegistryLifecycle, TagMapping, TelemetryRow } from "@/lib/types";
+import type {
+  EdgeHealthState,
+  LatestTagState,
+  RegistryLifecycle,
+  TagMapping,
+  TelemetryRow,
+} from "@/lib/types";
 import type { CommandUpdateEvent } from "@/lib/types";
 
 export function PendingProposalsPanel({
@@ -24,6 +31,7 @@ export function PendingProposalsPanel({
   lineLifecycle,
   registry,
   liveSamples,
+  edgeHealth,
   lastCommandEvent,
   canWrite,
 }: {
@@ -35,6 +43,7 @@ export function PendingProposalsPanel({
   lineLifecycle?: RegistryLifecycle | null;
   registry: TagMapping[];
   liveSamples: Record<string, LatestTagState>;
+  edgeHealth?: EdgeHealthState | null;
   lastCommandEvent: CommandUpdateEvent | null;
   canWrite: boolean;
 }) {
@@ -129,8 +138,16 @@ export function PendingProposalsPanel({
           const blocked = handoff.blockReason != null;
           return (
             <li key={p.id} className="border-t border-border pt-2">
-              <p className="font-mono text-compact">
+              <p className="flex flex-wrap items-center gap-2 font-mono text-compact">
                 {p.ruleKey} → {p.tagCode} = {p.proposedValue}
+                <MvStatusPills
+                  tagCode={p.tagCode}
+                  registry={registry}
+                  liveSamples={liveSamples}
+                  siteLifecycle={siteLifecycle}
+                  lineLifecycle={lineLifecycle}
+                  edgeHealth={edgeHealth}
+                />
               </p>
               <p className="text-muted-foreground">{p.reason}</p>
               <div className="mt-1 flex gap-2">

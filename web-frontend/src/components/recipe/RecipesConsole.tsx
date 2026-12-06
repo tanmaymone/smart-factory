@@ -9,6 +9,7 @@ import {
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
 import { LineProcessProfileForm } from "@/components/recipe/LineProcessProfileForm";
+import { CreateRecipeDraftDialog } from "@/components/recipe/CreateRecipeDraftDialog";
 import { RecipeVersionDetailPanel } from "@/components/recipe/RecipeVersionDetailPanel";
 import { TagSemanticsPanel } from "@/components/recipe/TagSemanticsPanel";
 import { Button } from "@/components/ui/button";
@@ -23,9 +24,11 @@ import { consoleMountState } from "@/lib/catalogSelection";
 import { listRegistryTags } from "@/lib/registryApi";
 import {
   fetchLineProcessProfile,
+  fetchRecipeDemoStatus,
   fetchRecipeVersionDetail,
   listRecipes,
   listTagSemantics,
+  seedRecipeDemo,
   upsertLineProcessProfile,
   type RecipeApiError,
 } from "@/lib/recipeApi";
@@ -84,7 +87,13 @@ export function RecipesConsole() {
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<RecipeApiError | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [demoSeedEnabled, setDemoSeedEnabled] = useState(false);
+  const [demoSeedError, setDemoSeedError] = useState<RecipeApiError | null>(null);
+  const [demoSeedBusy, setDemoSeedBusy] = useState(false);
   const loadGen = useRef(0);
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
 
   const setTab = (next: "context" | "recipes") => {
     const params = new URLSearchParams(searchParams.toString());
@@ -98,7 +107,7 @@ export function RecipesConsole() {
   const reloadContext = useCallback(
     async (signal: AbortSignal, gen: number) => {
       if (!hasValidLineSelection || !canRead) return;
-      const { siteId, lineId } = selection;
+      const { siteId, lineId } = selectionRef.current;
       const prof = await fetchLineProcessProfile(siteId, lineId, signal);
       if (loadGen.current !== gen) return;
       if (prof) {
@@ -118,12 +127,13 @@ export function RecipesConsole() {
       setTags(tagList);
       setRecipes(recipeList);
     },
-    [selection, hasValidLineSelection, canRead],
+    [hasValidLineSelection, canRead],
   );
 
   useEffect(() => {
     const gen = ++loadGen.current;
     const controller = new AbortController();
+    setSelectedVersionId(null);
     void reloadContext(controller.signal, gen);
     return () => controller.abort();
   }, [reloadContext, selection.siteId, selection.lineId]);
@@ -158,6 +168,47 @@ export function RecipesConsole() {
     if (!selectedVersionId) return;
     const id = selectedVersionId;
     void fetchRecipeVersionDetail(id).then(setVersionDetail);
+  };
+
+  const refreshRecipeList = useCallback(async (): Promise<RecipeResponse[]> => {
+    const { siteId, lineId } = selectionRef.current;
+    const recipeList = await listRecipes(siteId, lineId);
+    if (
+      selectionRef.current.siteId === siteId &&
+      selectionRef.current.lineId === lineId
+    ) {
+      setRecipes(recipeList);
+    }
+    return recipeList;
+  }, []);
+
+  useEffect(() => {
+    if (!canApprove) {
+      setDemoSeedEnabled(false);
+      return;
+    }
+    const controller = new AbortController();
+    void fetchRecipeDemoStatus(controller.signal)
+      .then((s) => setDemoSeedEnabled(s.enabled))
+      .catch(() => setDemoSeedEnabled(false));
+    return () => controller.abort();
+  }, [canApprove]);
+
+  const runDemoSeed = () => {
+    if (demoSeedBusy) return;
+    setDemoSeedError(null);
+    const { siteId, lineId } = selection;
+    setDemoSeedBusy(true);
+    void seedRecipeDemo(siteId, lineId)
+      .then(async (result) => {
+        await refreshRecipeList();
+        setSelectedVersionId(result.versionId);
+        if (tab !== "recipes") {
+          setTab("recipes");
+        }
+      })
+      .catch((e) => setDemoSeedError(e as RecipeApiError))
+      .finally(() => setDemoSeedBusy(false));
   };
 
   if (!canRead) {
@@ -234,6 +285,29 @@ export function RecipesConsole() {
           ) : (
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center gap-2">
+                {canWrite ? (
+                  <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+                    New recipe &amp; draft v1
+                  </Button>
+                ) : null}
+                {canApprove && demoSeedEnabled ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={demoSeedBusy}
+                    onClick={runDemoSeed}
+                  >
+                    {demoSeedBusy ? "Seeding…" : "Seed commissioning preset"}
+                  </Button>
+                ) : null}
+              </div>
+              {demoSeedError ? (
+                <p className="text-sm text-rose-400">
+                  {demoSeedError.code}: {demoSeedError.message}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
                 <label className="text-sm" htmlFor="version-select">
                   Version
                 </label>
@@ -251,11 +325,26 @@ export function RecipesConsole() {
                   ))}
                 </select>
               </div>
+              <CreateRecipeDraftDialog
+                open={createOpen}
+                onOpenChange={setCreateOpen}
+                siteId={selection.siteId}
+                lineId={selection.lineId}
+                tags={tags}
+                onCreated={async (versionId) => {
+                  await refreshRecipeList();
+                  setSelectedVersionId(versionId);
+                }}
+                onPartialSuccess={() => {
+                  void refreshRecipeList();
+                }}
+              />
               {versionDetail ? (
                 <RecipeVersionDetailPanel
                   version={versionDetail}
                   siteId={selection.siteId}
                   lineId={selection.lineId}
+                  tags={tags}
                   actorId={actorId}
                   canWrite={canWrite}
                   canApprove={canApprove}

@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class RecipeProperties {
 
     private boolean autoCommandEnabled;
+    private boolean demoSeedEnabled;
     private final Rule rule = new Rule();
     private final Semantics semantics = new Semantics();
     private final Batch batch = new Batch();
@@ -18,6 +19,14 @@ public class RecipeProperties {
 
     public void setAutoCommandEnabled(boolean autoCommandEnabled) {
         this.autoCommandEnabled = autoCommandEnabled;
+    }
+
+    public boolean isDemoSeedEnabled() {
+        return demoSeedEnabled;
+    }
+
+    public void setDemoSeedEnabled(boolean demoSeedEnabled) {
+        this.demoSeedEnabled = demoSeedEnabled;
     }
 
     public Rule getRule() {

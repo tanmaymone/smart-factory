@@ -16,6 +16,8 @@ import type {
   ProposalRejectRequest,
   RecipeCommandProposalResponse,
   RecipeCreateRequest,
+  RecipeDemoSeedResponse,
+  RecipeDemoStatusResponse,
   RecipeErrorResponse,
   RecipePhaseReplaceRequest,
   RecipePhaseRequest,
@@ -198,6 +200,19 @@ export async function exportTagSemanticsUrl(
 export function listRecipes(siteId: string, lineId: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ siteId, lineId });
   return recipeRequest<RecipeResponse[]>(`/api/recipes?${params}`, { signal });
+}
+
+export function fetchRecipeDemoStatus(signal?: AbortSignal) {
+  return recipeRequest<RecipeDemoStatusResponse>(`/api/recipes/demo/status`, { signal });
+}
+
+export function seedRecipeDemo(siteId: string, lineId: string, signal?: AbortSignal) {
+  return recipeRequest<RecipeDemoSeedResponse>(`/api/recipes/demo/seed`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ siteId, lineId }),
+    signal,
+  });
 }
 
 export function createRecipe(body: RecipeCreateRequest, signal?: AbortSignal) {

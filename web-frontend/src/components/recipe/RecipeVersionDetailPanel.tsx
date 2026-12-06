@@ -25,6 +25,7 @@ import type {
   RecipeVersionDetailResponse,
   RecipeVersionStatus,
 } from "@/lib/recipeTypes";
+import type { TagMapping } from "@/lib/types";
 
 function statusTone(status: RecipeVersionStatus): "good" | "idle" | "warn" {
   if (status === "APPROVED") return "good";
@@ -36,6 +37,7 @@ export function RecipeVersionDetailPanel({
   version,
   siteId,
   lineId,
+  tags,
   actorId,
   canWrite,
   canApprove,
@@ -44,6 +46,7 @@ export function RecipeVersionDetailPanel({
   version: RecipeVersionDetailResponse;
   siteId: string;
   lineId: string;
+  tags: TagMapping[];
   actorId: string;
   canWrite: boolean;
   canApprove: boolean;
@@ -172,6 +175,7 @@ export function RecipeVersionDetailPanel({
         open={ruleOpen}
         rule={editingRule}
         phases={version.phases}
+        tags={tags}
         warnings={version.signalWarnings}
         actorId={actorId}
         readOnly={readOnly}
@@ -212,23 +216,30 @@ function VersionActions({
   return (
     <div className="mt-4 flex flex-wrap gap-2">
       {version.status === "DRAFT" && canApprove ? (
-        <Button
-          type="button"
-          disabled={selfApproval}
-          title={
-            selfApproval
-              ? "Version creator cannot approve own draft; another ONBOARDING_ADMIN must approve"
-              : undefined
-          }
-          data-testid="approve-version"
-          onClick={() =>
-            void approveRecipeVersion(version.id)
-              .then(onRefresh)
-              .catch((e) => onError(e as RecipeApiError))
-          }
-        >
-          Approve version
-        </Button>
+        <div className="flex flex-col gap-1">
+          <Button
+            type="button"
+            disabled={selfApproval}
+            title={
+              selfApproval
+                ? "Requires a different ONBOARDING_ADMIN than the draft creator."
+                : undefined
+            }
+            data-testid="approve-version"
+            onClick={() =>
+              void approveRecipeVersion(version.id)
+                .then(onRefresh)
+                .catch((e) => onError(e as RecipeApiError))
+            }
+          >
+            Approve version
+          </Button>
+          {selfApproval ? (
+            <p className="text-sm text-muted-foreground">
+              Requires a different ONBOARDING_ADMIN than the draft creator.
+            </p>
+          ) : null}
+        </div>
       ) : null}
       {canWrite && version.status === "DRAFT" ? (
         <Button

@@ -101,6 +101,20 @@ function validateNode(
   }
 }
 
+export function validateDwellCooldown(
+  dwellSeconds: number,
+  cooldownSeconds: number,
+): RecipeFieldErrorDetail[] {
+  const errors: RecipeFieldErrorDetail[] = [];
+  if (!Number.isFinite(dwellSeconds) || dwellSeconds < 0) {
+    errors.push(fieldError("dwellSeconds", "must be >= 0"));
+  }
+  if (!Number.isFinite(cooldownSeconds) || cooldownSeconds < 0) {
+    errors.push(fieldError("cooldownSeconds", "must be >= 0"));
+  }
+  return errors;
+}
+
 export function validateAutoCommandLimits(
   mode: RuleExecutionMode,
   maxDeltaPerCommand: number | null,

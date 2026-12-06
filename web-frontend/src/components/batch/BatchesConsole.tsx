@@ -194,8 +194,9 @@ export function BatchesConsole() {
         recipes={recipes}
         onOpenChange={setStartOpen}
         onCreated={(id) => {
+          const { siteId, lineId } = selection;
+          void listBatches({ siteId, lineId }).then((page) => setBatches(page.items));
           selectBatch(id);
-          loadGen.current += 1;
         }}
       />
     </div>
@@ -286,6 +287,11 @@ function BatchCockpitLive({
         phases={phases}
         canOperate={canOperateBatches(role)}
         scopeActive
+        registry={stream.registry}
+        liveSamples={samplesFromRows}
+        siteLifecycle={siteLifecycle as never}
+        lineLifecycle={lineLifecycle as never}
+        edgeHealth={edgeHealth}
         onRefresh={() => resync()}
       />
       <AutomationKillSwitchBar
@@ -322,6 +328,7 @@ function BatchCockpitLive({
         lineLifecycle={lineLifecycle as never}
         registry={stream.registry}
         liveSamples={samplesFromRows}
+        edgeHealth={edgeHealth}
         lastCommandEvent={stream.lastCommandEvent}
         canWrite={canWriteCommands(role)}
       />
@@ -336,6 +343,9 @@ function BatchCockpitLive({
         lineLifecycle={lineLifecycle as never}
         registry={stream.registry}
         liveSamples={samplesFromRows}
+        edgeHealth={edgeHealth}
+        phases={phases}
+        currentPhaseId={batch.currentPhaseId}
         lastCommandEvent={stream.lastCommandEvent}
         canOperate={canOperateBatchAi(role)}
         canWrite={canWriteCommands(role)}

@@ -12,11 +12,18 @@ import {
   transitionBatchPhase,
   type RecipeApiError,
 } from "@/lib/recipeApi";
+import { MvStatusPills } from "@/components/batch/MvStatusPills";
 import type {
   BatchPhaseHistoryResponse,
   BatchRunResponse,
   RecipePhaseResponse,
 } from "@/lib/recipeTypes";
+import type {
+  EdgeHealthState,
+  LatestTagState,
+  RegistryLifecycle,
+  TagMapping,
+} from "@/lib/types";
 import { useEffect } from "react";
 
 export function BatchPhaseStepper({
@@ -24,12 +31,22 @@ export function BatchPhaseStepper({
   phases,
   canOperate,
   scopeActive,
+  registry,
+  liveSamples,
+  siteLifecycle,
+  lineLifecycle,
+  edgeHealth,
   onRefresh,
 }: {
   batch: BatchRunResponse;
   phases: RecipePhaseResponse[];
   canOperate: boolean;
   scopeActive: boolean;
+  registry: TagMapping[];
+  liveSamples: Record<string, LatestTagState>;
+  siteLifecycle?: RegistryLifecycle | null;
+  lineLifecycle?: RegistryLifecycle | null;
+  edgeHealth?: EdgeHealthState | null;
   onRefresh: () => void;
 }) {
   const [history, setHistory] = useState<BatchPhaseHistoryResponse[]>([]);
@@ -59,6 +76,26 @@ export function BatchPhaseStepper({
           <StatusLedBadge tone="good">{batch.currentPhase.phaseCode}</StatusLedBadge>
         ) : null}
       </div>
+      {batch.currentPhaseId ? (
+        <div className="mt-2 space-y-1">
+          <p className="text-compact text-muted-foreground">Phase allowed MVs</p>
+          <ul className="space-y-1">
+            {(phases.find((p) => p.id === batch.currentPhaseId)?.allowedManipulatedTags ?? []).map((tagCode) => (
+              <li key={tagCode} className="flex flex-wrap items-center gap-2 font-mono text-compact">
+                {tagCode}
+                <MvStatusPills
+                  tagCode={tagCode}
+                  registry={registry}
+                  liveSamples={liveSamples}
+                  siteLifecycle={siteLifecycle}
+                  lineLifecycle={lineLifecycle}
+                  edgeHealth={edgeHealth}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <ol className="mt-3 flex flex-wrap gap-2">
         {phases.map((phase) => (
           <li
