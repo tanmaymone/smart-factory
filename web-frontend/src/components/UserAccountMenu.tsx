@@ -137,7 +137,7 @@ export function UserAccountMenu({ displayName, role, onSignOut }: Props) {
         aria-expanded={open}
         aria-controls={menuId}
         className={cn(
-          "flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card/80 px-2 text-sm font-medium text-foreground",
+          "flex h-8 w-auto shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-card/80 px-2.5 text-sm font-medium text-foreground",
           "hover:bg-accent/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
         )}
         onClick={() => setOpen((value) => !value)}
@@ -148,7 +148,7 @@ export function UserAccountMenu({ displayName, role, onSignOut }: Props) {
         >
           {monogram}
         </span>
-        <span className="hidden max-w-[7rem] truncate sm:inline">{displayName}</span>
+        <span className="hidden sm:inline">{displayName}</span>
         <ChevronDown
           className={cn(
             "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform",

@@ -14,7 +14,7 @@ const LABELS: Record<ConnectionStatus, string> = {
 };
 
 const badgeLayout =
-  "w-fit min-w-[7.75rem] max-w-full shrink-0 justify-center whitespace-nowrap font-medium";
+  "h-8 w-fit min-w-0 max-w-full shrink-0 justify-center whitespace-nowrap px-2.5 font-medium leading-none";
 
 export function ConnectionHealth({ status }: { status: ConnectionStatus }) {
   if (status === "live") {
