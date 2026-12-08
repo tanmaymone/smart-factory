@@ -65,12 +65,16 @@ class OpcUaProbeReconcileTest {
         edgeConfig.setConfigSyncEnabled(true);
         edgeConfig.setSiteId("INDORE");
 
+        OpcUaDiagnosticsSink diagnostics =
+                new OpcUaDiagnosticsSink(new OpcUaLinkHealth(), observations);
+        StoreAndForwardQueue queue = mock(StoreAndForwardQueue.class);
         probe =
                 new OpcUaProbe(
                         properties,
                         session,
-                        mock(StoreAndForwardQueue.class),
-                        new OpcUaDiagnosticsSink(new OpcUaLinkHealth(), observations),
+                        queue,
+                        diagnostics,
+                        new ReadingPipeline(diagnostics, queue),
                         scheduler,
                         false,
                         new OpcUaProbe.SyncDeps(

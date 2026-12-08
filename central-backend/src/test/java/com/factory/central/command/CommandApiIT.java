@@ -93,6 +93,9 @@ class CommandApiIT {
     @Autowired
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private com.factory.central.registry.TagMappingRepository tagMappingRepository;
+
     private Cookie operatorCookie;
     private Cookie adminCookie;
 
@@ -421,6 +424,35 @@ class CommandApiIT {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        assertThat(auditLogRepository.count()).isEqualTo(before);
+    }
+
+    @Test
+    @Tag("RCA-SF-CMD-IDENTIFIER")
+    void bothTagIdAndTagCodeIsBadRequestWithoutAudit() throws Exception {
+        UUID tagId = tagMappingRepository
+                .findBySiteIdAndLineIdAndTagCode("INDORE", "LINE-01", "VALVE_101_POS")
+                .orElseThrow()
+                .getId();
+        long before = auditLogRepository.count();
+        mockMvc.perform(post("/api/commands")
+                        .cookie(operatorCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "siteId": "INDORE",
+                                  "lineId": "LINE-01",
+                                  "tagId": "%s",
+                                  "tagCode": "VALVE_101_POS",
+                                  "targetValue": 10.0,
+                                  "reason": "duplicate identifiers"
+                                }
+                                """
+                                        .formatted(tagId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("Exactly one of tagId or tagCode is required"));
         assertThat(auditLogRepository.count()).isEqualTo(before);
     }
 

@@ -83,6 +83,7 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
             OpcUaSession session,
             StoreAndForwardQueue queue,
             OpcUaDiagnosticsSink diagnostics,
+            ReadingPipeline pipeline,
             EdgeConfigProperties edgeConfig,
             EdgeConfigSync sync,
             ActiveTagCatalog catalog,
@@ -94,6 +95,7 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
                 session,
                 queue,
                 diagnostics,
+                pipeline,
                 Executors.newSingleThreadScheduledExecutor(
                         r -> {
                             Thread t = new Thread(r, "opcua-reconnect");
@@ -103,6 +105,14 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
                 true,
                 new SyncDeps(edgeConfig, sync, catalog, applyState, dispatcher),
                 trustStore);
+    }
+
+    /** Wires one diagnostics store into both probe health and the shared reading pipeline. */
+    private record ProbeWire(OpcUaDiagnosticsSink diagnostics, ReadingPipeline pipeline) {
+        static ProbeWire of(StoreAndForwardQueue queue) {
+            OpcUaDiagnosticsSink diagnostics = new OpcUaDiagnosticsSink();
+            return new ProbeWire(diagnostics, new ReadingPipeline(diagnostics, queue));
+        }
     }
 
     /** Test-visible static-mode constructor with an injectable scheduler. */
@@ -115,7 +125,7 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
                 properties,
                 session,
                 queue,
-                new OpcUaDiagnosticsSink(),
+                ProbeWire.of(queue),
                 scheduler,
                 false,
                 new SyncDeps(new EdgeConfigProperties(), null, null, null, null),
@@ -126,7 +136,29 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
             OpcUaProperties properties,
             OpcUaSession session,
             StoreAndForwardQueue queue,
+            ProbeWire wire,
+            ScheduledExecutorService scheduler,
+            boolean ownsScheduler,
+            SyncDeps deps,
+            OpcUaTrustStoreService trustStore) {
+        this(
+                properties,
+                session,
+                queue,
+                wire.diagnostics(),
+                wire.pipeline(),
+                scheduler,
+                ownsScheduler,
+                deps,
+                trustStore);
+    }
+
+    OpcUaProbe(
+            OpcUaProperties properties,
+            OpcUaSession session,
+            StoreAndForwardQueue queue,
             OpcUaDiagnosticsSink diagnostics,
+            ReadingPipeline pipeline,
             ScheduledExecutorService scheduler,
             boolean ownsScheduler,
             SyncDeps deps,
@@ -134,7 +166,7 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
         this.properties = properties;
         this.session = session;
         this.diagnostics = diagnostics;
-        this.pipeline = new ReadingPipeline(diagnostics, queue);
+        this.pipeline = pipeline;
         this.scheduler = scheduler;
         this.ownsScheduler = ownsScheduler;
         this.deps = deps;

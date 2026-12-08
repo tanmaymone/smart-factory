@@ -2,6 +2,8 @@ package com.factory.edge.command;
 
 import com.factory.edge.config.EdgeConfigProperties;
 import com.factory.edge.opcua.OpcUaProperties;
+import com.factory.edge.opcua.ReadingPipeline;
+import com.factory.edge.opcua.TagReading;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
@@ -32,6 +34,7 @@ public class CommandDispatcher {
     private final Clock clock;
     private final CommandAckMapper ackMapper;
     private final EdgeConfigProperties edgeConfig;
+    private final ReadingPipeline readingPipeline;
 
     private AckSink ackSink = (topic, payload) -> false;
 
@@ -41,8 +44,9 @@ public class CommandDispatcher {
             EdgeConfigProperties edgeConfig,
             CommandWriter writer,
             EdgeCommandHistory history,
-            ObjectMapper objectMapper) {
-        this(properties, edgeConfig, writer, history, objectMapper, Clock.systemUTC());
+            ObjectMapper objectMapper,
+            ReadingPipeline readingPipeline) {
+        this(properties, edgeConfig, writer, history, objectMapper, Clock.systemUTC(), readingPipeline);
     }
 
     CommandDispatcher(
@@ -51,7 +55,8 @@ public class CommandDispatcher {
             CommandWriter writer,
             EdgeCommandHistory history,
             ObjectMapper objectMapper,
-            Clock clock) {
+            Clock clock,
+            ReadingPipeline readingPipeline) {
         // Sync mode starts with an empty allow-list; the reconciler fills it from central config.
         this.tags =
                 new AtomicReference<>(
@@ -64,6 +69,7 @@ public class CommandDispatcher {
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.ackMapper = new CommandAckMapper(objectMapper);
+        this.readingPipeline = readingPipeline;
     }
 
     /** Swaps the allow-list after a config apply. Called from the reconcile thread. */
@@ -196,7 +202,18 @@ public class CommandDispatcher {
                     "Command expired before edge execution",
                     now);
         }
-        return writer.write(commandId, siteId, lineId, tagCode, resolvedNode, dataType, targetValue, now);
+        CommandResult result =
+                writer.write(commandId, siteId, lineId, tagCode, resolvedNode, dataType, targetValue, now);
+        fanInCommandReadback(mapped.get(), result, now);
+        return result;
+    }
+
+    private void fanInCommandReadback(OpcUaProperties.TagConfig tag, CommandResult result, Instant at) {
+        if (!CommandResult.ACKED.equals(result.status()) || result.observedValue() == null) {
+            return;
+        }
+        readingPipeline.accept(
+                TagReading.fromCommandReadback(tag, result.observedValue(), at, tag.isWritable()));
     }
 
     private static CommandResult reject(

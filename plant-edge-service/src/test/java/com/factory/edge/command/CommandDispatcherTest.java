@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 
 import com.factory.edge.config.EdgeConfigProperties;
 import com.factory.edge.opcua.OpcUaProperties;
+import com.factory.edge.opcua.ReadingPipeline;
+import com.factory.edge.opcua.TagReading;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -34,6 +36,7 @@ class CommandDispatcherTest {
     private final List<String> published = new ArrayList<>();
     private CommandWriter writer;
     private EdgeCommandHistory history;
+    private ReadingPipeline readingPipeline;
     private CommandDispatcher dispatcher;
 
     @BeforeEach
@@ -48,6 +51,7 @@ class CommandDispatcherTest {
 
         writer = mock(CommandWriter.class);
         history = new EdgeCommandHistory();
+        readingPipeline = mock(ReadingPipeline.class);
         dispatcher =
                 new CommandDispatcher(
                         properties,
@@ -55,7 +59,8 @@ class CommandDispatcherTest {
                         writer,
                         history,
                         mapper,
-                        Clock.fixed(NOW, ZoneOffset.UTC));
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        readingPipeline);
         dispatcher.bindAckSink(
                 (topic, payload) -> {
                     published.add(topic + "|" + payload);
@@ -186,6 +191,47 @@ class CommandDispatcherTest {
     }
 
     @Test
+    @Tag("EDGE-CMD-READBACK")
+    void ackedWriteFansReadbackIntoTelemetryPipeline() throws Exception {
+        when(writer.write(
+                        eq("c-readback"),
+                        eq("INDORE"),
+                        eq("LINE-01"),
+                        eq("VALVE_101_POS"),
+                        eq("nsu=http://www.prosysopc.com/OPCUA/SimulationNodes/;i=1001"),
+                        eq("FLOAT"),
+                        any(JsonNode.class),
+                        eq(NOW)))
+                .thenReturn(
+                        CommandResult.acked(
+                                "c-readback",
+                                "INDORE",
+                                "LINE-01",
+                                "VALVE_101_POS",
+                                "nsu=http://www.prosysopc.com/OPCUA/SimulationNodes/;i=1001",
+                                1900.0,
+                                1900.0,
+                                NOW));
+
+        dispatcher.handle(
+                topic(),
+                bytes(
+                        command(
+                                "c-readback",
+                                "VALVE_101_POS",
+                                "nsu=http://www.prosysopc.com/OPCUA/SimulationNodes/;i=1001",
+                                "OPC_UA")));
+
+        verify(readingPipeline)
+                .accept(
+                        org.mockito.ArgumentMatchers.argThat(
+                                reading ->
+                                        reading.event().equals(TagReading.EVENT_COMMAND)
+                                                && reading.tagCode().equals("VALVE_101_POS")
+                                                && ((Number) reading.value()).doubleValue() == 1900.0));
+    }
+
+    @Test
     void readOnlyTagIsRejectedBeforeAnyWrite() throws Exception {
         OpcUaProperties.TagConfig readOnly = new OpcUaProperties.TagConfig();
         readOnly.setSiteId("INDORE");
@@ -235,6 +281,7 @@ class CommandDispatcherTest {
         EdgeConfigProperties edgeConfig = new EdgeConfigProperties();
         edgeConfig.setCommandMaxAgeMs(30_000);
 
+        ReadingPipeline agedPipeline = mock(ReadingPipeline.class);
         CommandDispatcher aged =
                 new CommandDispatcher(
                         new OpcUaProperties(),
@@ -242,7 +289,8 @@ class CommandDispatcherTest {
                         writer,
                         history,
                         mapper,
-                        Clock.fixed(NOW, ZoneOffset.UTC));
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        agedPipeline);
         aged.bindAckSink(
                 (topic, payload) -> {
                     published.add(topic + "|" + payload);
@@ -284,6 +332,7 @@ class CommandDispatcherTest {
         pune.setTagCode("VALVE_101_POS");
         pune.setNodeId("nsu=http://www.prosysopc.com/OPCUA/SimulationNodes/;i=1001");
 
+        ReadingPipeline scopedPipeline = mock(ReadingPipeline.class);
         CommandDispatcher scoped =
                 new CommandDispatcher(
                         new OpcUaProperties(),
@@ -291,7 +340,8 @@ class CommandDispatcherTest {
                         writer,
                         history,
                         mapper,
-                        Clock.fixed(NOW, ZoneOffset.UTC));
+                        Clock.fixed(NOW, ZoneOffset.UTC),
+                        scopedPipeline);
         scoped.bindAckSink(
                 (topic, payload) -> {
                     published.add(topic + "|" + payload);
