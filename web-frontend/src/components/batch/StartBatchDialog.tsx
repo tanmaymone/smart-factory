@@ -84,7 +84,7 @@ export function StartBatchDialog({
           >
             {approvedVersions.map((v) => (
               <option key={v.id} value={v.id}>
-                {v.recipeCode} v{v.versionNumber}
+                {v.recipeCode === "QUICK" ? "Quick Rules" : `${v.recipeCode} v${v.versionNumber}`}
               </option>
             ))}
           </select>

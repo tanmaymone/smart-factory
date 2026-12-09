@@ -20,13 +20,23 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { RecipePredicateEditor } from "@/components/recipe/RecipePredicateEditor";
+import { RecipeSentenceRuleEditor } from "@/components/recipe/RecipeSentenceRuleEditor";
+import { executionModeLabel } from "@/lib/recipePlainLanguage";
 import {
-  createGroupCondition,
   validateAutoCommandLimits,
   validateDwellCooldown,
   validateRuleAction,
   validateRuleCondition,
+  createPredicateCondition,
 } from "@/lib/recipeRuleAst";
+import {
+  buildActionFromSentence,
+  buildConditionFromSentence,
+  canRoundTripToSentence,
+  sentenceFromRule,
+  SENTENCE_ADVANCED_DEFAULTS,
+  type RuleSentenceForm,
+} from "@/lib/ruleSentenceBuilder";
 import type {
   RecipeFieldErrorDetail,
   RecipePhaseResponse,
@@ -39,12 +49,7 @@ import type {
 import type { TagMapping } from "@/lib/types";
 import { isRegistryLive } from "@/lib/registryLiveness";
 
-const MODES: RuleExecutionMode[] = [
-  "SHADOW",
-  "ALERT",
-  "PROPOSE_COMMAND",
-  "AUTO_COMMAND",
-];
+const SENTENCE_MODES: RuleExecutionMode[] = ["SHADOW", "PROPOSE_COMMAND"];
 const CALC_MODES: TargetCalculationMode[] = [
   "ABSOLUTE",
   "DELTA_FROM_LIVE",
@@ -153,7 +158,8 @@ function defaultRule(actorId: string): RecipeRuleRequest {
     name: "",
     priority: 100,
     executionMode: "SHADOW",
-    condition: createGroupCondition("ALL"),
+    condition: createPredicateCondition(),
+    cooldownSeconds: SENTENCE_ADVANCED_DEFAULTS.cooldownSeconds,
     action: {
       targetTagCode: null,
       calculationMode: null,
@@ -164,7 +170,6 @@ function defaultRule(actorId: string): RecipeRuleRequest {
       alertMessage: null,
     },
     dwellSeconds: 0,
-    cooldownSeconds: 0,
     maxDeltaPerCommand: null,
     maxAutoCommandsPerHour: null,
     maxAutoCommandsPerBatch: null,
@@ -190,6 +195,49 @@ function RuleFields({
   warnings: SignalCompatibilityWarningDto[];
   targetOptions: string[];
 }) {
+  const sentenceCapable = canRoundTripToSentence({
+    executionMode: draft.executionMode,
+    condition: draft.condition,
+    action: draft.action,
+  });
+  const sentenceForm =
+    sentenceFromRule(draft) ??
+    ({
+      sensorTagCode: "",
+      comparator: "ABOVE",
+      threshold: 0,
+      dwellSeconds: draft.dwellSeconds,
+      targetTagCode: draft.action.targetTagCode ?? "",
+      targetValue: draft.action.value ?? 0,
+      executionMode:
+        draft.executionMode === "PROPOSE_COMMAND" ? "PROPOSE_COMMAND" : "SHADOW",
+      cooldownSeconds: draft.cooldownSeconds || SENTENCE_ADVANCED_DEFAULTS.cooldownSeconds,
+      maxDeltaPerCommand: draft.maxDeltaPerCommand,
+      maxAutoCommandsPerHour: draft.maxAutoCommandsPerHour,
+      maxAutoCommandsPerBatch: draft.maxAutoCommandsPerBatch,
+    } satisfies RuleSentenceForm);
+
+  const applySentence = (form: RuleSentenceForm) => {
+    setDraft((d) => ({
+      ...d,
+      executionMode: form.executionMode,
+      dwellSeconds: form.dwellSeconds,
+      cooldownSeconds: form.cooldownSeconds,
+      maxDeltaPerCommand: form.maxDeltaPerCommand,
+      maxAutoCommandsPerHour: form.maxAutoCommandsPerHour,
+      maxAutoCommandsPerBatch: form.maxAutoCommandsPerBatch,
+      condition: buildConditionFromSentence(form),
+      action: buildActionFromSentence(form),
+    }));
+  };
+
+  const modeOptions =
+    draft.executionMode === "AUTO_COMMAND" || draft.executionMode === "ALERT"
+      ? (["SHADOW", "ALERT", "PROPOSE_COMMAND", "AUTO_COMMAND"] as RuleExecutionMode[])
+      : SENTENCE_MODES;
+
+  const tagOptions = tags.map((t) => t.tagCode);
+
   return (
     <div className="grid gap-2">
       <div className="grid gap-2 sm:grid-cols-2">
@@ -218,9 +266,9 @@ function RuleFields({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {MODES.map((m) => (
+              {modeOptions.map((m) => (
                 <SelectItem key={m} value={m}>
-                  {m}
+                  {executionModeLabel(m)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -248,30 +296,44 @@ function RuleFields({
             </SelectContent>
           </Select>
         </div>
-        <RuleInput
-          label="Dwell (seconds)"
-          value={String(draft.dwellSeconds)}
-          readOnly={readOnly}
-          onChange={(v) =>
-            setDraft((d) => ({ ...d, dwellSeconds: v === "" ? 0 : Number(v) }))
-          }
-        />
-        <RuleInput
-          label="Cooldown (seconds)"
-          value={String(draft.cooldownSeconds)}
-          readOnly={readOnly}
-          onChange={(v) =>
-            setDraft((d) => ({ ...d, cooldownSeconds: v === "" ? 0 : Number(v) }))
-          }
-        />
       </div>
-      <RecipePredicateEditor
-        condition={draft.condition}
-        tags={tags}
-        warnings={warnings}
-        readOnly={readOnly}
-        onChange={(condition) => setDraft((d) => ({ ...d, condition }))}
-      />
+      {sentenceCapable ? (
+        <RecipeSentenceRuleEditor
+          form={sentenceForm}
+          readOnly={readOnly}
+          targetOptions={targetOptions}
+          tagOptions={tagOptions}
+          onChange={applySentence}
+        />
+      ) : null}
+      <details className="rounded border border-border p-2" open={!sentenceCapable}>
+        <summary className="cursor-pointer text-compact text-muted-foreground">Advanced</summary>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <RuleInput
+            label="Must stay true for (s)"
+            value={String(draft.dwellSeconds)}
+            readOnly={readOnly}
+            onChange={(v) =>
+              setDraft((d) => ({ ...d, dwellSeconds: v === "" ? 0 : Number(v) }))
+            }
+          />
+          <RuleInput
+            label="Wait before repeating (s)"
+            value={String(draft.cooldownSeconds)}
+            readOnly={readOnly}
+            onChange={(v) =>
+              setDraft((d) => ({ ...d, cooldownSeconds: v === "" ? 0 : Number(v) }))
+            }
+          />
+        </div>
+        <RecipePredicateEditor
+          condition={draft.condition}
+          tags={tags}
+          warnings={warnings}
+          readOnly={readOnly}
+          onChange={(condition) => setDraft((d) => ({ ...d, condition }))}
+        />
+      </details>
       {(draft.executionMode === "PROPOSE_COMMAND" || draft.executionMode === "AUTO_COMMAND") && (
         <div className="grid gap-2 sm:grid-cols-2">
           <div className="space-y-1">

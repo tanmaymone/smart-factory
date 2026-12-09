@@ -2,6 +2,7 @@ package com.factory.central.recipe.web.dto;
 
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class AutomationDtos {
@@ -31,4 +32,23 @@ public final class AutomationDtos {
             int consecutiveAutoFailures,
             int circuitBreakerThreshold,
             boolean effectiveAutoCommandArmed) {}
+
+    public record AutoControlBlocker(String code, String message) {}
+
+    public record AutoControlReadinessResponse(
+            UUID batchRunId,
+            boolean globalAutoCommandEnabled,
+            boolean lineAutoCommandEnabled,
+            boolean batchAutoCommandEnabled,
+            Instant autoCommandArmedAt,
+            long autoCommandArmEpoch,
+            boolean circuitOpen,
+            int consecutiveAutoFailures,
+            int circuitBreakerThreshold,
+            String recipeVersionStatus,
+            String recipeOwnerActorId,
+            String approvedBy,
+            String edgeHealth,
+            boolean ready,
+            List<AutoControlBlocker> blockers) {}
 }

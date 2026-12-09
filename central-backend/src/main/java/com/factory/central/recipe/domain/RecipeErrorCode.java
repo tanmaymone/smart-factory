@@ -59,6 +59,12 @@ public final class RecipeErrorCode {
     public static final String BACKTEST_WINDOW_TOO_LARGE = "BACKTEST_WINDOW_TOO_LARGE";
     public static final String RECIPE_DEMO_SEED_DISABLED = "RECIPE_DEMO_SEED_DISABLED";
     public static final String RECIPE_DEMO_SEED_INSUFFICIENT_TAGS = "RECIPE_DEMO_SEED_INSUFFICIENT_TAGS";
+    public static final String AUTO_MODE_REQUIRES_PROMOTION = "AUTO_MODE_REQUIRES_PROMOTION";
+    public static final String PROOF_STEP_REQUIRED = "PROOF_STEP_REQUIRED";
+    public static final String RECIPE_RULE_CONCURRENT_MODIFICATION = "RECIPE_RULE_CONCURRENT_MODIFICATION";
+    public static final String QUICK_RULE_TARGET_NOT_WRITABLE = "QUICK_RULE_TARGET_NOT_WRITABLE";
+    public static final String QUICK_RULE_CODE_TAKEN = "QUICK_RULE_CODE_TAKEN";
+    public static final String QUICK_RULE_DRAFT_PENDING = "QUICK_RULE_DRAFT_PENDING";
 
     private RecipeErrorCode() {}
 }

@@ -175,7 +175,8 @@ public final class AccessRoute {
     }
 
     private static boolean isBatchAutomationRead(String path, String method) {
-        return ("GET".equals(method) || "HEAD".equals(method)) && path.endsWith("/automation");
+        return ("GET".equals(method) || "HEAD".equals(method))
+                && (path.endsWith("/automation") || path.endsWith("/automation-readiness"));
     }
 
     private static boolean isBatchProposalRead(String path, String method) {

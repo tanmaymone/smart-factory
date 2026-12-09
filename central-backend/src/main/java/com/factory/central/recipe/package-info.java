@@ -9,6 +9,7 @@
             "ingestion :: telemetry-read",
             "stream",
             "quality",
-            "command"
+            "command",
+            "command :: audit-read"
         })
 package com.factory.central.recipe;

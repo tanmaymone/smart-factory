@@ -38,6 +38,7 @@ public class RecipeRuleService {
     private final RuleAstValidator astValidator;
     private final RecipeIdGenerator idGenerator;
     private final RecipeProperties properties;
+    private final RulePromotionProofService proofService;
 
     public RecipeRuleService(
             RecipeRuleJdbcRepository ruleRepository,
@@ -46,7 +47,8 @@ public class RecipeRuleService {
             ActorLookup actorLookup,
             RuleAstValidator astValidator,
             RecipeIdGenerator idGenerator,
-            RecipeProperties properties) {
+            RecipeProperties properties,
+            RulePromotionProofService proofService) {
         this.ruleRepository = ruleRepository;
         this.recipeRepository = recipeRepository;
         this.scopeLookup = scopeLookup;
@@ -54,12 +56,17 @@ public class RecipeRuleService {
         this.astValidator = astValidator;
         this.idGenerator = idGenerator;
         this.properties = properties;
+        this.proofService = proofService;
     }
 
     @Transactional(readOnly = true)
     public List<RecipeRuleResponse> listRules(UUID versionId) {
-        requireVersion(versionId);
-        return ruleRepository.listByVersion(versionId).stream().map(this::toResponse).toList();
+        RecipeVersion version = requireVersion(versionId);
+        List<RecipeRule> rules = ruleRepository.listByVersion(versionId);
+        var flags = proofService.priorApprovedFlagsForVersion(version.recipeId(), rules);
+        return rules.stream()
+                .map(rule -> toResponse(rule, flags.getOrDefault(rule.id(), false)))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -71,7 +78,8 @@ public class RecipeRuleService {
     @Transactional(readOnly = true)
     public RecipeRuleResponse getRule(UUID versionId, UUID ruleId) {
         RecipeRule rule = requireRuleInVersion(versionId, ruleId);
-        return toResponse(rule);
+        return toResponse(rule, proofService.hasPriorApprovedWrite(
+                requireVersion(versionId).recipeId(), proofService.snapshotOf(rule)));
     }
 
     @Transactional
@@ -87,7 +95,7 @@ public class RecipeRuleService {
         } catch (DataIntegrityViolationException ex) {
             throw conflict(RecipeErrorCode.RULE_KEY_EXISTS, "Rule key already exists for version");
         }
-        return toResponse(rule);
+        return toResponse(rule, false);
     }
 
     @Transactional
@@ -100,7 +108,8 @@ public class RecipeRuleService {
         validateRule(request, recipe, phase);
         RecipeRule rule = toEntity(versionId, ruleId, request);
         ruleRepository.update(rule);
-        return toResponse(rule);
+        return toResponse(rule, proofService.hasPriorApprovedWrite(
+                requireVersion(versionId).recipeId(), proofService.snapshotOf(rule)));
     }
 
     @Transactional
@@ -286,7 +295,7 @@ public class RecipeRuleService {
                 .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_NOT_FOUND, "Recipe not found"));
     }
 
-    private RecipeRuleResponse toResponse(RecipeRule rule) {
+    private RecipeRuleResponse toResponse(RecipeRule rule, boolean priorApprovedWriteAvailable) {
         String phaseCode = null;
         if (rule.phaseId() != null) {
             phaseCode = recipeRepository.findPhase(rule.phaseId()).map(RecipePhase::phaseCode).orElse(null);
@@ -308,7 +317,8 @@ public class RecipeRuleService {
                 rule.maxAutoCommandsPerHour(),
                 rule.maxAutoCommandsPerBatch(),
                 rule.ownerActorId(),
-                rule.enabled());
+                rule.enabled(),
+                priorApprovedWriteAvailable);
     }
 
     private static RecipeException notFound(String code, String message) {

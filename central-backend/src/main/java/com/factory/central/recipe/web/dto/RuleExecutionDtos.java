@@ -49,7 +49,9 @@ public final class RuleExecutionDtos {
             RuleExecutionOutcome outcome,
             String detail,
             UUID commandId,
-            UUID proposalId) {}
+            UUID proposalId,
+            String commandStatus,
+            String commandRejectionReason) {}
 
     public record RecipeRuleExecutionLogPageResponse(
             List<RecipeRuleExecutionLogResponse> items, int page, int size, long totalElements, int totalPages) {}

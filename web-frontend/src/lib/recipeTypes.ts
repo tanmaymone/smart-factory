@@ -206,6 +206,7 @@ export type RecipeRuleResponse = RecipeRuleRequest & {
   id: string;
   recipeVersionId: string;
   phaseCode: string | null;
+  priorApprovedWriteAvailable: boolean;
 };
 export type RecipeVersionDetailResponse = {
   id: string;
@@ -335,6 +336,71 @@ export type BatchAutomationStatusResponse = {
   circuitBreakerThreshold: number;
   effectiveAutoCommandArmed: boolean;
 };
+export type AutoControlBlocker = { code: string; message: string };
+export type AutoControlReadinessResponse = {
+  batchRunId: string;
+  globalAutoCommandEnabled: boolean;
+  lineAutoCommandEnabled: boolean;
+  batchAutoCommandEnabled: boolean;
+  autoCommandArmedAt: string | null;
+  autoCommandArmEpoch: number;
+  circuitOpen: boolean;
+  consecutiveAutoFailures: number;
+  circuitBreakerThreshold: number;
+  recipeVersionStatus: string;
+  recipeOwnerActorId: string | null;
+  approvedBy: string | null;
+  edgeHealth: string;
+  ready: boolean;
+  blockers: AutoControlBlocker[];
+};
+export type RulePromoteRequest = {
+  backtestBatchRunId: string | null;
+  usePriorApprovedWrites: boolean;
+  maxDeltaPerCommand: number;
+  maxAutoCommandsPerHour: number;
+  maxAutoCommandsPerBatch: number;
+  cooldownSeconds: number | null;
+};
+export type RulePromoteResponse = {
+  sourceVersionId: string;
+  draftVersionId: string;
+  draftStatus: string;
+  ruleId: string;
+  ruleKey: string;
+  executionMode: RuleExecutionMode;
+  safetySummary: string[];
+};
+export type QuickRuleCondition = {
+  comparator: string;
+  threshold: number;
+  dwellSeconds: number;
+};
+export type QuickRuleSafety = {
+  cooldownSeconds: number | null;
+  accelerationComparator: string | null;
+  accelerationPerSecond2: number | null;
+};
+export type QuickRuleRequest = {
+  siteId: string;
+  lineId: string;
+  sensorTagCode: string;
+  condition: QuickRuleCondition;
+  targetTagCode: string;
+  targetValue: number;
+  startingMode: RuleExecutionMode;
+  safety: QuickRuleSafety | null;
+};
+export type QuickRuleResponse = {
+  recipeId: string;
+  recipeVersionId: string;
+  versionStatus: string;
+  phaseId: string;
+  ruleId: string;
+  ruleKey: string;
+  executionMode: RuleExecutionMode;
+  approvalRequired: boolean;
+};
 export type RecipeCommandProposalResponse = {
   id: string;
   batchRunId: string;
@@ -370,6 +436,8 @@ export type RecipeRuleExecutionLogResponse = {
   detail: string | null;
   commandId: string | null;
   proposalId: string | null;
+  commandStatus: string | null;
+  commandRejectionReason: string | null;
 };
 export type RecipeRuleExecutionLogPageResponse = {
   items: RecipeRuleExecutionLogResponse[];

@@ -1,5 +1,6 @@
 package com.factory.central.recipe;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -180,5 +181,53 @@ class RecipeRuleCrudAndRbacIT extends RecipeM61TestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @Tag("SF-M69")
+    void supervisorCanDeleteRuleFromDraftViewerCannot() throws Exception {
+        String body =
+                """
+                {
+                  "phaseId": "%s",
+                  "ruleKey": "to-delete",
+                  "name": "Delete me",
+                  "priority": 10,
+                  "executionMode": "SHADOW",
+                  "condition": {
+                    "type": "PREDICATE",
+                    "metric": "VALUE",
+                    "tagCode": "REACTOR_TEMP_C",
+                    "operator": "GT",
+                    "threshold": 50.0
+                  },
+                  "action": {},
+                  "dwellSeconds": 0,
+                  "cooldownSeconds": 0,
+                  "ownerActorId": "admin@factory.com",
+                  "enabled": true
+                }
+                """
+                        .formatted(phaseId);
+        MvcResult created = supervisorMvc
+                .perform(post("/api/recipes/versions/{versionId}/rules", versionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String ruleId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText();
+
+        viewerMvc
+                .perform(delete("/api/recipes/versions/{versionId}/rules/{ruleId}", versionId, ruleId))
+                .andExpect(status().isForbidden());
+
+        supervisorMvc
+                .perform(delete("/api/recipes/versions/{versionId}/rules/{ruleId}", versionId, ruleId))
+                .andExpect(status().isNoContent());
+
+        supervisorMvc
+                .perform(get("/api/recipes/versions/{versionId}/rules", versionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
     }
 }

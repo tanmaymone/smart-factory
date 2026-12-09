@@ -10,6 +10,7 @@ import {
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
 import { LineProcessProfileForm } from "@/components/recipe/LineProcessProfileForm";
 import { CreateRecipeDraftDialog } from "@/components/recipe/CreateRecipeDraftDialog";
+import { QuickRulesPanel } from "@/components/recipe/QuickRulesPanel";
 import { RecipeVersionDetailPanel } from "@/components/recipe/RecipeVersionDetailPanel";
 import { TagSemanticsPanel } from "@/components/recipe/TagSemanticsPanel";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import {
   canReadRecipes,
   canWriteRecipes,
 } from "@/lib/authPolicy";
+import { findQuickDraftVersionId } from "@/lib/quickRules";
 import { consoleMountState } from "@/lib/catalogSelection";
 import { listRegistryTags } from "@/lib/registryApi";
 import {
@@ -84,6 +86,7 @@ export function RecipesConsole() {
   const [tags, setTags] = useState<TagMapping[]>([]);
   const [recipes, setRecipes] = useState<RecipeResponse[]>([]);
   const [versionDetail, setVersionDetail] = useState<RecipeVersionDetailResponse | null>(null);
+  const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<RecipeApiError | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -91,6 +94,9 @@ export function RecipesConsole() {
   const [demoSeedEnabled, setDemoSeedEnabled] = useState(false);
   const [demoSeedError, setDemoSeedError] = useState<RecipeApiError | null>(null);
   const [demoSeedBusy, setDemoSeedBusy] = useState(false);
+  const [quickVersionDetail, setQuickVersionDetail] = useState<RecipeVersionDetailResponse | null>(
+    null,
+  );
   const loadGen = useRef(0);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
@@ -133,7 +139,9 @@ export function RecipesConsole() {
   useEffect(() => {
     const gen = ++loadGen.current;
     const controller = new AbortController();
+    setSelectedRecipeId(null);
     setSelectedVersionId(null);
+    setQuickVersionDetail(null);
     void reloadContext(controller.signal, gen);
     return () => controller.abort();
   }, [reloadContext, selection.siteId, selection.lineId]);
@@ -155,14 +163,62 @@ export function RecipesConsole() {
     return () => controller.abort();
   }, [selectedVersionId, canRead]);
 
-  const versionOptions = useMemo(() => {
-    return recipes.flatMap((r) =>
-      r.versions.map((v) => ({
+  const stageRecipes = useMemo(
+    () => recipes.filter((r) => r.code !== "QUICK"),
+    [recipes],
+  );
+
+  const versionOptionsForRecipe = useMemo(() => {
+    if (!selectedRecipeId) return [];
+    const recipe = stageRecipes.find((r) => r.id === selectedRecipeId);
+    if (!recipe) return [];
+    return [...recipe.versions]
+      .sort((a, b) => b.versionNumber - a.versionNumber)
+      .map((v) => ({
         id: v.id,
-        label: `${r.code} v${v.versionNumber} (${v.status})`,
-      })),
-    );
-  }, [recipes]);
+        label: `v${v.versionNumber} (${v.status})`,
+      }));
+  }, [stageRecipes, selectedRecipeId]);
+
+  const applySelectedVersion = useCallback((recipeList: RecipeResponse[], versionId: string) => {
+    for (const recipe of recipeList) {
+      if (recipe.code === "QUICK") continue;
+      if (recipe.versions.some((v) => v.id === versionId)) {
+        setSelectedRecipeId(recipe.id);
+        setSelectedVersionId(versionId);
+        return;
+      }
+    }
+    setSelectedVersionId(versionId);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedRecipeId) return;
+    const recipe = stageRecipes.find((r) => r.id === selectedRecipeId);
+    if (!recipe) {
+      setSelectedRecipeId(null);
+      setSelectedVersionId(null);
+      return;
+    }
+    if (selectedVersionId && !recipe.versions.some((v) => v.id === selectedVersionId)) {
+      setSelectedVersionId(null);
+    }
+  }, [stageRecipes, selectedRecipeId, selectedVersionId]);
+
+  const writableTags = useMemo(
+    () => tags.filter((t) => t.writable).map((t) => t.tagCode),
+    [tags],
+  );
+  const sensorTags = useMemo(() => tags.map((t) => t.tagCode), [tags]);
+  const quickDraftVersionId = useMemo(
+    () => findQuickDraftVersionId(recipes, actorId),
+    [recipes, actorId],
+  );
+
+  const loadQuickVersionDetail = useCallback(async (versionId: string) => {
+    const detail = await fetchRecipeVersionDetail(versionId);
+    setQuickVersionDetail(detail);
+  }, []);
 
   const refreshVersion = () => {
     if (!selectedVersionId) return;
@@ -201,8 +257,8 @@ export function RecipesConsole() {
     setDemoSeedBusy(true);
     void seedRecipeDemo(siteId, lineId)
       .then(async (result) => {
-        await refreshRecipeList();
-        setSelectedVersionId(result.versionId);
+        const list = await refreshRecipeList();
+        applySelectedVersion(list, result.versionId);
         if (tab !== "recipes") {
           setTab("recipes");
         }
@@ -307,23 +363,88 @@ export function RecipesConsole() {
                   {demoSeedError.code}: {demoSeedError.message}
                 </p>
               ) : null}
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="text-sm" htmlFor="version-select">
-                  Version
-                </label>
-                <select
-                  id="version-select"
-                  className="rounded border border-border bg-background px-2 py-1 text-sm"
-                  value={selectedVersionId ?? ""}
-                  onChange={(e) => setSelectedVersionId(e.target.value || null)}
-                >
-                  <option value="">Select version…</option>
-                  {versionOptions.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
+              {canWrite ? (
+                <QuickRulesPanel
+                  siteId={selection.siteId}
+                  lineId={selection.lineId}
+                  writableTags={writableTags}
+                  sensorTags={sensorTags}
+                  onCreated={async (created) => {
+                    await refreshRecipeList();
+                    await loadQuickVersionDetail(created.recipeVersionId);
+                  }}
+                />
+              ) : null}
+              {canRead && quickDraftVersionId && !quickVersionDetail ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm text-muted-foreground">You have a Quick Rules draft in progress.</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void loadQuickVersionDetail(quickDraftVersionId)}
+                  >
+                    View Quick Rules draft
+                  </Button>
+                </div>
+              ) : null}
+              {canRead && quickVersionDetail ? (
+                <RecipeVersionDetailPanel
+                  version={quickVersionDetail}
+                  siteId={selection.siteId}
+                  lineId={selection.lineId}
+                  tags={tags}
+                  actorId={actorId}
+                  canWrite={canWrite}
+                  canApprove={canApprove}
+                  onRefresh={() => void loadQuickVersionDetail(quickVersionDetail.id)}
+                />
+              ) : null}
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-sm" htmlFor="recipe-select">
+                    Recipe
+                  </label>
+                  <select
+                    id="recipe-select"
+                    data-testid="recipe-select"
+                    className="rounded border border-border bg-background px-2 py-1 text-sm"
+                    value={selectedRecipeId ?? ""}
+                    onChange={(e) => {
+                      setSelectedRecipeId(e.target.value || null);
+                      setSelectedVersionId(null);
+                    }}
+                  >
+                    <option value="">Select recipe…</option>
+                    {stageRecipes.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.code} — {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-sm" htmlFor="version-select">
+                    Recipe version
+                  </label>
+                  <select
+                    id="version-select"
+                    data-testid="version-select"
+                    className="rounded border border-border bg-background px-2 py-1 text-sm disabled:opacity-50"
+                    value={selectedVersionId ?? ""}
+                    disabled={!selectedRecipeId || versionOptionsForRecipe.length === 0}
+                    onChange={(e) => setSelectedVersionId(e.target.value || null)}
+                  >
+                    <option value="">
+                      {selectedRecipeId ? "Select recipe version…" : "Choose a recipe first"}
                     </option>
-                  ))}
-                </select>
+                    {versionOptionsForRecipe.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <CreateRecipeDraftDialog
                 open={createOpen}
@@ -332,8 +453,8 @@ export function RecipesConsole() {
                 lineId={selection.lineId}
                 tags={tags}
                 onCreated={async (versionId) => {
-                  await refreshRecipeList();
-                  setSelectedVersionId(versionId);
+                  const list = await refreshRecipeList();
+                  applySelectedVersion(list, versionId);
                 }}
                 onPartialSuccess={() => {
                   void refreshRecipeList();

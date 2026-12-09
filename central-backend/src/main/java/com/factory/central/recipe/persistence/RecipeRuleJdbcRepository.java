@@ -71,6 +71,21 @@ public class RecipeRuleJdbcRepository {
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
+    public List<RecipeRule> listAllForRecipe(UUID recipeId) {
+        return jdbc.query(
+                """
+                SELECT rr.id, rr.recipe_version_id, rr.phase_id, rr.rule_key, rr.name, rr.priority, rr.execution_mode,
+                       rr.condition_jsonb, rr.action_jsonb, rr.dwell_seconds, rr.cooldown_seconds,
+                       rr.max_delta_per_command, rr.max_auto_commands_per_hour, rr.max_auto_commands_per_batch,
+                       rr.owner_actor_id, rr.enabled
+                  FROM recipe_rule rr
+                  JOIN recipe_version rv ON rv.id = rr.recipe_version_id
+                 WHERE rv.recipe_id = :recipeId
+                """,
+                Map.of("recipeId", recipeId),
+                this::map);
+    }
+
     public int countByVersion(UUID recipeVersionId) {
         Integer n = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM recipe_rule WHERE recipe_version_id = :versionId",

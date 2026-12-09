@@ -8,6 +8,7 @@ import { matchesBatchEventScope } from "@/lib/batchEventScope";
 import { mergeSignalUpdates } from "@/lib/batchLiveSignalMerge";
 import type { BatchStreamEvent } from "@/lib/batchStreamTypes";
 import { fetchBatchLiveSignals } from "@/lib/recipeApi";
+import { signalStabilityLabel } from "@/lib/recipePlainLanguage";
 import type { TagLiveSignalDto } from "@/lib/recipeTypes";
 import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
 import type { EdgeHealthState } from "@/lib/types";
@@ -62,7 +63,7 @@ export function LiveSignalStrip({
 
   return (
     <section className="rounded-lg border border-border bg-card p-4" data-testid="live-signal-strip">
-      <h3 className="mb-2 text-sm font-medium">Live signals (d1 / d2)</h3>
+      <h3 className="mb-2 text-sm font-medium">Live signals</h3>
       <EdgeHealthBanner edgeHealth={edgeHealth} />
       <ul className="mt-2 space-y-2">
         {(signals ?? []).map((s) => (
@@ -72,11 +73,15 @@ export function LiveSignalStrip({
           >
             <span className="font-mono text-cyan-400">{s.tagCode}</span>
             <StatusLedBadge tone={signalTone(s.status)} data-testid={`signal-${s.tagCode}`}>
-              {s.status}
-              {s.status === "REPLAY" ? ` · ${s.replayCount}` : ""}
+              {signalStabilityLabel(s.valid, s.r2)}
             </StatusLedBadge>
-            <span className="font-mono tabular-nums text-compact">
-              d1 {s.d1Value ?? "—"} · d2 {s.d2Value ?? "—"} · R² {s.r2 ?? "—"}
+            <span className="font-mono tabular-nums text-compact text-cyan-400">
+              {s.filteredValue ?? "—"}
+              {s.unit ? ` ${s.unit}` : ""}
+            </span>
+            <span className="text-muted-foreground text-compact">
+              {s.status === "REPLAY" ? "Old buffered data ignored" : s.status}
+              {s.status === "REPLAY" ? ` · ${s.replayCount}` : ""}
             </span>
             <span className="text-muted-foreground text-compact">
               n={s.sampleCount}/{s.minSamplesRequired} · {s.windowSec}s

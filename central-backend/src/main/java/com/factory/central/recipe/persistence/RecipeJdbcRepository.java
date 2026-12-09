@@ -54,6 +54,60 @@ public class RecipeJdbcRepository {
         return updated > 0;
     }
 
+    public List<RecipeVersion> lockAllDraftVersionsForRecipeForUpdate(UUID recipeId) {
+        List<UUID> ids = jdbc.query(
+                """
+                SELECT id FROM recipe_version
+                 WHERE recipe_id = :recipeId AND status = 'DRAFT'
+                 ORDER BY version_number DESC
+                 FOR UPDATE
+                """,
+                Map.of("recipeId", recipeId),
+                (rs, rowNum) -> rs.getObject("id", UUID.class));
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return ids.stream()
+                .map(id -> lockVersionForUpdate(id).orElseThrow())
+                .toList();
+    }
+
+    public Optional<RecipeVersion> lockLatestVersionForRecipeForUpdate(UUID recipeId) {
+        List<UUID> ids = jdbc.query(
+                """
+                SELECT id FROM recipe_version
+                 WHERE recipe_id = :recipeId
+                 ORDER BY version_number DESC
+                 LIMIT 1
+                 FOR UPDATE
+                """,
+                Map.of("recipeId", recipeId),
+                (rs, rowNum) -> rs.getObject("id", UUID.class));
+        if (ids.isEmpty()) {
+            return Optional.empty();
+        }
+        return lockVersionForUpdate(ids.getFirst());
+    }
+
+    public List<RecipeVersion> listDraftVersionsForRecipe(UUID recipeId) {
+        return jdbc.query(
+                """
+                SELECT id, recipe_id, version_number, status, product_family, cqa_jsonb, failure_modes_jsonb,
+                       config_hash, created_by, created_at, approved_by, approved_at
+                  FROM recipe_version
+                 WHERE recipe_id = :recipeId AND status = 'DRAFT'
+                 ORDER BY version_number DESC
+                """,
+                Map.of("recipeId", recipeId),
+                this::mapVersion);
+    }
+
+    public Optional<Recipe> findRecipeBySiteLineCode(String siteId, String lineId, String code) {
+        return queryRecipe(
+                "site_id = :siteId AND line_id = :lineId AND code = :code",
+                Map.of("siteId", siteId.trim(), "lineId", lineId.trim(), "code", code.trim()));
+    }
+
     public Optional<RecipeVersion> lockFirstDraftVersionForRecipeForUpdate(UUID recipeId) {
         List<UUID> ids = jdbc.query(
                 """

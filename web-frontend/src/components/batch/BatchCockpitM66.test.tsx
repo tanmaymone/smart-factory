@@ -183,6 +183,28 @@ describe("SF-M66-02 batch cockpit", () => {
           }),
         };
       }
+      if (url.includes("/api/batches/b1/automation-readiness")) {
+        return {
+          ok: true,
+          json: async () => ({
+            batchRunId: "b1",
+            globalAutoCommandEnabled: false,
+            lineAutoCommandEnabled: false,
+            batchAutoCommandEnabled: false,
+            autoCommandArmedAt: null,
+            autoCommandArmEpoch: 0,
+            circuitOpen: false,
+            consecutiveAutoFailures: 0,
+            circuitBreakerThreshold: 3,
+            recipeVersionStatus: "APPROVED",
+            recipeOwnerActorId: "admin",
+            approvedBy: "admin2",
+            edgeHealth: "ONLINE",
+            ready: false,
+            blockers: [],
+          }),
+        };
+      }
       if (url.includes("/api/batches/b1/automation")) {
         return {
           ok: true,

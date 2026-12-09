@@ -9,6 +9,17 @@ import com.factory.central.recipe.domain.BatchRunStatus;
 import com.factory.central.recipe.domain.RecipeErrorCode;
 import com.factory.central.recipe.domain.RecipeException;
 import com.factory.central.recipe.persistence.BatchRunJdbcRepository;
+import com.factory.central.cache.EdgeHealthCache;
+import com.factory.central.cache.EdgeHealthEvaluator;
+import com.factory.central.cache.EdgeHealthStatus;
+import com.factory.central.cache.EdgeHealthView;
+import com.factory.central.cache.StalenessProperties;
+import com.factory.central.recipe.domain.Recipe;
+import com.factory.central.recipe.domain.RecipeVersion;
+import com.factory.central.recipe.domain.RecipeVersionStatus;
+import com.factory.central.recipe.persistence.RecipeJdbcRepository;
+import com.factory.central.recipe.web.dto.AutomationDtos.AutoControlBlocker;
+import com.factory.central.recipe.web.dto.AutomationDtos.AutoControlReadinessResponse;
 import com.factory.central.recipe.web.dto.AutomationDtos.BatchAutomationStatusResponse;
 import com.factory.central.recipe.web.dto.AutomationDtos.BatchAutomationToggleRequest;
 import java.time.Clock;
@@ -31,6 +42,9 @@ public class BatchAutomationService {
     private final AutoCommandCircuitBreaker circuitBreaker;
     private final CommandAuditLogRepository auditRepository;
     private final RecipeProperties properties;
+    private final RecipeJdbcRepository recipeRepository;
+    private final EdgeHealthCache edgeHealthCache;
+    private final StalenessProperties stalenessProperties;
     private final Clock clock;
 
     public BatchAutomationService(
@@ -39,12 +53,18 @@ public class BatchAutomationService {
             AutoCommandCircuitBreaker circuitBreaker,
             CommandAuditLogRepository auditRepository,
             RecipeProperties properties,
+            RecipeJdbcRepository recipeRepository,
+            EdgeHealthCache edgeHealthCache,
+            StalenessProperties stalenessProperties,
             Clock clock) {
         this.batchRepository = batchRepository;
         this.automationPolicyService = automationPolicyService;
         this.circuitBreaker = circuitBreaker;
         this.auditRepository = auditRepository;
         this.properties = properties;
+        this.recipeRepository = recipeRepository;
+        this.edgeHealthCache = edgeHealthCache;
+        this.stalenessProperties = stalenessProperties;
         this.clock = clock;
     }
 
@@ -68,6 +88,63 @@ public class BatchAutomationService {
                 failures,
                 threshold,
                 effective);
+    }
+
+    @Transactional(readOnly = true)
+    public AutoControlReadinessResponse readiness(UUID batchId) {
+        BatchRun batch = requireBatch(batchId);
+        boolean global = properties.isAutoCommandEnabled();
+        boolean line = automationPolicyService.isLineAutoEnabled(batch.siteId(), batch.lineId());
+        int threshold = properties.getRule().getCircuitBreakerThreshold();
+        boolean circuitOpen = batch.autoCircuitOpen() || circuitBreaker.isOpen(batchId);
+        int failures = circuitBreaker.consecutiveFailures(batchId);
+        RecipeVersion version = recipeRepository
+                .findVersion(batch.recipeVersionId())
+                .orElseThrow(() -> notFound("Recipe version not found"));
+        Recipe recipe = recipeRepository
+                .findRecipe(version.recipeId())
+                .orElseThrow(() -> notFound("Recipe not found"));
+        Instant now = clock.instant();
+        EdgeHealthView edge = edgeHealthCache
+                .get(batch.siteId())
+                .map(s -> EdgeHealthEvaluator.evaluateSite(s, now, stalenessProperties))
+                .orElse(EdgeHealthEvaluator.unknownView(batch.siteId(), now));
+        String edgeStatus =
+                edge == null || edge.status() == null ? EdgeHealthStatus.UNKNOWN.name() : edge.status().name();
+        boolean versionApproved = version.status() == RecipeVersionStatus.APPROVED;
+        java.util.ArrayList<AutoControlBlocker> blockers = new java.util.ArrayList<>();
+        if (!global) {
+            blockers.add(new AutoControlBlocker("GLOBAL_DISABLED", "Disabled at server level"));
+        }
+        if (!line) {
+            blockers.add(new AutoControlBlocker("LINE_DISABLED", "Disabled at line level"));
+        }
+        if (!versionApproved) {
+            blockers.add(new AutoControlBlocker("VERSION_NOT_APPROVED", "Waiting for second-person approval"));
+        }
+        if (edge == null || edge.status() != EdgeHealthStatus.ONLINE) {
+            blockers.add(new AutoControlBlocker("EDGE_OFFLINE", "Plant edge is offline"));
+        }
+        if (circuitOpen) {
+            blockers.add(new AutoControlBlocker("CIRCUIT_OPEN", "Paused after 3 failed writes — click Resume"));
+        }
+        boolean ready = global && line && versionApproved && edge != null && edge.status() == EdgeHealthStatus.ONLINE && !circuitOpen;
+        return new AutoControlReadinessResponse(
+                batch.id(),
+                global,
+                line,
+                batch.autoCommandEnabled(),
+                batch.autoCommandArmedAt(),
+                batch.autoCommandArmEpoch(),
+                circuitOpen,
+                failures,
+                threshold,
+                version.status().name(),
+                recipe.ownerActorId(),
+                version.approvedBy(),
+                edgeStatus,
+                ready,
+                blockers);
     }
 
     @Transactional

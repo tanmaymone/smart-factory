@@ -46,5 +46,6 @@ public final class RecipeRuleDtos {
             Integer maxAutoCommandsPerHour,
             Integer maxAutoCommandsPerBatch,
             String ownerActorId,
-            boolean enabled) {}
+            boolean enabled,
+            boolean priorApprovedWriteAvailable) {}
 }

@@ -4,6 +4,7 @@ import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AutomationKillSwitchBar } from "@/components/batch/AutomationKillSwitchBar";
+import { RuleOutcomeList } from "@/components/batch/RuleOutcomeList";
 import { BatchAiAssistantDrawer } from "@/components/batch/BatchAiAssistantDrawer";
 import { BatchPhaseStepper } from "@/components/batch/BatchPhaseStepper";
 import { GoldenEnvelopeChart } from "@/components/batch/GoldenEnvelopeChart";
@@ -33,6 +34,7 @@ import {
 } from "@/lib/authPolicy";
 import { consoleMountState } from "@/lib/catalogSelection";
 import {
+  fetchBatchAutomationReadiness,
   fetchBatchAutomationStatus,
   fetchLineAutomationPolicy,
   fetchRecipeVersionDetail,
@@ -42,6 +44,7 @@ import {
 } from "@/lib/recipeApi";
 import { liveSamplesFromRows } from "@/lib/liveSamplesFromRows";
 import type {
+  AutoControlReadinessResponse,
   BatchAutomationStatusResponse,
   BatchRunResponse,
   LineAutomationPolicyResponse,
@@ -235,6 +238,7 @@ function BatchCockpitLive({
   const [phases, setPhases] = useState<RecipePhaseResponse[]>([]);
   const [linePolicy, setLinePolicy] = useState<LineAutomationPolicyResponse | null>(null);
   const [automation, setAutomation] = useState<BatchAutomationStatusResponse | null>(null);
+  const [readiness, setReadiness] = useState<AutoControlReadinessResponse | null>(null);
   const prevStream = useRef(consoleStatus);
   const resyncGen = useRef(0);
 
@@ -249,6 +253,9 @@ function BatchCockpitLive({
       });
       void fetchBatchAutomationStatus(batchId, signal).then((a) => {
         if (resyncGen.current === gen) setAutomation(a);
+      });
+      void fetchBatchAutomationReadiness(batchId, signal).then((r) => {
+        if (resyncGen.current === gen) setReadiness(r);
       });
     },
     [batchId, siteId, lineId],
@@ -300,9 +307,16 @@ function BatchCockpitLive({
         batchId={batchId}
         linePolicy={linePolicy}
         batchAutomation={automation}
+        readiness={readiness}
         canWriteLine={canWriteAutomationPolicy(role)}
         canWriteBatch={canOperateBatches(role)}
         onResync={() => resync()}
+      />
+      <RuleOutcomeList
+        siteId={siteId}
+        lineId={lineId}
+        batchId={batchId}
+        generation={generation}
       />
       <LiveSignalStrip
         siteId={siteId}

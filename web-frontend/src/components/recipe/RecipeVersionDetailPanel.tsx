@@ -8,13 +8,16 @@ import { RecipeRuleBuilderDialog } from "@/components/recipe/RecipeRuleBuilderDi
 import { RecipeRulesSection } from "@/components/recipe/RecipeRulesSection";
 import { Button } from "@/components/ui/button";
 import { StatusLedBadge } from "@/components/ui/status-led-badge";
+import { RecipeRulePromoteDialog } from "@/components/recipe/RecipeRulePromoteDialog";
 import {
   approveRecipeVersion,
   archiveRecipeVersion,
   createRecipePhase,
   createRecipeRule,
+  runRecipeBacktest,
   updateRecipePhase,
   updateRecipeRule,
+  deleteRecipeRule,
   type RecipeApiError,
 } from "@/lib/recipeApi";
 import type {
@@ -59,6 +62,11 @@ export function RecipeVersionDetailPanel({
   const [ruleOpen, setRuleOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<RecipeRuleResponse | null>(null);
   const [actionError, setActionError] = useState<RecipeApiError | null>(null);
+  const [promoteOpen, setPromoteOpen] = useState(false);
+  const [promoteRule, setPromoteRule] = useState<RecipeRuleResponse | null>(null);
+  const [backtestBatchRunId, setBacktestBatchRunId] = useState<string | null>(null);
+  const [backtestReadyRuleId, setBacktestReadyRuleId] = useState<string | null>(null);
+  const [deletingRuleId, setDeletingRuleId] = useState<string | null>(null);
 
   const savePhase = async (body: RecipePhaseRequest) => {
     try {
@@ -92,7 +100,9 @@ export function RecipeVersionDetailPanel({
     <VersionPanel data-testid="version-detail">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-display tracking-wide">
-          v{version.versionNumber} · {version.recipeCode}
+          {version.recipeCode === "QUICK"
+            ? `Quick Rules · v${version.versionNumber}`
+            : `v${version.versionNumber} · ${version.recipeCode}`}
         </h2>
         <StatusLedBadge tone={statusTone(version.status)}>{version.status}</StatusLedBadge>
       </div>
@@ -142,6 +152,8 @@ export function RecipeVersionDetailPanel({
       <RecipeRulesSection
         rules={version.rules}
         readOnly={readOnly || !canWrite}
+        canPromote={canWrite}
+        backtestReadyRuleId={backtestReadyRuleId}
         onAdd={() => {
           setEditingRule(null);
           setRuleOpen(true);
@@ -149,6 +161,35 @@ export function RecipeVersionDetailPanel({
         onEdit={(rule) => {
           setEditingRule(rule);
           setRuleOpen(true);
+        }}
+        onPromote={(rule) => {
+          setPromoteRule(rule);
+          setPromoteOpen(true);
+        }}
+        onBacktest={(rule) => {
+          const batchRunId = window.prompt("Completed batch run ID for backtest");
+          if (!batchRunId?.trim()) return;
+          void runRecipeBacktest(version.id, batchRunId.trim())
+            .then(() => {
+              setBacktestBatchRunId(batchRunId.trim());
+              setBacktestReadyRuleId(rule.id);
+            })
+            .catch((e) => setActionError(e as RecipeApiError));
+        }}
+        deletingRuleId={deletingRuleId}
+        onDelete={(rule) => {
+          setActionError(null);
+          setDeletingRuleId(rule.id);
+          void deleteRecipeRule(version.id, rule.id)
+            .then(() => {
+              if (backtestReadyRuleId === rule.id) {
+                setBacktestReadyRuleId(null);
+                setBacktestBatchRunId(null);
+              }
+              onRefresh();
+            })
+            .catch((e) => setActionError(e as RecipeApiError))
+            .finally(() => setDeletingRuleId(null));
         }}
       />
       <VersionActions
@@ -181,6 +222,16 @@ export function RecipeVersionDetailPanel({
         readOnly={readOnly}
         onOpenChange={setRuleOpen}
         onSave={(body) => void saveRule(body)}
+      />
+      <RecipeRulePromoteDialog
+        open={promoteOpen}
+        versionId={version.id}
+        rule={promoteRule}
+        backtestBatchRunId={
+          promoteRule && backtestReadyRuleId === promoteRule.id ? backtestBatchRunId : null
+        }
+        onOpenChange={setPromoteOpen}
+        onPromoted={onRefresh}
       />
     </VersionPanel>
   );

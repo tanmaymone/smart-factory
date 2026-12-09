@@ -1,7 +1,10 @@
 package com.factory.central.recipe.web;
 
 import com.factory.central.access.ActorContextHolder;
+import com.factory.central.recipe.service.RecipeRulePromoteService;
 import com.factory.central.recipe.service.RecipeRuleService;
+import com.factory.central.recipe.web.dto.RulePromoteDtos.RulePromoteRequest;
+import com.factory.central.recipe.web.dto.RulePromoteDtos.RulePromoteResponse;
 import com.factory.central.recipe.web.dto.RecipeRuleDtos.RecipeRuleRequest;
 import com.factory.central.recipe.web.dto.RecipeRuleDtos.RecipeRuleResponse;
 import jakarta.validation.Valid;
@@ -23,9 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class RecipeRuleController {
 
     private final RecipeRuleService ruleService;
+    private final RecipeRulePromoteService promoteService;
 
-    public RecipeRuleController(RecipeRuleService ruleService) {
+    public RecipeRuleController(RecipeRuleService ruleService, RecipeRulePromoteService promoteService) {
         this.ruleService = ruleService;
+        this.promoteService = promoteService;
     }
 
     @GetMapping
@@ -59,5 +64,13 @@ public class RecipeRuleController {
     public ResponseEntity<Void> delete(@PathVariable UUID versionId, @PathVariable UUID ruleId) {
         ruleService.deleteRule(versionId, ruleId);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{ruleId}/promote")
+    public RulePromoteResponse promote(
+            @PathVariable UUID versionId,
+            @PathVariable UUID ruleId,
+            @Valid @RequestBody RulePromoteRequest request) {
+        return promoteService.promote(versionId, ruleId, request, ActorContextHolder.current().actorId());
     }
 }

@@ -1,6 +1,7 @@
 package com.factory.central.command;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +34,21 @@ public interface CommandAuditLogRepository extends JpaRepository<CommandAuditLog
             @Param("ackedAt") Instant ackedAt);
 
     Optional<CommandAuditLog> findByCommandId(UUID commandId);
+
+    @Query("""
+            SELECT c FROM CommandAuditLog c WHERE c.commandId IN :commandIds
+            """)
+    List<CommandAuditLog> findByCommandIdIn(@Param("commandIds") Collection<UUID> commandIds);
+
+    @Query("""
+            SELECT DISTINCT c.recipeRuleId FROM CommandAuditLog c
+            WHERE c.recipeRuleId IN :recipeRuleIds
+              AND c.status = com.factory.central.command.CommandStatus.ACKED
+              AND c.originType IN :originTypes
+            """)
+    List<UUID> findAckedRecipeRuleIdsAmong(
+            @Param("recipeRuleIds") Collection<UUID> recipeRuleIds,
+            @Param("originTypes") Collection<CommandOriginType> originTypes);
 
     @Query("""
             SELECT c FROM CommandAuditLog c

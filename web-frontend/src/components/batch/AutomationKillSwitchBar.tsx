@@ -6,12 +6,14 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { matchesBatchEventScope } from "@/lib/batchEventScope";
 import type { BatchStreamEvent } from "@/lib/batchStreamTypes";
+import { circuitOpenBannerCopy } from "@/lib/recipePlainLanguage";
 import {
   putBatchAutomation,
   putLineAutomationPolicy,
   type RecipeApiError,
 } from "@/lib/recipeApi";
 import type {
+  AutoControlReadinessResponse,
   BatchAutomationStatusResponse,
   LineAutomationPolicyResponse,
 } from "@/lib/recipeTypes";
@@ -23,6 +25,7 @@ export function AutomationKillSwitchBar({
   batchId,
   linePolicy,
   batchAutomation,
+  readiness,
   canWriteLine,
   canWriteBatch,
   onResync,
@@ -32,6 +35,7 @@ export function AutomationKillSwitchBar({
   batchId: string;
   linePolicy: LineAutomationPolicyResponse | null;
   batchAutomation: BatchAutomationStatusResponse | null;
+  readiness: AutoControlReadinessResponse | null;
   canWriteLine: boolean;
   canWriteBatch: boolean;
   onResync: () => void;
@@ -65,36 +69,21 @@ export function AutomationKillSwitchBar({
   }, [siteId, lineId, batchId]);
 
   const circuitOpen = localBatch?.circuitOpen ?? false;
+  const batchEnabled = localBatch?.batchAutoCommandEnabled ?? false;
 
   return (
     <section
       className="rounded-lg border border-border bg-card p-4"
       data-testid="kill-switch-bar"
     >
-      <h3 className="text-sm font-medium">Automation kill switches</h3>
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <KillRow
-          label="Global AUTO"
-          checked={linePolicy?.globalAutoCommandEnabled ?? false}
-          disabled
-          onCheckedChange={() => {}}
-        />
-        <KillRow
-          label="Line AUTO"
-          checked={linePolicy?.lineAutoCommandEnabled ?? false}
-          disabled={!canWriteLine}
-          onCheckedChange={(v) =>
-            void putLineAutomationPolicy(siteId, lineId, { autoCommandEnabled: v })
-              .then(onResync)
-              .catch((e) => setError(e as RecipeApiError))
-          }
-        />
-        <KillRow
-          label="Batch AUTO"
-          checked={localBatch?.batchAutoCommandEnabled ?? false}
+      <h3 className="text-sm font-medium">Auto-Control</h3>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded border border-border px-3 py-2">
+        <Label className="text-sm">Batch Auto-Control</Label>
+        <Checkbox
+          checked={batchEnabled}
           disabled={!canWriteBatch || circuitOpen}
           onCheckedChange={(v) =>
-            void putBatchAutomation(batchId, { autoCommandEnabled: v })
+            void putBatchAutomation(batchId, { autoCommandEnabled: v === true })
               .then((status) => {
                 setLocalBatch(status);
                 onResync();
@@ -103,9 +92,41 @@ export function AutomationKillSwitchBar({
           }
         />
       </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Line policy:{" "}
+        {linePolicy?.lineAutoCommandEnabled ? "enabled" : "disabled"}
+        {canWriteLine ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="ml-2"
+            onClick={() =>
+              void putLineAutomationPolicy(siteId, lineId, {
+                autoCommandEnabled: !linePolicy?.lineAutoCommandEnabled,
+              })
+                .then(onResync)
+                .catch((e) => setError(e as RecipeApiError))
+            }
+          >
+            Toggle line policy
+          </Button>
+        ) : null}
+      </p>
+      {readiness?.blockers?.length ? (
+        <ul className="mt-3 space-y-1 text-sm" data-testid="auto-control-blockers">
+          {readiness.blockers!.map((b) => (
+            <li key={b.code} className="text-amber-400/90">
+              {b.message}
+            </li>
+          ))}
+        </ul>
+      ) : readiness?.ready ? (
+        <p className="mt-2 text-sm text-muted-foreground">Ready for automatic writes when batch toggle is on.</p>
+      ) : null}
       {circuitOpen ? (
         <div className="glow-red mt-3 rounded-md border border-rose-500/50 bg-rose-500/10 p-3 text-sm">
-          Circuit open — auto commands disarmed.
+          {circuitOpenBannerCopy()}
           {canWriteBatch ? (
             <Button
               type="button"
@@ -121,15 +142,10 @@ export function AutomationKillSwitchBar({
                   .catch((e) => setError(e as RecipeApiError))
               }
             >
-              Manual re-arm
+              Resume
             </Button>
           ) : null}
         </div>
-      ) : null}
-      {localBatch ? (
-        <p className="mt-2 text-compact text-muted-foreground">
-          Effective armed: {String(localBatch.effectiveAutoCommandArmed)}
-        </p>
       ) : null}
       {error ? (
         <p className="mt-2 text-sm text-rose-400">
@@ -137,28 +153,5 @@ export function AutomationKillSwitchBar({
         </p>
       ) : null}
     </section>
-  );
-}
-
-function KillRow({
-  label,
-  checked,
-  disabled,
-  onCheckedChange,
-}: {
-  label: string;
-  checked: boolean;
-  disabled: boolean;
-  onCheckedChange: (v: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2 rounded border border-border px-3 py-2">
-      <Label className="text-sm">{label}</Label>
-      <Checkbox
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={(v) => onCheckedChange(v === true)}
-      />
-    </div>
   );
 }

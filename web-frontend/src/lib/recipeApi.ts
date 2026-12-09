@@ -1,6 +1,11 @@
 import type {
+  AutoControlReadinessResponse,
   BatchAutomationStatusResponse,
   BatchAutomationToggleRequest,
+  QuickRuleRequest,
+  QuickRuleResponse,
+  RulePromoteRequest,
+  RulePromoteResponse,
   BatchCompleteRequest,
   BatchCreateRequest,
   BatchLifecycleNoteRequest,
@@ -526,6 +531,13 @@ export function fetchBatchAutomationStatus(batchId: string, signal?: AbortSignal
   );
 }
 
+export function fetchBatchAutomationReadiness(batchId: string, signal?: AbortSignal) {
+  return recipeRequest<AutoControlReadinessResponse>(
+    `/api/batches/${encodeURIComponent(batchId)}/automation-readiness`,
+    { signal },
+  );
+}
+
 export function putBatchAutomation(
   batchId: string,
   body: BatchAutomationToggleRequest,
@@ -569,6 +581,44 @@ export function rejectBatchProposal(
       signal,
     },
   );
+}
+
+export function runRecipeBacktest(
+  versionId: string,
+  batchRunId: string,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ batchRunId });
+  return recipeRequest<{ versionId: string; batchRunId: string; shadowOnly: boolean }>(
+    `/api/recipes/versions/${encodeURIComponent(versionId)}/backtest?${params}`,
+    { method: "POST", signal },
+  );
+}
+
+export function promoteRecipeRule(
+  versionId: string,
+  ruleId: string,
+  body: RulePromoteRequest,
+  signal?: AbortSignal,
+) {
+  return recipeRequest<RulePromoteResponse>(
+    `/api/recipes/versions/${encodeURIComponent(versionId)}/rules/${encodeURIComponent(ruleId)}/promote`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    },
+  );
+}
+
+export function createQuickRule(body: QuickRuleRequest, signal?: AbortSignal) {
+  return recipeRequest<QuickRuleResponse>(`/api/recipes/quick-rules`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
 }
 
 export function listBatchRuleExecutions(

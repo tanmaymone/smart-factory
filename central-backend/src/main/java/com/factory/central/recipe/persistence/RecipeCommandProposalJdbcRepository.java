@@ -139,6 +139,21 @@ public class RecipeCommandProposalJdbcRepository {
                         reviewNote));
     }
 
+    public List<RecipeCommandProposal> listAcceptedWithCommandByRuleIds(List<UUID> recipeRuleIds) {
+        if (recipeRuleIds == null || recipeRuleIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                select()
+                        + """
+                 WHERE recipe_rule_id IN (:ruleIds)
+                   AND status IN ('ACCEPTED', 'MODIFIED_ACCEPTED')
+                   AND command_id IS NOT NULL
+                """,
+                new MapSqlParameterSource("ruleIds", recipeRuleIds),
+                this::map);
+    }
+
     public int claimInTransaction(
             UUID proposalId,
             ProposalStatus status,

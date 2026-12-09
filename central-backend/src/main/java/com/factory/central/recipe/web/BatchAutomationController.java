@@ -4,6 +4,9 @@ import com.factory.central.recipe.persistence.RecipeRuleExecutionLogJdbcReposito
 import com.factory.central.recipe.persistence.RecipeRuleJdbcRepository;
 import com.factory.central.recipe.service.BatchAutomationService;
 import com.factory.central.recipe.service.RecipeProposalService;
+import com.factory.central.command.read.RecipeCommandAuditReadPort;
+import com.factory.central.command.read.RecipeCommandAuditReadPort.CommandStatusSnapshot;
+import com.factory.central.recipe.web.dto.AutomationDtos.AutoControlReadinessResponse;
 import com.factory.central.recipe.web.dto.AutomationDtos.BatchAutomationStatusResponse;
 import com.factory.central.recipe.web.dto.AutomationDtos.BatchAutomationToggleRequest;
 import com.factory.central.recipe.web.dto.RuleExecutionDtos.ProposalRejectRequest;
@@ -33,21 +36,29 @@ public class BatchAutomationController {
     private final RecipeProposalService proposalService;
     private final RecipeRuleExecutionLogJdbcRepository executionLogRepository;
     private final RecipeRuleJdbcRepository ruleRepository;
+    private final RecipeCommandAuditReadPort commandAuditRead;
 
     public BatchAutomationController(
             BatchAutomationService automationService,
             RecipeProposalService proposalService,
             RecipeRuleExecutionLogJdbcRepository executionLogRepository,
-            RecipeRuleJdbcRepository ruleRepository) {
+            RecipeRuleJdbcRepository ruleRepository,
+            RecipeCommandAuditReadPort commandAuditRead) {
         this.automationService = automationService;
         this.proposalService = proposalService;
         this.executionLogRepository = executionLogRepository;
         this.ruleRepository = ruleRepository;
+        this.commandAuditRead = commandAuditRead;
     }
 
     @GetMapping("/automation")
     public BatchAutomationStatusResponse automation(@PathVariable UUID batchId) {
         return automationService.status(batchId);
+    }
+
+    @GetMapping("/automation-readiness")
+    public AutoControlReadinessResponse automationReadiness(@PathVariable UUID batchId) {
+        return automationService.readiness(batchId);
     }
 
     @PutMapping("/automation")
@@ -83,18 +94,25 @@ public class BatchAutomationController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         long total = executionLogRepository.countByBatch(batchId, ruleId, outcome);
-        List<RecipeRuleExecutionLogResponse> items = executionLogRepository
-                .listByBatch(batchId, ruleId, outcome, page, size)
-                .stream()
-                .map(this::toResponse)
+        List<RecipeRuleExecutionLog> logs = executionLogRepository.listByBatch(batchId, ruleId, outcome, page, size);
+        List<UUID> commandIds = logs.stream()
+                .map(RecipeRuleExecutionLog::commandId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        var statuses = commandAuditRead.findStatusesByCommandIds(commandIds);
+        List<RecipeRuleExecutionLogResponse> items = logs.stream()
+                .map(log -> toResponse(log, statuses))
                 .toList();
         int totalPages = size == 0 ? 0 : (int) Math.ceil((double) total / size);
         return new RecipeRuleExecutionLogPageResponse(items, page, size, total, totalPages);
     }
 
-    private RecipeRuleExecutionLogResponse toResponse(RecipeRuleExecutionLog log) {
+    private RecipeRuleExecutionLogResponse toResponse(
+            RecipeRuleExecutionLog log, java.util.Map<UUID, CommandStatusSnapshot> statuses) {
         String ruleKey =
                 ruleRepository.findById(log.recipeRuleId()).map(RecipeRule::ruleKey).orElse(null);
+        CommandStatusSnapshot snap = log.commandId() == null ? null : statuses.get(log.commandId());
         return new RecipeRuleExecutionLogResponse(
                 log.id(),
                 log.batchRunId(),
@@ -107,6 +125,8 @@ public class BatchAutomationController {
                 log.outcome(),
                 log.detail(),
                 log.commandId(),
-                log.proposalId());
+                log.proposalId(),
+                snap == null ? null : snap.status(),
+                snap == null ? null : snap.rejectionReason());
     }
 }
