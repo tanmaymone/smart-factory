@@ -56,6 +56,7 @@ function paramToReading(
     recordedAt: param.recordedAt ?? "",
     hasEvidence: param.hasEvidence,
     evidenceUrl: param.evidenceUrl,
+    unregistered: param.unregistered,
   };
 }
 

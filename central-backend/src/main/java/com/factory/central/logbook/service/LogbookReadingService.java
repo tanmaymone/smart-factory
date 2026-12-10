@@ -4,6 +4,8 @@ import com.factory.central.access.ActorContext;
 import com.factory.central.access.ActorContextHolder;
 import com.factory.central.access.ActorRole;
 import com.factory.central.logbook.LogbookIdGenerator;
+import com.factory.central.logbook.LogbookProperties;
+import com.factory.central.logbook.service.AdhocReadingEntrySupport.PreparedReadingEntry;
 import com.factory.central.logbook.domain.LogbookEquipment;
 import com.factory.central.logbook.domain.LogbookErrorCode;
 import com.factory.central.logbook.domain.LogbookErrorResponse;
@@ -32,6 +34,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,6 +54,7 @@ public class LogbookReadingService {
     private final LogbookIdGenerator idGenerator;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
+    private final LogbookProperties properties;
 
     public LogbookReadingService(
             LogbookEquipmentRepository equipmentRepository,
@@ -63,7 +67,8 @@ public class LogbookReadingService {
             LogbookEvidenceService evidenceService,
             LogbookIdGenerator idGenerator,
             Clock clock,
-            TransactionTemplate transactionTemplate) {
+            TransactionTemplate transactionTemplate,
+            LogbookProperties properties) {
         this.equipmentRepository = equipmentRepository;
         this.parameterRepository = parameterRepository;
         this.readingRepository = readingRepository;
@@ -75,6 +80,7 @@ public class LogbookReadingService {
         this.idGenerator = idGenerator;
         this.clock = clock;
         this.transactionTemplate = transactionTemplate;
+        this.properties = properties;
     }
 
     public SubmitRoundReadingsResponse submit(
@@ -134,13 +140,15 @@ public class LogbookReadingService {
                 Instant recordedAt = clock.instant();
                 int inserted = 0;
                 int deduplicated = 0;
-                for (PreparedEntry entry : preflight.prepared()) {
+                for (PreparedReadingEntry entry : preflight.prepared()) {
                     boolean ok = readingJdbcRepository.insertReading(
                             idGenerator.newId(),
                             equipment.getSiteId(),
                             equipment.getLineId(),
                             equipment.getId(),
                             entry.parameterId(),
+                            entry.adhocName(),
+                            entry.adhocUnit(),
                             entry.valueText(),
                             entry.valueNumeric(),
                             actorId,
@@ -242,7 +250,12 @@ public class LogbookReadingService {
                     HttpStatus.CONFLICT);
         }
         Map<UUID, LogbookParameter> parameterById = loadParameters(equipment.getId());
-        List<PreparedEntry> prepared = prepareEntries(request, equipment, parameterById);
+        List<PreparedReadingEntry> prepared =
+                AdhocReadingEntrySupport.prepareEntries(
+                        request.entries(),
+                        parameterById,
+                        valueParser,
+                        properties.getReadings().getMaxAdhocPerSubmission());
         if (prepared.isEmpty()) {
             throw new LogbookException(
                     LogbookErrorCode.EMPTY_READING_SUBMISSION,
@@ -251,7 +264,12 @@ public class LogbookReadingService {
                     List.of(new LogbookErrorResponse.FieldErrorDetail(
                             "entries", "must contain at least one non-blank value")));
         }
-        boolean idempotencyCommitted = !existing.isEmpty();
+        Set<String> existingIdentities = existing.stream()
+                .map(r -> AdhocReadingEntrySupport.parameterIdentityFromReading(
+                        r.getParameterId(), r.getAdhocName()))
+                .collect(Collectors.toSet());
+        boolean idempotencyCommitted = prepared.stream()
+                .allMatch(entry -> existingIdentities.contains(entry.identityKey()));
         String existingEvidenceKey = existing.stream()
                 .map(LogbookReading::getEvidenceObjectKey)
                 .filter(k -> k != null && !k.isBlank())
@@ -329,45 +347,6 @@ public class LogbookReadingService {
         return map;
     }
 
-    private List<PreparedEntry> prepareEntries(
-            SubmitRoundReadingsRequest request, LogbookEquipment equipment, Map<UUID, LogbookParameter> parameterById) {
-        Set<UUID> seen = new HashSet<>();
-        List<PreparedEntry> out = new ArrayList<>();
-        int index = 0;
-        for (SubmitRoundReadingsRequest.ReadingEntryInput entry : request.entries()) {
-            index++;
-            if (!seen.add(entry.parameterId())) {
-                throw new LogbookException(
-                        LogbookErrorCode.VALIDATION_FAILED,
-                        "Request validation failed",
-                        HttpStatus.BAD_REQUEST,
-                        List.of(new LogbookErrorResponse.FieldErrorDetail(
-                                "entries", "duplicate parameterId in submission")));
-            }
-            LogbookParameter parameter = parameterById.get(entry.parameterId());
-            if (parameter == null) {
-                throw new LogbookException(
-                        LogbookErrorCode.PARAMETER_NOT_FOUND, "Logbook parameter not found", HttpStatus.NOT_FOUND);
-            }
-            if (!parameter.isActive()) {
-                throw new LogbookException(
-                        LogbookErrorCode.PARAMETER_INACTIVE,
-                        "Logbook parameter is inactive",
-                        HttpStatus.UNPROCESSABLE_ENTITY,
-                        List.of(new LogbookErrorResponse.FieldErrorDetail(
-                                "entries[" + index + "].parameterId", "parameter must be active")));
-            }
-            String valueText = entry.valueText() == null ? "" : entry.valueText().trim();
-            if (valueText.isEmpty()) {
-                continue;
-            }
-            String field = "entries[" + index + "].valueText";
-            Double numeric = valueParser.requireFiniteNumeric(valueText, field);
-            out.add(new PreparedEntry(parameter.getId(), valueText, numeric));
-        }
-        return out;
-    }
-
     private static SubmitRoundReadingsResponse buildSubmitResponse(
             String idempotencyKey,
             LogbookEquipment equipment,
@@ -379,8 +358,11 @@ public class LogbookReadingService {
             Map<UUID, LogbookParameter> parameterById) {
         List<SubmitRoundReadingsResponse.RecordedReadingItem> items = saved.stream()
                 .map(row -> {
-                    LogbookParameter param = parameterById.get(row.getParameterId());
-                    String name = param == null ? null : param.getName();
+                    boolean unregistered = row.getParameterId() == null;
+                    LogbookParameter param =
+                            row.getParameterId() == null ? null : parameterById.get(row.getParameterId());
+                    String name = unregistered ? row.getAdhocName() : (param == null ? null : param.getName());
+                    String unit = unregistered ? row.getAdhocUnit() : (param == null ? null : param.getUnit());
                     boolean hasEvidence =
                             row.getEvidenceObjectKey() != null && !row.getEvidenceObjectKey().isBlank();
                     String evidenceUrl = hasEvidence ? evidenceUrl(row.getId()) : null;
@@ -388,6 +370,8 @@ public class LogbookReadingService {
                             row.getId(),
                             row.getParameterId(),
                             name,
+                            unit,
+                            unregistered,
                             row.getValueText(),
                             row.getValueNumeric(),
                             row.getRecordedAt(),
@@ -450,12 +434,10 @@ public class LogbookReadingService {
         return "/api/logbook/readings/" + readingId + "/evidence";
     }
 
-    private record PreparedEntry(UUID parameterId, String valueText, Double valueNumeric) {}
-
     private record PreflightContext(
             LogbookEquipment equipment,
             Map<UUID, LogbookParameter> parameterById,
-            List<PreparedEntry> prepared,
+            List<PreparedReadingEntry> prepared,
             boolean idempotencyCommitted,
             String existingEvidenceKey) {}
 }

@@ -59,17 +59,18 @@ export function LogbookParameterTrendSheet({
   const [points, setPoints] = useState<{ t: string; v: number }[]>([]);
 
   useEffect(() => {
-    if (!open || !equipment || !parameter) {
+    if (!open || !equipment || !parameter || parameter.unregistered || !parameter.parameterId) {
       setStatus("idle");
       setPoints([]);
       return;
     }
     const controller = new AbortController();
     setStatus("loading");
+    const parameterId = parameter.parameterId;
     void fetchReadingSeries(
       {
         qrToken: equipment.qrToken,
-        parameterId: parameter.parameterId,
+        parameterId,
         from,
         to,
         limit: 500,

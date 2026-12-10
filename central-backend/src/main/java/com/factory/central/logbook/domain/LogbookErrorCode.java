@@ -75,6 +75,8 @@ public final class LogbookErrorCode {
     public static final String ASSIGNMENT_ALREADY_EXISTS = "ASSIGNMENT_ALREADY_EXISTS";
     public static final String ASSIGNMENT_NOT_FOUND = "ASSIGNMENT_NOT_FOUND";
     public static final String SITE_NOT_FOUND = "SITE_NOT_FOUND";
+    public static final String ADHOC_PARAMETER_LIMIT_EXCEEDED = "ADHOC_PARAMETER_LIMIT_EXCEEDED";
+    public static final String ADHOC_NAME_MATCHES_CATALOG = "ADHOC_NAME_MATCHES_CATALOG";
 
     private LogbookErrorCode() {}
 }

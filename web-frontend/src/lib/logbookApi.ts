@@ -277,21 +277,15 @@ export async function listLogbookEquipment(
   return (await response.json()) as LogbookEquipmentResponse[];
 }
 
-export async function downloadCatalogTemplate(signal?: AbortSignal): Promise<Blob> {
-  const response = await fetch("/api/logbook/admin/catalog/template", { ...fetchInit, signal });
-  if (!response.ok) throw new Error("Template download failed");
-  return response.blob();
+/** Same-origin GET; session cookie auth (use with `<a download>` or navigation). */
+export function catalogTemplateUrl(): string {
+  return "/api/logbook/admin/catalog/template";
 }
 
-export async function downloadCatalogExport(
-  siteId: string,
-  lineId: string,
-  signal?: AbortSignal,
-): Promise<Blob> {
+/** Same-origin GET; session cookie auth (use with `<a download>` or navigation). */
+export function catalogExportUrl(siteId: string, lineId: string): string {
   const params = new URLSearchParams({ siteId, lineId });
-  const response = await fetch(`/api/logbook/admin/catalog/export?${params}`, { ...fetchInit, signal });
-  if (!response.ok) throw new Error("Export failed");
-  return response.blob();
+  return `/api/logbook/admin/catalog/export?${params}`;
 }
 
 export async function importCatalog(

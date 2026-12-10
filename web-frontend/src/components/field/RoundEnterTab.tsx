@@ -13,9 +13,15 @@ import {
 } from "@/lib/logbookApi";
 import type { LatestTagState } from "@/lib/types";
 import {
+  adhocRowsToEntries,
+  RoundAdhocEntries,
+  type AdhocRow,
+} from "@/components/field/RoundAdhocEntries";
+import {
   evaluateRangeHint,
   filterBlankEntries,
 } from "@/lib/roundQrGrant";
+import type { ReadingEntryInput } from "@/lib/logbookTypes";
 
 export function RoundEnterTab({
   equipment,
@@ -31,6 +37,7 @@ export function RoundEnterTab({
   const [message, setMessage] = useState<string | null>(null);
   const [liveOverrides, setLiveOverrides] = useState<Record<string, LinkedTelemetryView>>({});
   const [refreshing, setRefreshing] = useState(false);
+  const [adhocRows, setAdhocRows] = useState<AdhocRow[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const hasLinkedLive = useMemo(
@@ -111,9 +118,10 @@ export function RoundEnterTab({
   );
 
   const submit = async () => {
-    const nonBlank = filterBlankEntries(
+    const catalogEntries: ReadingEntryInput[] = filterBlankEntries(
       entries.map((e) => ({ parameterId: e.parameterId, valueText: e.valueText })),
     );
+    const nonBlank: ReadingEntryInput[] = [...catalogEntries, ...adhocRowsToEntries(adhocRows)];
     if (nonBlank.length === 0) {
       setMessage("Enter at least one parameter value.");
       return;
@@ -143,6 +151,7 @@ export function RoundEnterTab({
     setStatus("ok");
     setMessage(`Saved ${result.body.insertedCount} reading(s).`);
     setValues({});
+    setAdhocRows([]);
     setEvidence(null);
     if (fileRef.current) fileRef.current.value = "";
   };
@@ -191,6 +200,7 @@ export function RoundEnterTab({
           </label>
         );
       })}
+      <RoundAdhocEntries rows={adhocRows} onChange={setAdhocRows} />
       <label className="flex flex-col gap-1.5 text-sm text-zinc-400">
         Optional photo evidence
         <input

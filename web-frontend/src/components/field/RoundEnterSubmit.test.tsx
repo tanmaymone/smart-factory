@@ -106,6 +106,25 @@ describe("SF-M54-03 Round enter submit", () => {
     expect(headers["Content-Type"]).toBeUndefined();
   });
 
+  it("SF-M59-04 merges catalog and ad-hoc entries on JSON submit", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ insertedCount: 2 }), { status: 201 }),
+    );
+    render(<RoundEnterTab equipment={equipment} qrToken="tok-abc" />);
+    await user.type(screen.getByLabelText(/Steam pressure/i), "12");
+    await user.click(screen.getByRole("button", { name: /Add parameter/i }));
+    const nameInput = screen.getByLabelText(/^Name$/i);
+    await user.type(nameInput, "Bearing Temp");
+    await user.type(screen.getByLabelText(/^Value$/i), "42");
+    await user.click(screen.getByRole("button", { name: /Submit readings/i }));
+    const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+    expect(body.entries).toHaveLength(2);
+    expect(body.entries[0].parameterId).toBe("p-steam");
+    expect(body.entries[1].adhocName).toBe("Bearing Temp");
+    expect(body.entries[1].parameterId).toBeUndefined();
+  });
+
   it("preserves input and shows step-up CTA on ROUND_STEP_UP_EXPIRED", async () => {
     const user = userEvent.setup();
     fetchMock.mockResolvedValueOnce(

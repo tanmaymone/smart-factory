@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { StatusLedBadge } from "@/components/ui/status-led-badge";
+import { LogbookUnregisteredBadge } from "@/components/logbook/LogbookUnregisteredBadge";
 import type { ShiftTimelineItem } from "@/lib/logbookTypes";
 import { formatTimestamp } from "@/lib/format";
 
@@ -27,6 +28,7 @@ export function LogbookTimelineEventRow({ item }: { item: ShiftTimelineItem }) {
         <StatusLedBadge tone={eventTone(item.eventType)} className="text-compact uppercase">
           {item.eventType.replaceAll("_", " ")}
         </StatusLedBadge>
+        {item.reading?.unregistered || item.correction?.unregistered ? <LogbookUnregisteredBadge /> : null}
         <time className="text-xs text-muted-foreground">{formatTimestamp(item.occurredAt)}</time>
         <span className="font-mono text-xs text-muted-foreground">{item.actorId}</span>
       </div>

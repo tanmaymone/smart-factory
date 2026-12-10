@@ -204,7 +204,9 @@ export type FieldAuthVerifyResponse = {
   csrfToken: string;
 };
 
-export type ReadingEntryInput = { parameterId: string; valueText: string };
+export type ReadingEntryInput =
+  | { parameterId: string; valueText: string; adhocName?: never; adhocUnit?: never }
+  | { adhocName: string; valueText: string; adhocUnit?: string | null; parameterId?: never };
 
 export type SubmitRoundReadingsRequest = {
   equipmentId: string;
@@ -215,8 +217,10 @@ export type SubmitRoundReadingsRequest = {
 
 export type RecordedReadingItem = {
   id: string;
-  parameterId: string;
+  parameterId: string | null;
   parameterName: string | null;
+  unit: string | null;
+  unregistered: boolean;
   valueText: string;
   valueNumeric: number | null;
   recordedAt: string;
@@ -245,9 +249,10 @@ export type ReadingHistoryItem = {
   lineId: string;
   equipmentId: string;
   equipmentBusinessId: string;
-  parameterId: string;
+  parameterId: string | null;
   parameterName: string;
   unit: string | null;
+  unregistered: boolean;
   minValue: number | null;
   maxValue: number | null;
   valueText: string;
@@ -308,9 +313,10 @@ export type MonitorSummary = {
 };
 
 export type MonitorParameterLatest = {
-  parameterId: string;
+  parameterId: string | null;
   parameterName: string;
   unit: string | null;
+  unregistered: boolean;
   minValue: number | null;
   maxValue: number | null;
   status: MonitorParameterStatus;
@@ -345,9 +351,10 @@ export type MonitorRecentReadingItem = {
   equipmentId: string;
   equipmentBusinessId: string;
   equipmentQrToken: string;
-  parameterId: string;
+  parameterId: string | null;
   parameterName: string;
   unit: string | null;
+  unregistered: boolean;
   minValue: number | null;
   maxValue: number | null;
   status: "ok" | "out_of_range";
@@ -407,6 +414,7 @@ export type CorrectionRequestItem = {
   parameterId: string | null;
   parameterName: string | null;
   unit: string | null;
+  unregistered: boolean;
   minValue: number | null;
   maxValue: number | null;
   action: CorrectionAction;
@@ -512,9 +520,10 @@ export type ShiftTimelineReadingDetail = {
   equipmentId: string;
   equipmentBusinessId: string;
   areaName: string | null;
-  parameterId: string;
+  parameterId: string | null;
   parameterName: string;
   unit: string | null;
+  unregistered: boolean;
   valueText: string;
   valueNumeric: number | null;
   hasEvidence: boolean;
@@ -529,9 +538,10 @@ export type ShiftTimelineCorrectionDetail = {
   action: CorrectionAction;
   equipmentId: string;
   equipmentBusinessId: string | null;
-  parameterId: string;
+  parameterId: string | null;
   parameterName: string | null;
   unit: string | null;
+  unregistered: boolean;
   priorValueText: string;
   priorValueNumeric: number | null;
   newValueText: string | null;

@@ -35,6 +35,7 @@ public class LogbookCorrectionJdbcRepository {
         String sql =
                 """
                 SELECT id, site_id, line_id, equipment_id, parameter_id,
+                       adhoc_name, adhoc_unit,
                        value_text, value_numeric, recorded_by, recorded_at, evidence_object_key
                   FROM logbook_reading
                  WHERE id = :readingId
@@ -134,6 +135,8 @@ public class LogbookCorrectionJdbcRepository {
             UUID requestId,
             UUID equipmentId,
             UUID parameterId,
+            String adhocName,
+            String adhocUnit,
             String recordedBy,
             Instant recordedAt,
             String priorValueText,
@@ -147,11 +150,13 @@ public class LogbookCorrectionJdbcRepository {
                 """
                 INSERT INTO logbook_reading_correction (
                     id, reading_id, action, request_id, equipment_id, parameter_id,
+                    adhoc_name, adhoc_unit,
                     recorded_by, recorded_at, prior_value_text, prior_value_numeric,
                     new_value_text, new_value_numeric, evidence_object_key,
                     corrected_by, corrected_at
                 ) VALUES (
                     :id, :readingId, :action, :requestId, :equipmentId, :parameterId,
+                    :adhocName, :adhocUnit,
                     :recordedBy, :recordedAt, :priorValueText, :priorValueNumeric,
                     :newValueText, :newValueNumeric, :evidenceObjectKey,
                     :correctedBy, :correctedAt
@@ -164,6 +169,8 @@ public class LogbookCorrectionJdbcRepository {
                 .addValue("requestId", requestId)
                 .addValue("equipmentId", equipmentId)
                 .addValue("parameterId", parameterId)
+                .addValue("adhocName", adhocName)
+                .addValue("adhocUnit", adhocUnit)
                 .addValue("recordedBy", recordedBy)
                 .addValue("recordedAt", Timestamp.from(recordedAt))
                 .addValue("priorValueText", priorValueText)
@@ -247,7 +254,10 @@ public class LogbookCorrectionJdbcRepository {
                        COALESCE(r.equipment_id, c.equipment_id) AS equipment_id,
                        e.business_id AS equipment_business_id,
                        COALESCE(r.parameter_id, c.parameter_id) AS parameter_id,
-                       p.name AS parameter_name, p.unit, p.min_value, p.max_value,
+                       COALESCE(p.name, r.adhoc_name, c.adhoc_name) AS parameter_name,
+                       COALESCE(p.unit, r.adhoc_unit, c.adhoc_unit) AS unit,
+                       (COALESCE(r.parameter_id, c.parameter_id) IS NULL) AS unregistered,
+                       p.min_value, p.max_value,
                        COALESCE(c.prior_value_text, r.value_text) AS prior_value_text,
                        COALESCE(c.prior_value_numeric, r.value_numeric) AS prior_value_numeric,
                        c.new_value_text, c.new_value_numeric,
@@ -277,7 +287,10 @@ public class LogbookCorrectionJdbcRepository {
                        COALESCE(r.equipment_id, c.equipment_id) AS equipment_id,
                        e.business_id AS equipment_business_id,
                        COALESCE(r.parameter_id, c.parameter_id) AS parameter_id,
-                       p.name AS parameter_name, p.unit, p.min_value, p.max_value,
+                       COALESCE(p.name, r.adhoc_name, c.adhoc_name) AS parameter_name,
+                       COALESCE(p.unit, r.adhoc_unit, c.adhoc_unit) AS unit,
+                       (COALESCE(r.parameter_id, c.parameter_id) IS NULL) AS unregistered,
+                       p.min_value, p.max_value,
                        COALESCE(c.prior_value_text, r.value_text) AS prior_value_text,
                        COALESCE(c.prior_value_numeric, r.value_numeric) AS prior_value_numeric,
                        c.new_value_text, c.new_value_numeric,
@@ -319,6 +332,8 @@ public class LogbookCorrectionJdbcRepository {
                 rs.getString("line_id"),
                 rs.getObject("equipment_id", UUID.class),
                 rs.getObject("parameter_id", UUID.class),
+                rs.getString("adhoc_name"),
+                rs.getString("adhoc_unit"),
                 rs.getString("value_text"),
                 (Double) rs.getObject("value_numeric"),
                 rs.getString("recorded_by"),
@@ -362,6 +377,7 @@ public class LogbookCorrectionJdbcRepository {
                 rs.getObject("parameter_id", UUID.class),
                 rs.getString("parameter_name"),
                 rs.getString("unit"),
+                rs.getBoolean("unregistered"),
                 (Double) rs.getObject("min_value"),
                 (Double) rs.getObject("max_value"),
                 rs.getString("action"),
@@ -391,6 +407,8 @@ public class LogbookCorrectionJdbcRepository {
             String lineId,
             UUID equipmentId,
             UUID parameterId,
+            String adhocName,
+            String adhocUnit,
             String valueText,
             Double valueNumeric,
             String recordedBy,

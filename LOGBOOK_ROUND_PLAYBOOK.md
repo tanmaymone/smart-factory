@@ -1,6 +1,8 @@
-# Digital Logbook Round Walkthrough (M5.8)
+# Digital Logbook Round Walkthrough (M5.8–M5.9)
 
 End-to-end operator, supervisor, and admin guide for the Station Shift digital logbook. Manual readings stay in PostgreSQL (`logbook_reading` and related tables) and never enter TimescaleDB `telemetry_history` or MQTT telemetry.
+
+**M5.9:** Operators can record **ad-hoc (unregistered) parameters** on existing equipment—values not defined in the catalog import—using the same ingest API, idempotency, immutability, maker-checker corrections, monitor/timeline/export, and field Enter flow. Ad-hoc rows do **not** get SCADA live telemetry, discrepancy hints, or trend series (catalog parameters only).
 
 For the seeded telemetry/command demo stack, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For plant onboarding, see [PLANT_ONBOARDING_PLAYBOOK.md](PLANT_ONBOARDING_PLAYBOOK.md).
 
@@ -86,24 +88,33 @@ Assign operator ↔ supervisor: `/logbook/assignments?siteId=INDORE` (required b
 
 1. `/round/sign-in` → actor id (optional filter) → WebAuthn verify (UV=true) → redirects to `/round`.
 2. **Scan** equipment QR with camera (`/round`) → grant unlocks **Enter** tab (bookmark-only links stay on History/Trends).
-3. **Enter:** enter parameter values; optional photo evidence → submit (multipart + `Idempotency-Key` on retry).
+3. **Enter:** enter **catalog** parameter values; optionally add **Additional parameters (not in catalog)** (`Add parameter` → name, optional unit, value). Up to 20 ad-hoc names per submission; names must not match an active catalog parameter on that equipment (use the catalog row instead). Mix catalog + ad-hoc in one submit. Optional photo evidence → submit (multipart + `Idempotency-Key` on retry; idempotency dedupes per parameter identity, catalog or ad-hoc).
 4. Confirm **no** console sidebar or `ConsoleHeader` chrome (field layout only).
+5. **History** shows ad-hoc rows with an **Unregistered** badge; **Request correction** works the same as catalog readings. **Trends** tab remains catalog-only (no series for unregistered names).
 
 ### 3.4 Supervisor — monitor and correction request
 
-1. `/logbook/monitor?siteId=INDORE&lineId=LINE-01` — latest readings, discrepancy hints when tags linked.
-2. From monitor or history, open **Request correction** (reason + proposed value or delete) → `POST /api/logbook/correction-requests`.
+1. `/logbook/monitor?siteId=INDORE&lineId=LINE-01` — latest readings per catalog parameter plus latest per ad-hoc name; **Unregistered** badge on ad-hoc rows; discrepancy hints only for **catalog** parameters with linked live tags (ad-hoc rows never show discrepancy or trend drill-down).
+2. From monitor or history, open **Request correction** (reason + proposed value or delete) → `POST /api/logbook/correction-requests` (approval snapshots ad-hoc name/unit on the correction row).
 3. **Pending** requests do **not** change `logbook_reading` until admin approval.
 
 ### 3.5 Admin — approvals, audit, export
 
 1. `/logbook/approvals` — approve or reject pending requests (no self-approval).
 2. `/logbook/audit` — `correction_requested` / `correction_approved` / `correction_rejected` events.
-3. `/logbook/export` — count preview must match DB row count; download CSV (formula-neutralized text values).
+3. `/logbook/export` — count preview must match DB row count (includes ad-hoc readings); download CSV with UTF-8 BOM, formula-neutralized text values, and column **`parameter_source`** (`registered` | `unregistered`).
 
 ### 3.6 Shift timeline (optional)
 
-`/logbook/timeline?siteId=INDORE&lineId=LINE-01` — merged commands, readings, and approved corrections.
+`/logbook/timeline?siteId=INDORE&lineId=LINE-01` — merged commands, readings (catalog + ad-hoc), and approved corrections.
+
+### 3.7 When to use catalog vs ad-hoc
+
+| Situation | Use |
+|-----------|-----|
+| Repeatable round parameter for the equipment | Import in **catalog** (enables min/max hints, trends, optional tag linkage) |
+| One-off or emergency reading during a round | **Ad-hoc** on Enter (same equipment QR grant) |
+| Name already in catalog for that equipment | Catalog row only — server returns `ADHOC_NAME_MATCHES_CATALOG` if you try the same name as ad-hoc |
 
 ---
 
@@ -117,6 +128,18 @@ docker compose -f docker-compose.dev.yml exec timescaledb psql -U smartfactory -
 ```
 
 Pass: logbook count matches export count; telemetry has **zero** manual round mirror rows (round data only in `logbook_*`).
+
+### 4.1b Ad-hoc rows after V20 migrate
+
+```sql
+SELECT id, parameter_id, adhoc_name, adhoc_unit, parameter_identity, value_text
+FROM logbook_reading
+WHERE site_id = 'INDORE' AND line_id = 'LINE-01'
+ORDER BY recorded_at DESC
+LIMIT 10;
+```
+
+Pass: every row satisfies XOR—either `parameter_id` set with `adhoc_name`/`adhoc_unit` null, or `parameter_id` null with trimmed `adhoc_name`; `parameter_identity` is `p:{uuid}` or `a:{lowercase name}`.
 
 ### 4.2 Correction immutability while pending
 
@@ -142,5 +165,7 @@ After a multipart submission with evidence, `GET /api/logbook/readings/{id}/evid
 - [ ] Multipart evidence upload succeeds; **duplicate `Idempotency-Key`** replay returns 200 with `deduplicatedCount` > 0, no extra DB rows.
 - [ ] Pending correction: `logbook_reading` unchanged until admin approves on `/logbook/approvals`.
 - [ ] Approval visible on `/logbook/audit`; DELETE approval retains correction snapshot + MinIO blob.
-- [ ] Export count on `/logbook/export` matches non-deleted `logbook_reading` rows for scope.
+- [ ] Export count on `/logbook/export` matches non-deleted `logbook_reading` rows for scope (catalog + ad-hoc).
 - [ ] `telemetry_history` has no round-ingest leakage from logbook submissions.
+- [ ] **M5.9:** Submit mixed catalog + ad-hoc on Enter; History shows **Unregistered** on ad-hoc only; monitor lists ad-hoc without discrepancy/trend; CSV has `parameter_source=unregistered` for those rows.
+- [ ] **M5.9 upgrade:** On DB that already had readings before deploy, Flyway **V20** applied with no constraint errors (`parameter_identity` backfill on existing catalog rows).

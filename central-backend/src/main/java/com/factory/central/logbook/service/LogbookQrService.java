@@ -14,6 +14,7 @@ import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -135,28 +136,30 @@ public class LogbookQrService {
     }
 
     public void writeBatchZip(List<QrTarget> targets, OutputStream outputStream) throws IOException {
-        try (ZipOutputStream zip = new ZipOutputStream(outputStream)) {
+        OutputStream sink = new FilterOutputStream(outputStream) {
+            @Override
+            public void close() throws IOException {
+                flush();
+            }
+        };
+        try (ZipOutputStream zip = new ZipOutputStream(sink)) {
             for (QrTarget target : targets) {
                 byte[] png = renderPng(target.qrUrl());
-                String entryName = zipEntryName(target);
-                ZipEntry entry = new ZipEntry(entryName);
+                ZipEntry entry = new ZipEntry(zipEntryName(target));
                 zip.putNextEntry(entry);
                 zip.write(png);
                 zip.closeEntry();
             }
-            zip.finish();
         }
     }
 
     static String zipEntryName(QrTarget target) {
         String line = safeFilenameSegment(target.lineId());
-        String area = safeFilenameSegment(nullToEmpty(target.areaName()));
-        if (area.isEmpty()) {
-            area = "no-area";
-        }
+        String rawArea = nullToEmpty(target.areaName()).trim();
+        String area = rawArea.isEmpty() ? "no-area" : safeFilenameSegment(rawArea);
         String business = safeFilenameSegment(target.businessId());
         String shortId = target.equipmentId().toString().substring(0, 8);
-        return line + "/" + area + "_" + business + "_" + shortId + ".png";
+        return line + "/" + area + "/" + business + "_" + shortId + ".png";
     }
 
     static String safeFilenameSegment(String value) {

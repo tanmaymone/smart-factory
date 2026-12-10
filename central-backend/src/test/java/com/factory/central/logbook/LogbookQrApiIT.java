@@ -173,6 +173,9 @@ class LogbookQrApiIT {
             businessIds.add(entry.decodedText());
             assertThat(entry.decodedText()).startsWith(PUBLIC_BASE + "/round/scan/");
             assertThat(entry.decodedText()).doesNotContain("EQ-PUN-1");
+            assertThat(entry.name()).startsWith("LINE-01/Boiler/");
+            assertThat(entry.name()).endsWith(".png");
+            assertThat(entry.name()).doesNotContain("Cooling");
         }
         assertThat(businessIds).contains(
                 PUBLIC_BASE + "/round/scan/" + equipmentQrToken("INDORE", "LINE-01", "EQ-IND-1"),

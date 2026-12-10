@@ -1,6 +1,7 @@
 package com.factory.central.logbook;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -28,6 +29,7 @@ import java.util.UUID;
 import javax.imageio.ImageIO;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.dao.DataAccessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -212,6 +214,36 @@ class ReadingCorrectionApprovalIT {
                         Integer.class,
                         reqA))
                 .isEqualTo(1);
+    }
+
+    @Test
+    @Tag("SF-M59-02")
+    void sfM5902AdhocCorrectionSnapshotAndImmutability() throws Exception {
+        UUID equipId = equipmentId("CORR-EQ");
+        UUID readingId = UuidCreator.getTimeOrderedEpoch();
+        insertAdhocReading(readingId, equipId, "Field note", "psi", "100", Instant.now());
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        "UPDATE logbook_reading SET value_text = 'hacked' WHERE id = ?", readingId))
+                .isInstanceOf(DataAccessException.class);
+        String reqId = createCorrection(readingId, "UPDATE", "101", "Transcription fix");
+        adminMvc.perform(post("/api/logbook/admin/correction-requests/" + reqId + "/approve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reviewNote\":\"ok\"}"))
+                .andExpect(status().isOk());
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT value_text FROM logbook_reading WHERE id = ?", String.class, readingId))
+                .isEqualTo("101");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT adhoc_name FROM logbook_reading WHERE id = ?", String.class, readingId))
+                .isEqualTo("Field note");
+        assertThat(jdbcTemplate.queryForObject(
+                        """
+                        SELECT adhoc_name FROM logbook_reading_correction
+                         WHERE reading_id = ?
+                        """,
+                        String.class,
+                        readingId))
+                .isEqualTo("Field note");
     }
 
     @Test
@@ -546,6 +578,25 @@ class ReadingCorrectionApprovalIT {
     private UUID parameterId(UUID equipmentId, String name) {
         return jdbcTemplate.queryForObject(
                 "SELECT id FROM logbook_parameter WHERE equipment_id = ? AND name = ?", UUID.class, equipmentId, name);
+    }
+
+    private void insertAdhocReading(
+            UUID id, UUID equipmentId, String adhocName, String adhocUnit, String valueText, Instant recordedAt) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO logbook_reading (
+                    id, site_id, line_id, equipment_id, parameter_id, adhoc_name, adhoc_unit,
+                    value_text, recorded_by, recorded_at, idempotency_key)
+                VALUES (?, 'INDORE', 'LINE-01', ?, NULL, ?, ?, ?, ?, ?, ?)
+                """,
+                id,
+                equipmentId,
+                adhocName,
+                adhocUnit,
+                valueText,
+                OPERATOR_ID,
+                Timestamp.from(recordedAt),
+                "adhoc-" + id);
     }
 
     private void insertReading(

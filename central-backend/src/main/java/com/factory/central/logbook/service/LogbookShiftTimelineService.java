@@ -118,6 +118,7 @@ public class LogbookShiftTimelineService {
             String valueDisplay = row.valueText() != null ? row.valueText() : formatNum(row.valueNumeric());
             String summary = "Round reading " + row.parameterName() + " @ " + row.equipmentBusinessId() + ": "
                     + valueDisplay;
+            boolean unregistered = row.parameterId() == null;
             ReadingDetail reading = new ReadingDetail(
                     row.readingId(),
                     row.equipmentId(),
@@ -126,6 +127,7 @@ public class LogbookShiftTimelineService {
                     row.parameterId(),
                     row.parameterName(),
                     row.parameterUnit(),
+                    unregistered,
                     row.valueText(),
                     row.valueNumeric(),
                     hasEvidence,
@@ -146,6 +148,7 @@ public class LogbookShiftTimelineService {
         }
         String summary = "Correction " + row.correctionAction() + " on " + row.parameterName() + " @ "
                 + row.equipmentBusinessId();
+        boolean unregistered = row.parameterId() == null;
         CorrectionDetail correction = new CorrectionDetail(
                 row.correctionId(),
                 row.requestId(),
@@ -156,6 +159,7 @@ public class LogbookShiftTimelineService {
                 row.parameterId(),
                 row.parameterName(),
                 row.parameterUnit(),
+                unregistered,
                 row.priorValueText(),
                 row.priorValueNumeric(),
                 row.newValueText(),

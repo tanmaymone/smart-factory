@@ -3,6 +3,7 @@ package com.factory.central.logbook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -30,7 +31,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.servlet.http.Cookie;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import javax.imageio.ImageIO;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +63,16 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.Delete;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -68,6 +84,7 @@ class LogbookReadingsIntegrationTest {
     private static final String OPERATOR_PASSWORD = "operator-m52";
     private static final String WEBAUTHN_ORIGIN = "http://localhost:3000";
     private static final String WEBAUTHN_RP_ID = "localhost";
+    private static final String LOGBOOK_TEST_BUCKET = "smart-factory-logbook-m52";
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
@@ -84,6 +101,16 @@ class LogbookReadingsIntegrationTest {
                     MountableFile.forClasspathResource("mosquitto-test.conf"),
                     "/mosquitto/config/mosquitto.conf");
 
+    @Container
+    static GenericContainer<?> minio = new GenericContainer<>(
+                    DockerImageName.parse("alpine/minio:RELEASE.2025-10-15T17-29-55Z")
+                            .asCompatibleSubstituteFor("minio/minio"))
+            .withEnv("MINIO_ROOT_USER", "minioadmin")
+            .withEnv("MINIO_ROOT_PASSWORD", "minioadmin-dev")
+            .withCommand("server", "/data")
+            .withExposedPorts(9000)
+            .withCreateContainerCmdModifier(cmd -> cmd.withUser("0:0"));
+
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
@@ -95,7 +122,14 @@ class LogbookReadingsIntegrationTest {
         registry.add("app.logbook.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
         registry.add("app.logbook.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
         registry.add("app.logbook.step-up.secret", () -> "01234567890123456789012345678901");
+        registry.add(
+                "app.logbook.object-storage.endpoint",
+                () -> "http://" + minio.getHost() + ":" + minio.getMappedPort(9000));
+        registry.add("app.logbook.object-storage.bucket", () -> LOGBOOK_TEST_BUCKET);
+        registry.add("app.logbook.object-storage.access-key", () -> "minioadmin");
+        registry.add("app.logbook.object-storage.secret-key", () -> "minioadmin-dev");
         AuthTestSupport.registerBootstrapAdmin(registry);
+        ensureLogbookBucket();
     }
 
     @Autowired private MockMvc springMvc;
@@ -151,6 +185,7 @@ class LogbookReadingsIntegrationTest {
         anonymousMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
         operatorCredential = enrollOperatorCredential();
         importCatalog();
+        purgeLogbookBucket();
     }
 
     @Test
@@ -321,6 +356,148 @@ class LogbookReadingsIntegrationTest {
                 .andExpect(jsonPath("$.code").value("LOGBOOK_HISTORY_EXISTS"));
     }
 
+    @Test
+    @Tag("SF-M59-01")
+    void sfM5901AdhocIngestValidationAndIdempotency() throws Exception {
+        long telemetryBefore =
+                jdbcTemplate.queryForObject("SELECT COUNT(*) FROM telemetry_history", Long.class);
+        FieldCookies cookies = fieldSignIn(2L, UvMode.REQUIRED);
+        MockMvc opMvc = fieldMvc(cookies);
+        byte[] png = smallPng();
+        int objectsBefore = logbookBucketObjectCount();
+        String payloadMultipart =
+                """
+                {"equipmentId":"%s","submissionId":"key-1","entries":[
+                  {"parameterId":"%s","valueText":"10"},
+                  {"adhocName":"Bearing Temp","adhocUnit":"C","valueText":"42"}
+                ]}
+                """
+                        .formatted(equipmentId, paramNumericId);
+        opMvc.perform(multipart("/api/logbook/readings")
+                        .file(new MockMultipartFile(
+                                "payload", "", MediaType.APPLICATION_JSON_VALUE, payloadMultipart.getBytes(StandardCharsets.UTF_8)))
+                        .file(new MockMultipartFile("evidence", "photo.png", "image/png", png))
+                        .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .header("Idempotency-Key", "key-1"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.insertedCount").value(2))
+                .andExpect(jsonPath("$.recordedBy").value(OPERATOR_ID));
+        assertThat(logbookBucketObjectCount()).isEqualTo(objectsBefore + 1);
+        String evidenceKey = jdbcTemplate.queryForObject(
+                "SELECT evidence_object_key FROM logbook_reading WHERE idempotency_key = 'key-1' LIMIT 1",
+                String.class);
+        assertThat(evidenceKey).isNotBlank();
+        opMvc.perform(multipart("/api/logbook/readings")
+                        .file(new MockMultipartFile(
+                                "payload", "", MediaType.APPLICATION_JSON_VALUE, payloadMultipart.getBytes(StandardCharsets.UTF_8)))
+                        .file(new MockMultipartFile("evidence", "photo.png", "image/png", png))
+                        .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .header("Idempotency-Key", "key-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.insertedCount").value(0))
+                .andExpect(jsonPath("$.deduplicatedCount").value(2));
+        assertThat(logbookBucketObjectCount()).isEqualTo(objectsBefore + 1);
+        Long readingRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM logbook_reading WHERE idempotency_key = 'key-1'", Long.class);
+        assertThat(readingRows).isEqualTo(2);
+        Long distinctEvidence = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(DISTINCT evidence_object_key) FROM logbook_reading WHERE idempotency_key = 'key-1'
+                """,
+                Long.class);
+        assertThat(distinctEvidence).isEqualTo(1);
+        String payloadJson =
+                """
+                {"equipmentId":"%s","submissionId":"key-2","entries":[
+                  {"parameterId":"%s","valueText":"11"},
+                  {"adhocName":"Oil level","valueText":"50"}
+                ]}
+                """
+                        .formatted(equipmentId, paramNumericId);
+        opMvc.perform(post("/api/logbook/readings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .cookie(csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .cookie(cookies.session(), cookies.stepUp())
+                        .header("Idempotency-Key", "key-2")
+                        .content(payloadJson))
+                .andExpect(status().isCreated());
+        Long nullEvidence = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM logbook_reading WHERE idempotency_key = 'key-2' AND evidence_object_key IS NULL",
+                Long.class);
+        assertThat(nullEvidence).isEqualTo(2);
+        opMvc.perform(post("/api/logbook/readings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .cookie(csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .cookie(cookies.session(), cookies.stepUp())
+                        .header("Idempotency-Key", "key-ws-unit")
+                        .content(
+                                """
+                                {"equipmentId":"%s","submissionId":"key-ws-unit","entries":[{"adhocName":"Bearing Temp","adhocUnit":"   ","valueText":"1"}]}
+                                """
+                                        .formatted(equipmentId)))
+                .andExpect(status().isCreated());
+        Long whitespaceUnit = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*) FROM logbook_reading
+                 WHERE idempotency_key = 'key-ws-unit' AND adhoc_unit IS NULL
+                """,
+                Long.class);
+        assertThat(whitespaceUnit).isEqualTo(1);
+        opMvc.perform(post("/api/logbook/readings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .cookie(csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .cookie(cookies.session(), cookies.stepUp())
+                        .content(
+                                """
+                                {"equipmentId":"%s","submissionId":"bad-nan","entries":[{"adhocName":"X","valueText":"NaN"}]}
+                                """
+                                        .formatted(equipmentId)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("INVALID_NUMERIC_VALUE"));
+        opMvc.perform(post("/api/logbook/readings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .cookie(csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .cookie(cookies.session(), cookies.stepUp())
+                        .content(
+                                """
+                                {"equipmentId":"%s","submissionId":"bad-inf","entries":[{"adhocName":"Y","valueText":"Infinity"}]}
+                                """
+                                        .formatted(equipmentId)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("INVALID_NUMERIC_VALUE"));
+        opMvc.perform(post("/api/logbook/readings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .cookie(csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .cookie(cookies.session(), cookies.stepUp())
+                        .content(
+                                """
+                                {"equipmentId":"%s","submissionId":"bad-mix","entries":[{"parameterId":"%s","adhocUnit":"u","valueText":"1"}]}
+                                """
+                                        .formatted(equipmentId, paramNumericId)))
+                .andExpect(status().isBadRequest());
+        opMvc.perform(post("/api/logbook/readings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .cookie(csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .cookie(cookies.session(), cookies.stepUp())
+                        .content(
+                                """
+                                {"equipmentId":"%s","submissionId":"bad-ws-name","entries":[{"adhocName":"   ","valueText":"1"}]}
+                                """
+                                        .formatted(equipmentId)))
+                .andExpect(status().isBadRequest());
+        Long telemetryAfter =
+                jdbcTemplate.queryForObject("SELECT COUNT(*) FROM telemetry_history", Long.class);
+        assertThat(telemetryAfter).isEqualTo(telemetryBefore);
+    }
+
     private void insertOneReading(MockMvc opMvc, FieldCookies cookies, String submissionId) throws Exception {
         opMvc.perform(post("/api/logbook/readings")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -464,4 +641,65 @@ class LogbookReadingsIntegrationTest {
     }
 
     private record FieldCookies(Cookie session, Cookie stepUp, String csrf) {}
+
+    private static void ensureLogbookBucket() {
+        String endpoint = "http://" + minio.getHost() + ":" + minio.getMappedPort(9000);
+        S3Configuration s3Config = S3Configuration.builder().pathStyleAccessEnabled(true).build();
+        try (S3Client client = S3Client.builder()
+                .region(Region.US_EAST_1)
+                .endpointOverride(java.net.URI.create(endpoint))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create("minioadmin", "minioadmin-dev")))
+                .serviceConfiguration(s3Config)
+                .build()) {
+            client.createBucket(CreateBucketRequest.builder().bucket(LOGBOOK_TEST_BUCKET).build());
+        } catch (Exception ignored) {
+            // bucket may already exist
+        }
+    }
+
+    private static S3Client logbookTestS3Client() {
+        String endpoint = "http://" + minio.getHost() + ":" + minio.getMappedPort(9000);
+        S3Configuration s3Config = S3Configuration.builder().pathStyleAccessEnabled(true).build();
+        return S3Client.builder()
+                .region(Region.US_EAST_1)
+                .endpointOverride(java.net.URI.create(endpoint))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create("minioadmin", "minioadmin-dev")))
+                .serviceConfiguration(s3Config)
+                .build();
+    }
+
+    private static int logbookBucketObjectCount() {
+        try (S3Client client = logbookTestS3Client()) {
+            return client.listObjectsV2(ListObjectsV2Request.builder().bucket(LOGBOOK_TEST_BUCKET).build())
+                    .contents()
+                    .size();
+        }
+    }
+
+    private static void purgeLogbookBucket() {
+        try (S3Client client = logbookTestS3Client()) {
+            var listing =
+                    client.listObjectsV2(ListObjectsV2Request.builder().bucket(LOGBOOK_TEST_BUCKET).build());
+            if (listing.contents().isEmpty()) {
+                return;
+            }
+            List<ObjectIdentifier> keys = listing.contents().stream()
+                    .map(o -> ObjectIdentifier.builder().key(o.key()).build())
+                    .toList();
+            client.deleteObjects(DeleteObjectsRequest.builder()
+                    .bucket(LOGBOOK_TEST_BUCKET)
+                    .delete(Delete.builder().objects(keys).build())
+                    .build());
+        }
+    }
+
+    private static byte[] smallPng() throws Exception {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB);
+        img.setRGB(0, 0, Color.BLUE.getRGB());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
+    }
 }

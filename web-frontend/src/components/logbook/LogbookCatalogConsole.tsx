@@ -15,10 +15,10 @@ import { useAuth } from "@/components/AuthProvider";
 import { canAdminLogbook } from "@/lib/authPolicy";
 import { CreateFromActiveTagsWizard } from "@/components/logbook/CreateFromActiveTagsWizard";
 import {
+  catalogExportUrl,
+  catalogTemplateUrl,
   deleteLogbookEquipment,
   deleteLogbookParameter,
-  downloadCatalogExport,
-  downloadCatalogTemplate,
   importCatalog,
   listLogbookEquipment,
   updateLogbookParameter,
@@ -106,27 +106,25 @@ export function LogbookCatalogConsole() {
         onRetry={() => void refreshCatalog()}
       />
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          onClick={() =>
-            void downloadCatalogTemplate().then((blob) => downloadBlob(blob, "logbook-catalog-template.xlsx"))
-          }
-        >
-          Template
+        <Button type="button" size="sm" asChild>
+          <a href={catalogTemplateUrl()} download="logbook-catalog-template.xlsx">
+            Template
+          </a>
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          disabled={!hasValidLineSelection}
-          onClick={() =>
-            void downloadCatalogExport(selection.siteId, selection.lineId).then((blob) =>
-              downloadBlob(blob, `logbook-${selection.siteId}-${selection.lineId}.xlsx`),
-            )
-          }
-        >
-          Export
-        </Button>
+        {hasValidLineSelection ? (
+          <Button type="button" size="sm" asChild>
+            <a
+              href={catalogExportUrl(selection.siteId, selection.lineId)}
+              download={`logbook-${selection.siteId}-${selection.lineId}.xlsx`}
+            >
+              Export
+            </a>
+          </Button>
+        ) : (
+          <Button type="button" size="sm" disabled>
+            Export
+          </Button>
+        )}
         <label className="inline-flex cursor-pointer items-center rounded-md border border-border px-3 py-1.5 text-sm">
           Import .xlsx
           <input
@@ -290,13 +288,4 @@ function EquipmentTable({
       </table>
     </div>
   );
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }

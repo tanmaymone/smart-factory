@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { approveCorrectionRequest, rejectCorrectionRequest } from "@/lib/logbookApi";
+import { LogbookUnregisteredBadge } from "@/components/logbook/LogbookUnregisteredBadge";
 import type { CorrectionRequestItem } from "@/lib/logbookTypes";
 
 type ReviewError = { code?: string; message?: string };
@@ -46,6 +47,7 @@ export function LogbookApprovalQueueCard({ row, currentActorId, onReviewed }: Pr
         <span className="font-display text-sm uppercase tracking-wide">
           {row.equipmentBusinessId ?? "—"} · {row.parameterName ?? "—"}
         </span>
+        {row.unregistered ? <LogbookUnregisteredBadge /> : null}
         <Badge variant={row.status === "PENDING" ? "amber" : row.status === "APPROVED" ? "emerald" : "slate"}>
           {row.status}
         </Badge>

@@ -60,6 +60,11 @@ Valve bounds **0–100**; setpoint **15–90**. `REACTOR_TEMP_C` is read-only.
 | `/audit` | Command audit (validation reject, dispatch, ACK, edge failures) |
 | `/registry` | Sites, lines, tags, lifecycle (admin) |
 | `/onboarding` | OPC probe / commissioning (enabled in dev compose) |
+| `/logbook/monitor` | Round logbook supervisor board (catalog + **Unregistered** ad-hoc readings) |
+| `/logbook/export` | Readings CSV export (`parameter_source` column) |
+| `/round` | Field operator capture (catalog parameters + optional ad-hoc rows on Enter) |
+
+Console logbook admin (catalog, QR, field enrollment, approvals, timeline): see [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md).
 
 ### Try a governed write
 

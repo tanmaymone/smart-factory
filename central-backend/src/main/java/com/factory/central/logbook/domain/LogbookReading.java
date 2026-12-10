@@ -24,8 +24,14 @@ public class LogbookReading {
     @Column(name = "equipment_id", nullable = false)
     private UUID equipmentId;
 
-    @Column(name = "parameter_id", nullable = false)
+    @Column(name = "parameter_id")
     private UUID parameterId;
+
+    @Column(name = "adhoc_name", length = 128)
+    private String adhocName;
+
+    @Column(name = "adhoc_unit", length = 64)
+    private String adhocUnit;
 
     @Column(name = "value_text", length = 255, nullable = false)
     private String valueText;
@@ -59,6 +65,8 @@ public class LogbookReading {
             String lineId,
             UUID equipmentId,
             UUID parameterId,
+            String adhocName,
+            String adhocUnit,
             String valueText,
             Double valueNumeric,
             String recordedBy,
@@ -71,6 +79,8 @@ public class LogbookReading {
         this.lineId = lineId;
         this.equipmentId = equipmentId;
         this.parameterId = parameterId;
+        this.adhocName = adhocName;
+        this.adhocUnit = adhocUnit;
         this.valueText = valueText;
         this.valueNumeric = valueNumeric;
         this.recordedBy = recordedBy;
@@ -98,6 +108,14 @@ public class LogbookReading {
 
     public UUID getParameterId() {
         return parameterId;
+    }
+
+    public String getAdhocName() {
+        return adhocName;
+    }
+
+    public String getAdhocUnit() {
+        return adhocUnit;
     }
 
     public String getValueText() {

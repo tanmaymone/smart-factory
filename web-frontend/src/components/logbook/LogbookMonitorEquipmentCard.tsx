@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { StatusLedBadge, type StatusLedTone } from "@/components/ui/status-led-badge";
+import { LogbookUnregisteredBadge } from "@/components/logbook/LogbookUnregisteredBadge";
 import type { MonitorEquipmentItem, MonitorParameterLatest } from "@/lib/logbookTypes";
 import { formatStaleReasonLabel } from "@/lib/logbookDiscrepancy";
 
@@ -37,12 +38,13 @@ export function LogbookMonitorEquipmentCard({
       <ul className="space-y-2">
         {equipment.parameters.map((param) => (
           <li
-            key={param.parameterId}
+            key={param.parameterId ?? `adhoc:${param.parameterName}`}
             className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 first:border-t-0 first:pt-0"
           >
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm text-foreground">{param.parameterName}</span>
+                {param.unregistered ? <LogbookUnregisteredBadge /> : null}
                 <StatusLedBadge tone={statusTone(param.status)} className="text-compact uppercase">
                   {param.status.replaceAll("_", " ")}
                 </StatusLedBadge>
@@ -51,7 +53,7 @@ export function LogbookMonitorEquipmentCard({
                 {param.latestValueText ?? "—"}
                 {param.unit && param.latestValueText ? ` ${param.unit}` : ""}
               </p>
-              {param.liveTelemetry ? (
+              {param.unregistered ? null : param.liveTelemetry ? (
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span className="font-mono">{param.liveTelemetry.tagCode}</span>
                   <span className="font-mono text-cyan-400 tabular-nums slashed-zero">
@@ -94,9 +96,11 @@ export function LogbookMonitorEquipmentCard({
               </p>
             </div>
             <div className="flex gap-2">
-              <Button type="button" size="sm" variant="secondary" onClick={() => onTrend(param)}>
-                Trend
-              </Button>
+              {param.unregistered ? null : (
+                <Button type="button" size="sm" variant="secondary" onClick={() => onTrend(param)}>
+                  Trend
+                </Button>
+              )}
               {canRequestCorrection && param.latestReadingId ? (
                 <Button
                   type="button"

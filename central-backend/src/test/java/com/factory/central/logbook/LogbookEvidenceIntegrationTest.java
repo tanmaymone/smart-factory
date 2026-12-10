@@ -327,12 +327,14 @@ class LogbookEvidenceIntegrationTest {
                         anyString(),
                         any(),
                         any(),
+                        any(),
+                        any(),
                         anyString(),
                         any(),
                         anyString(),
                         any(),
                         any(),
-                        anyString(),
+                        any(),
                         anyString());
 
         FieldCookies cookies = fieldSignIn(4L, UvMode.REQUIRED);

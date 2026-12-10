@@ -50,8 +50,8 @@ public class LogbookShiftTimelineJdbcRepository {
                          r.recorded_by AS actor_id,
                          e.business_id AS equipment_business_id,
                          a.name AS area_name,
-                         p.name AS parameter_name,
-                         p.unit AS parameter_unit,
+                         COALESCE(p.name, r.adhoc_name) AS parameter_name,
+                         COALESCE(p.unit, r.adhoc_unit) AS parameter_unit,
                          r.id AS reading_id,
                          NULL::uuid AS correction_id,
                          r.equipment_id, r.parameter_id,
@@ -70,7 +70,7 @@ public class LogbookShiftTimelineJdbcRepository {
                          NULL::varchar AS requested_by
                     FROM logbook_reading r
                     JOIN logbook_equipment e ON e.id = r.equipment_id
-                    JOIN logbook_parameter p ON p.id = r.parameter_id
+                    LEFT JOIN logbook_parameter p ON p.id = r.parameter_id
                     LEFT JOIN logbook_area a ON a.id = e.area_id
                    WHERE r.site_id = :siteId
                      AND (:lineId IS NULL OR r.line_id = :lineId)
@@ -83,8 +83,8 @@ public class LogbookShiftTimelineJdbcRepository {
                          c.corrected_by AS actor_id,
                          e.business_id AS equipment_business_id,
                          a.name AS area_name,
-                         p.name AS parameter_name,
-                         p.unit AS parameter_unit,
+                         COALESCE(p.name, c.adhoc_name) AS parameter_name,
+                         COALESCE(p.unit, c.adhoc_unit) AS parameter_unit,
                          c.reading_id,
                          c.id AS correction_id,
                          c.equipment_id, c.parameter_id,
@@ -99,7 +99,7 @@ public class LogbookShiftTimelineJdbcRepository {
                          req.reason, req.review_note, req.requested_by
                     FROM logbook_reading_correction c
                     JOIN logbook_equipment e ON e.id = c.equipment_id
-                    JOIN logbook_parameter p ON p.id = c.parameter_id
+                    LEFT JOIN logbook_parameter p ON p.id = c.parameter_id
                     LEFT JOIN logbook_area a ON a.id = e.area_id
                     LEFT JOIN logbook_correction_request req ON req.id = c.request_id
                    WHERE e.site_id = :siteId

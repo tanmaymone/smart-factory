@@ -35,6 +35,8 @@ public class LogbookReadingJdbcRepository {
             String lineId,
             UUID equipmentId,
             UUID parameterId,
+            String adhocName,
+            String adhocUnit,
             String valueText,
             Double valueNumeric,
             String recordedBy,
@@ -45,13 +47,15 @@ public class LogbookReadingJdbcRepository {
         String sql =
                 """
                 INSERT INTO logbook_reading (
-                    id, site_id, line_id, equipment_id, parameter_id, value_text, value_numeric,
-                    recorded_by, recorded_at, client_captured_at, evidence_object_key, idempotency_key
+                    id, site_id, line_id, equipment_id, parameter_id, adhoc_name, adhoc_unit,
+                    value_text, value_numeric, recorded_by, recorded_at, client_captured_at,
+                    evidence_object_key, idempotency_key
                 ) VALUES (
-                    :id, :siteId, :lineId, :equipmentId, :parameterId, :valueText, :valueNumeric,
-                    :recordedBy, :recordedAt, :clientCapturedAt, :evidenceObjectKey, :idempotencyKey
+                    :id, :siteId, :lineId, :equipmentId, :parameterId, :adhocName, :adhocUnit,
+                    :valueText, :valueNumeric, :recordedBy, :recordedAt, :clientCapturedAt,
+                    :evidenceObjectKey, :idempotencyKey
                 )
-                ON CONFLICT (idempotency_key, parameter_id) DO NOTHING
+                ON CONFLICT (idempotency_key, parameter_identity) DO NOTHING
                 """;
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("id", id)
@@ -59,6 +63,8 @@ public class LogbookReadingJdbcRepository {
                 .addValue("lineId", lineId)
                 .addValue("equipmentId", equipmentId)
                 .addValue("parameterId", parameterId)
+                .addValue("adhocName", adhocName)
+                .addValue("adhocUnit", adhocUnit)
                 .addValue("valueText", valueText)
                 .addValue("valueNumeric", valueNumeric)
                 .addValue("recordedBy", recordedBy)
@@ -89,12 +95,15 @@ public class LogbookReadingJdbcRepository {
         StringBuilder sql = new StringBuilder(
                 """
                 SELECT r.id, r.site_id, r.line_id, r.equipment_id, r.parameter_id,
-                       p.name AS parameter_name, p.unit, p.min_value, p.max_value,
+                       COALESCE(p.name, r.adhoc_name) AS parameter_name,
+                       COALESCE(p.unit, r.adhoc_unit) AS unit,
+                       p.min_value, p.max_value,
+                       (r.parameter_id IS NULL) AS unregistered,
                        r.value_text, r.value_numeric, r.recorded_by, r.recorded_at,
                        r.client_captured_at, r.evidence_object_key, r.updated_by,
                        latest_cr.status AS correction_request_status
                   FROM logbook_reading r
-                  JOIN logbook_parameter p ON p.id = r.parameter_id
+                  LEFT JOIN logbook_parameter p ON p.id = r.parameter_id
                   LEFT JOIN LATERAL (
                       SELECT cr.status
                         FROM logbook_correction_request cr
@@ -179,6 +188,7 @@ public class LogbookReadingJdbcRepository {
                 rs.getObject("parameter_id", UUID.class),
                 rs.getString("parameter_name"),
                 rs.getString("unit"),
+                rs.getBoolean("unregistered"),
                 (Double) rs.getObject("min_value"),
                 (Double) rs.getObject("max_value"),
                 rs.getString("value_text"),

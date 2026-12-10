@@ -136,6 +136,8 @@ public class LogbookCorrectionService {
                 req.id(),
                 reading.equipmentId(),
                 reading.parameterId(),
+                reading.adhocName(),
+                reading.adhocUnit(),
                 reading.recordedBy(),
                 reading.recordedAt(),
                 reading.valueText(),

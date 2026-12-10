@@ -67,6 +67,30 @@ public class LogbookMonitorJdbcRepository {
         return jdbcTemplate.query(sql.toString(), params, LogbookMonitorJdbcRepository::mapLatestReading);
     }
 
+    public List<AdhocLatestRow> findLatestAdhocReadingsPerIdentity(
+            String siteId, String lineId, Instant from, Instant to) {
+        StringBuilder sql = new StringBuilder(
+                """
+                SELECT DISTINCT ON (r.equipment_id, r.parameter_identity)
+                       r.id, r.equipment_id, e.site_id, e.line_id, a.name AS area_name,
+                       e.business_id, e.qr_token,
+                       r.adhoc_name AS parameter_name, r.adhoc_unit AS unit,
+                       r.value_text, r.value_numeric, r.recorded_by, r.recorded_at,
+                       r.evidence_object_key
+                  FROM logbook_reading r
+                  JOIN logbook_equipment e ON e.id = r.equipment_id
+                  LEFT JOIN logbook_area a ON a.id = e.area_id
+                 WHERE r.site_id = :siteId
+                   AND r.parameter_id IS NULL
+                """);
+        MapSqlParameterSource params = scopeTimeParams(siteId, lineId, from, to);
+        appendLineFilter(sql, params, "r.line_id", lineId);
+        sql.append(" AND r.recorded_at >= :from AND r.recorded_at <= :to");
+        sql.append(
+                " ORDER BY r.equipment_id, r.parameter_identity, r.recorded_at DESC, r.id DESC");
+        return jdbcTemplate.query(sql.toString(), params, LogbookMonitorJdbcRepository::mapAdhocLatest);
+    }
+
     public WindowSummaryRow countWindowSummary(String siteId, String lineId, Instant from, Instant to) {
         StringBuilder sql = new StringBuilder(
                 """
@@ -88,14 +112,17 @@ public class LogbookMonitorJdbcRepository {
                 """
                 SELECT r.id, r.site_id, r.line_id, r.equipment_id,
                        e.business_id AS equipment_business_id, e.qr_token AS equipment_qr_token,
-                       a.name AS area_name, r.parameter_id, p.name AS parameter_name,
-                       p.unit, p.min_value, p.max_value,
+                       a.name AS area_name, r.parameter_id,
+                       COALESCE(p.name, r.adhoc_name) AS parameter_name,
+                       COALESCE(p.unit, r.adhoc_unit) AS unit,
+                       p.min_value, p.max_value,
+                       (r.parameter_id IS NULL) AS unregistered,
                        r.value_text, r.value_numeric, r.recorded_by, r.recorded_at,
                        r.evidence_object_key
                   FROM logbook_reading r
                   JOIN logbook_equipment e ON e.id = r.equipment_id
                   LEFT JOIN logbook_area a ON a.id = e.area_id
-                  JOIN logbook_parameter p ON p.id = r.parameter_id
+                  LEFT JOIN logbook_parameter p ON p.id = r.parameter_id
                  WHERE r.site_id = :siteId
                 """);
         MapSqlParameterSource params = scopeTimeParams(siteId, lineId, from, to);
@@ -131,14 +158,17 @@ public class LogbookMonitorJdbcRepository {
         StringBuilder sql = new StringBuilder(
                 """
                 SELECT r.id, r.site_id, r.line_id, a.name AS area_name,
-                       e.business_id AS equipment_business_id, p.name AS parameter_name,
-                       p.unit, p.min_value, p.max_value,
+                       e.business_id AS equipment_business_id,
+                       COALESCE(p.name, r.adhoc_name) AS parameter_name,
+                       COALESCE(p.unit, r.adhoc_unit) AS unit,
+                       p.min_value, p.max_value,
+                       (r.parameter_id IS NULL) AS unregistered,
                        r.value_text, r.value_numeric, r.recorded_by, r.recorded_at,
                        r.client_captured_at, r.evidence_object_key
                   FROM logbook_reading r
                   JOIN logbook_equipment e ON e.id = r.equipment_id
                   LEFT JOIN logbook_area a ON a.id = e.area_id
-                  JOIN logbook_parameter p ON p.id = r.parameter_id
+                  LEFT JOIN logbook_parameter p ON p.id = r.parameter_id
                  WHERE r.site_id = :siteId
                 """);
         MapSqlParameterSource params = scopeTimeParams(siteId, lineId, from, to);
@@ -204,6 +234,24 @@ public class LogbookMonitorJdbcRepository {
                 rs.getString("evidence_object_key"));
     }
 
+    private static AdhocLatestRow mapAdhocLatest(ResultSet rs, int rowNum) throws SQLException {
+        return new AdhocLatestRow(
+                rs.getObject("id", UUID.class),
+                rs.getObject("equipment_id", UUID.class),
+                rs.getString("site_id"),
+                rs.getString("line_id"),
+                rs.getString("area_name"),
+                rs.getString("business_id"),
+                rs.getObject("qr_token", UUID.class),
+                rs.getString("parameter_name"),
+                rs.getString("unit"),
+                rs.getString("value_text"),
+                (Double) rs.getObject("value_numeric"),
+                rs.getString("recorded_by"),
+                rs.getTimestamp("recorded_at").toInstant(),
+                rs.getString("evidence_object_key"));
+    }
+
     private static RecentFeedRow mapRecentFeed(ResultSet rs, int rowNum) throws SQLException {
         return new RecentFeedRow(
                 rs.getObject("id", UUID.class),
@@ -216,6 +264,7 @@ public class LogbookMonitorJdbcRepository {
                 rs.getObject("parameter_id", UUID.class),
                 rs.getString("parameter_name"),
                 rs.getString("unit"),
+                rs.getBoolean("unregistered"),
                 (Double) rs.getObject("min_value"),
                 (Double) rs.getObject("max_value"),
                 rs.getString("value_text"),
@@ -236,6 +285,7 @@ public class LogbookMonitorJdbcRepository {
                 rs.getString("equipment_business_id"),
                 rs.getString("parameter_name"),
                 rs.getString("unit"),
+                rs.getBoolean("unregistered"),
                 (Double) rs.getObject("min_value"),
                 (Double) rs.getObject("max_value"),
                 rs.getString("value_text"),
@@ -259,8 +309,25 @@ public class LogbookMonitorJdbcRepository {
             UUID parameterId,
             String parameterName,
             String unit,
+            boolean unregistered,
             Double minValue,
             Double maxValue,
+            String valueText,
+            Double valueNumeric,
+            String recordedBy,
+            Instant recordedAt,
+            String evidenceObjectKey) {}
+
+    public record AdhocLatestRow(
+            UUID id,
+            UUID equipmentId,
+            String siteId,
+            String lineId,
+            String areaName,
+            String businessId,
+            UUID qrToken,
+            String parameterName,
+            String unit,
             String valueText,
             Double valueNumeric,
             String recordedBy,

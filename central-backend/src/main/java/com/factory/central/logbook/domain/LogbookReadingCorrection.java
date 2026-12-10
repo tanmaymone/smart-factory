@@ -27,8 +27,14 @@ public class LogbookReadingCorrection {
     @Column(name = "equipment_id", nullable = false)
     private UUID equipmentId;
 
-    @Column(name = "parameter_id", nullable = false)
+    @Column(name = "parameter_id")
     private UUID parameterId;
+
+    @Column(name = "adhoc_name", length = 128)
+    private String adhocName;
+
+    @Column(name = "adhoc_unit", length = 64)
+    private String adhocUnit;
 
     @Column(name = "recorded_by", length = 255, nullable = false)
     private String recordedBy;

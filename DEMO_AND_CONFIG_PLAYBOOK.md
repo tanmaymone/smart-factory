@@ -6,7 +6,7 @@ Practical dry-run checklist and configuration guide for the Smart Factory stack:
 
 For **empty-DB plant onboarding**, downloadable tag templates, and the five-domain pre-cutover checklist, use [PLANT_ONBOARDING_PLAYBOOK.md](PLANT_ONBOARDING_PLAYBOOK.md).
 
-For the **digital logbook round** (field WebAuthn, catalog/QR, corrections, export), use [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md).
+For the **digital logbook round** (field WebAuthn, catalog/QR, **ad-hoc unregistered parameters** on Enter, corrections, export with `parameter_source`, V20 upgrade checks), use [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md).
 
 For **recipe rules, shadow backtest, Batch AI env, Prometheus M6.7 metrics, and sign-off commands**, use [RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md).
 

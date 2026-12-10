@@ -61,6 +61,7 @@ class LogbookCsvWriterTest {
         "EQ-1",
         parameter,
         "u",
+        false,
         0d,
         100d,
         valueText,

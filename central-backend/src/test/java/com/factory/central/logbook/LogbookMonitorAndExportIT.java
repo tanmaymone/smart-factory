@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.factory.central.access.ActorRepository;
 import com.factory.central.access.ActorRole;
 import com.factory.central.access.AuthTestSupport;
+import com.factory.central.logbook.LogbookReadingWindowPort;
+import com.factory.central.logbook.service.LogbookReadingRetentionGuard;
 import com.factory.central.logbook.excel.CatalogXlsxTestSupport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -87,6 +89,8 @@ class LogbookMonitorAndExportIT {
     @Autowired private ActorRepository actorRepository;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private LogbookReadingWindowPort readingWindowPort;
+    @Autowired private LogbookReadingRetentionGuard readingRetentionGuard;
 
     private MockMvc adminMvc;
     private MockMvc viewerMvc;
@@ -377,6 +381,91 @@ class LogbookMonitorAndExportIT {
         String text = new String(raw, StandardCharsets.UTF_8);
         assertThat(text).contains(",-12.5,");
         assertThat(text).contains("'=SUM(A1)");
+        assertThat(text).contains("parameter_source");
+    }
+
+    @Test
+    @Tag("SF-M59-03")
+    void sfM5903MonitorExportAndTimelineSurfaceAdhocReadings() throws Exception {
+        UUID equipId = equipmentId("INDORE", "LINE-01", "MON-EQ");
+        UUID p1 = parameterId(equipId, "P1");
+        Instant at = windowTo.minus(Duration.ofHours(1));
+        insertReadingWithId(
+                UuidCreator.getTimeOrderedEpoch(),
+                "INDORE",
+                "LINE-01",
+                equipId,
+                p1,
+                "5",
+                5d,
+                "op",
+                at.minusSeconds(30));
+        insertAdhocReading(
+                UuidCreator.getTimeOrderedEpoch(),
+                "INDORE",
+                "LINE-01",
+                equipId,
+                "=cmd",
+                "+bar",
+                "@x",
+                "op",
+                at);
+        MvcResult overview = adminMvc.perform(get("/api/logbook/monitor/overview")
+                        .param("siteId", "INDORE")
+                        .param("lineId", "LINE-01")
+                        .param("from", windowFrom.toString())
+                        .param("to", windowTo.toString()))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode body = objectMapper.readTree(overview.getResponse().getContentAsString());
+        assertThat(body.get("summary").get("discrepancyCount").asInt()).isZero();
+        boolean foundAdhoc = false;
+        for (JsonNode eq : body.get("equipment")) {
+            for (JsonNode param : eq.get("parameters")) {
+                if ("=cmd".equals(param.get("parameterName").asText())) {
+                    foundAdhoc = true;
+                    assertThat(param.get("unregistered").asBoolean()).isTrue();
+                    assertThat(param.get("status").asText()).isEqualTo("ok");
+                    assertThat(param.get("liveTelemetry").isNull()).isTrue();
+                }
+            }
+        }
+        assertThat(foundAdhoc).isTrue();
+        adminMvc.perform(get("/api/logbook/shift-timeline")
+                        .param("siteId", "INDORE")
+                        .param("lineId", "LINE-01")
+                        .param("from", windowFrom.toString())
+                        .param("to", windowTo.toString())
+                        .param("page", "0")
+                        .param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2)));
+        Long exportCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(1) FROM logbook_reading WHERE site_id = 'INDORE' AND line_id = 'LINE-01'",
+                Long.class);
+        adminMvc.perform(get("/api/logbook/admin/readings/export/count")
+                        .param("siteId", "INDORE")
+                        .param("lineId", "LINE-01")
+                        .param("from", windowFrom.toString())
+                        .param("to", windowTo.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(exportCount.intValue()));
+        MvcResult csv = adminMvc.perform(get("/api/logbook/admin/readings/export")
+                        .param("siteId", "INDORE")
+                        .param("lineId", "LINE-01")
+                        .param("from", windowFrom.toString())
+                        .param("to", windowTo.toString()))
+                .andExpect(status().isOk())
+                .andReturn();
+        String csvText = new String(csv.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+        assertThat(csvText).contains("unregistered");
+        assertThat(csvText).contains("'=cmd");
+        assertThat(csvText).contains("'+bar");
+        assertThat(csvText).contains("'@x");
+        assertThat(readingRetentionGuard.readingCount("INDORE", "LINE-01")).isGreaterThan(0);
+        var windowRows = readingWindowPort.findInWindow("INDORE", "LINE-01", windowFrom, windowTo, 50);
+        assertThat(windowRows).hasSize(1);
+        assertThat(windowRows.get(0).parameterId()).isEqualTo(p1);
     }
 
     private void assertParamStatus(JsonNode equipment, String name, String status, String value)
@@ -494,5 +583,34 @@ class LogbookMonitorAndExportIT {
                 recordedBy,
                 Timestamp.from(recordedAt),
                 id.toString());
+    }
+
+    private void insertAdhocReading(
+            UUID id,
+            String siteId,
+            String lineId,
+            UUID equipmentId,
+            String adhocName,
+            String adhocUnit,
+            String valueText,
+            String recordedBy,
+            Instant recordedAt) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO logbook_reading (
+                    id, site_id, line_id, equipment_id, parameter_id, adhoc_name, adhoc_unit,
+                    value_text, recorded_by, recorded_at, idempotency_key)
+                VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)
+                """,
+                id,
+                siteId,
+                lineId,
+                equipmentId,
+                adhocName,
+                adhocUnit,
+                valueText,
+                recordedBy,
+                Timestamp.from(recordedAt),
+                "adhoc-" + id);
     }
 }

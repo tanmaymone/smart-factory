@@ -17,6 +17,7 @@ public class LogbookProperties {
     private final Monitor monitor = new Monitor();
     private final Export export = new Export();
     private final Timeline timeline = new Timeline();
+    private final Readings readings = new Readings();
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
@@ -60,6 +61,10 @@ public class LogbookProperties {
 
     public Timeline getTimeline() {
         return timeline;
+    }
+
+    public Readings getReadings() {
+        return readings;
     }
 
     public List<String> allowedOriginsList() {
@@ -449,6 +454,24 @@ public class LogbookProperties {
 
         public void setPageSize(int pageSize) {
             this.pageSize = pageSize;
+        }
+    }
+
+    public static class Readings {
+        private int maxAdhocPerSubmission = 20;
+
+        public int getMaxAdhocPerSubmission() {
+            if (maxAdhocPerSubmission < 1) {
+                return 20;
+            }
+            if (maxAdhocPerSubmission > 20) {
+                return 20;
+            }
+            return maxAdhocPerSubmission;
+        }
+
+        public void setMaxAdhocPerSubmission(int maxAdhocPerSubmission) {
+            this.maxAdhocPerSubmission = maxAdhocPerSubmission;
         }
     }
 }

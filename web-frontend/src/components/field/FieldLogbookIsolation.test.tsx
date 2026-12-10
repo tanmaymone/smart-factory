@@ -57,6 +57,7 @@ const historyPage: ReadingHistoryPageResponse = {
       parameterId: "p1",
       parameterName: "Steam pressure",
       unit: "bar",
+      unregistered: false,
       minValue: 0,
       maxValue: 20,
       valueText: "12",
@@ -78,6 +79,7 @@ const historyPage: ReadingHistoryPageResponse = {
       parameterId: "p1",
       parameterName: "Steam pressure",
       unit: "bar",
+      unregistered: false,
       minValue: 0,
       maxValue: 20,
       valueText: "11",
@@ -159,6 +161,38 @@ describe("SF-M54-02 Field logbook isolation", () => {
     expect(enter).not.toBeDisabled();
     await user.click(enter);
     expect(await screen.findByRole("button", { name: /Submit readings/i })).toBeInTheDocument();
+  });
+
+  it("SF-M59-04 shows Unregistered badge on ad-hoc history rows", async () => {
+    const withAdhoc: ReadingHistoryPageResponse = {
+      ...historyPage,
+      items: [
+        {
+          ...historyPage.items[0],
+          id: "r-adhoc",
+          parameterId: null,
+          parameterName: "=cmd",
+          unregistered: true,
+          valueText: "@x",
+        },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.includes("/equipment/by-qr/")) {
+          return new Response(JSON.stringify(equipment), { status: 200 });
+        }
+        if (url.includes("/readings/history")) {
+          return new Response(JSON.stringify(withAdhoc), { status: 200 });
+        }
+        return new Response("not found", { status: 404 });
+      }),
+    );
+    render(<RoundEquipmentTabs qrToken="tok-abc" />);
+    expect(await screen.findByText("Unregistered")).toBeInTheDocument();
+    expect(screen.queryByText(/discrepancy/i)).not.toBeInTheDocument();
   });
 
   it("history is read-only with correction badges", async () => {

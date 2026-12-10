@@ -4,6 +4,7 @@ import com.factory.central.ingestion.LatestTelemetryReader.LiveTagSnapshot;
 import com.factory.central.ingestion.LatestTelemetryReader.TagScopeKey;
 import com.factory.central.logbook.LogbookProperties;
 import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository;
+import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository.AdhocLatestRow;
 import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository.RecentFeedRow;
 import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository.WindowSummaryRow;
 import com.factory.central.logbook.web.dto.LinkedTelemetryView;
@@ -59,6 +60,29 @@ public class LogbookMonitorService {
                 latestByParameter.put(row.parameterId(), row);
             }
         }
+        for (AdhocLatestRow adhoc :
+                monitorRepository.findLatestAdhocReadingsPerIdentity(
+                        scope.siteId(), scope.lineId(), scope.from(), scope.to())) {
+            EquipmentBuilder equipment = equipmentBuilders.computeIfAbsent(
+                    adhoc.equipmentId(),
+                    id -> new EquipmentBuilder(
+                            adhoc.equipmentId(),
+                            adhoc.siteId(),
+                            adhoc.lineId(),
+                            adhoc.areaName(),
+                            adhoc.businessId(),
+                            adhoc.qrToken()));
+            LatestReadingRow latest = new LatestReadingRow(
+                    adhoc.id(),
+                    null,
+                    adhoc.equipmentId(),
+                    adhoc.valueText(),
+                    adhoc.valueNumeric(),
+                    adhoc.recordedBy(),
+                    adhoc.recordedAt(),
+                    adhoc.evidenceObjectKey());
+            equipment.addParameter(ParameterBuilder.forAdhoc(adhoc.parameterName(), adhoc.unit(), latest));
+        }
         List<UUID> linkedIds = catalogRows.stream()
                 .map(CatalogRow::linkedTagId)
                 .filter(id -> id != null)
@@ -86,6 +110,10 @@ public class LogbookMonitorService {
         int discrepancyCount = 0;
         for (EquipmentBuilder builder : equipmentBuilders.values()) {
             for (ParameterBuilder param : builder.parameters()) {
+                if (param.unregistered()) {
+                    okCount++;
+                    continue;
+                }
                 LatestReadingRow latest = latestByParameter.get(param.parameterId());
                 String status = classifyStatus(param.minValue(), param.maxValue(), latest);
                 ActiveTagInfo tag =
@@ -119,10 +147,13 @@ public class LogbookMonitorService {
                 .stream()
                 .map(this::toRecentItem)
                 .toList();
+        int totalParameters = equipmentBuilders.values().stream()
+                .mapToInt(b -> b.parameters().size())
+                .sum();
         MonitorSummary summary = new MonitorSummary(
                 summaryRow.readingsCount(),
                 summaryRow.operatorsCount(),
-                parameterIds.size(),
+                totalParameters,
                 okCount,
                 outOfRangeCount,
                 noReadingCount,
@@ -152,15 +183,17 @@ public class LogbookMonitorService {
     }
 
     private MonitorRecentReadingItem toRecentItem(RecentFeedRow row) {
-        String status = classifyStatus(row.minValue(), row.maxValue(), new LatestReadingRow(
-                row.id(),
-                row.parameterId(),
-                row.equipmentId(),
-                row.valueText(),
-                row.valueNumeric(),
-                row.recordedBy(),
-                row.recordedAt(),
-                row.evidenceObjectKey()));
+        String status = row.unregistered()
+                ? "ok"
+                : classifyStatus(row.minValue(), row.maxValue(), new LatestReadingRow(
+                        row.id(),
+                        row.parameterId(),
+                        row.equipmentId(),
+                        row.valueText(),
+                        row.valueNumeric(),
+                        row.recordedBy(),
+                        row.recordedAt(),
+                        row.evidenceObjectKey()));
         boolean hasEvidence = row.evidenceObjectKey() != null && !row.evidenceObjectKey().isBlank();
         String evidenceUrl = hasEvidence ? "/api/logbook/readings/" + row.id() + "/evidence" : null;
         return new MonitorRecentReadingItem(
@@ -174,6 +207,7 @@ public class LogbookMonitorService {
                 row.parameterId(),
                 row.parameterName(),
                 row.unit(),
+                row.unregistered(),
                 row.minValue(),
                 row.maxValue(),
                 status,
@@ -205,7 +239,8 @@ public class LogbookMonitorService {
                         row.minValue(),
                         row.maxValue(),
                         row.linkedTagId(),
-                        row.discrepancyDelta()));
+                        row.discrepancyDelta(),
+                        false));
             }
         }
         return builders;
@@ -267,6 +302,7 @@ public class LogbookMonitorService {
         private final Double maxValue;
         private final UUID linkedTagId;
         private final Double discrepancyDelta;
+        private final boolean unregistered;
         private LatestReadingRow latest;
         private String status;
         private ActiveTagInfo activeTag;
@@ -279,7 +315,8 @@ public class LogbookMonitorService {
                 Double minValue,
                 Double maxValue,
                 UUID linkedTagId,
-                Double discrepancyDelta) {
+                Double discrepancyDelta,
+                boolean unregistered) {
             this.parameterId = parameterId;
             this.parameterName = parameterName;
             this.unit = unit;
@@ -287,6 +324,19 @@ public class LogbookMonitorService {
             this.maxValue = maxValue;
             this.linkedTagId = linkedTagId;
             this.discrepancyDelta = discrepancyDelta;
+            this.unregistered = unregistered;
+        }
+
+        static ParameterBuilder forAdhoc(String parameterName, String unit, LatestReadingRow latest) {
+            ParameterBuilder builder = new ParameterBuilder(
+                    null, parameterName, unit, null, null, null, null, true);
+            builder.latest = latest;
+            builder.status = "ok";
+            return builder;
+        }
+
+        boolean unregistered() {
+            return unregistered;
         }
 
         UUID parameterId() {
@@ -326,6 +376,7 @@ public class LogbookMonitorService {
                         parameterId,
                         parameterName,
                         unit,
+                        unregistered,
                         minValue,
                         maxValue,
                         status,
@@ -336,10 +387,10 @@ public class LogbookMonitorService {
                         null,
                         false,
                         null,
-                        linkedTagId,
-                        activeTag == null ? null : activeTag.tagCode(),
-                        discrepancyDelta,
-                        liveTelemetry);
+                        unregistered ? null : linkedTagId,
+                        unregistered || activeTag == null ? null : activeTag.tagCode(),
+                        unregistered ? null : discrepancyDelta,
+                        unregistered ? null : liveTelemetry);
             }
             boolean hasEvidence = latest.evidenceObjectKey() != null && !latest.evidenceObjectKey().isBlank();
             String evidenceUrl = hasEvidence ? "/api/logbook/readings/" + latest.id() + "/evidence" : null;
@@ -347,6 +398,7 @@ public class LogbookMonitorService {
                     parameterId,
                     parameterName,
                     unit,
+                    unregistered,
                     minValue,
                     maxValue,
                     status,
@@ -357,10 +409,10 @@ public class LogbookMonitorService {
                     latest.recordedAt(),
                     hasEvidence,
                     evidenceUrl,
-                    linkedTagId,
-                    activeTag == null ? null : activeTag.tagCode(),
-                    discrepancyDelta,
-                    liveTelemetry);
+                    unregistered ? null : linkedTagId,
+                    unregistered || activeTag == null ? null : activeTag.tagCode(),
+                    unregistered ? null : discrepancyDelta,
+                    unregistered ? null : liveTelemetry);
         }
     }
 }

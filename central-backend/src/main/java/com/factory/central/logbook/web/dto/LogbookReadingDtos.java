@@ -19,7 +19,10 @@ public final class LogbookReadingDtos {
             @NotNull @Size(min = 1, max = 200) List<@NotNull @Valid ReadingEntryInput> entries) {
 
         public record ReadingEntryInput(
-                @NotNull UUID parameterId, @Size(max = 255) String valueText) {}
+                UUID parameterId,
+                @Size(max = 128) String adhocName,
+                @Size(max = 64) String adhocUnit,
+                @Size(max = 255) String valueText) {}
     }
 
     public record SubmitRoundReadingsResponse(
@@ -37,6 +40,8 @@ public final class LogbookReadingDtos {
                 UUID id,
                 UUID parameterId,
                 String parameterName,
+                String unit,
+                boolean unregistered,
                 String valueText,
                 Double valueNumeric,
                 Instant recordedAt,
@@ -57,6 +62,7 @@ public final class LogbookReadingDtos {
                 UUID parameterId,
                 String parameterName,
                 String unit,
+                boolean unregistered,
                 Double minValue,
                 Double maxValue,
                 String valueText,

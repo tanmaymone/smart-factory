@@ -30,6 +30,7 @@ public final class LogbookCorrectionDtos {
             UUID parameterId,
             String parameterName,
             String unit,
+            boolean unregistered,
             Double minValue,
             Double maxValue,
             String action,

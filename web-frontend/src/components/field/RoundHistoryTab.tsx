@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LogbookCorrectionRequestModal } from "@/components/logbook/LogbookCorrectionRequestModal";
+import { LogbookUnregisteredBadge } from "@/components/logbook/LogbookUnregisteredBadge";
 import { useAuth } from "@/components/AuthProvider";
 import { canRequestLogbookCorrection } from "@/lib/authPolicy";
 import { fetchReadingHistory } from "@/lib/logbookApi";
@@ -57,6 +58,7 @@ export function RoundHistoryTab({ qrToken }: { qrToken: string }) {
           <li key={row.id} className="rounded-md border border-zinc-800 bg-zinc-900 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium text-zinc-100">{row.parameterName}</span>
+              {row.unregistered ? <LogbookUnregisteredBadge /> : null}
               {correctionBadge(row.correctionRequestStatus)}
             </div>
             <p className="mt-1 font-mono text-lg text-cyan-400">
