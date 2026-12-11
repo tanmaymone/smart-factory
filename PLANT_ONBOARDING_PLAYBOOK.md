@@ -1,6 +1,6 @@
 # Plant Onboarding Playbook (M3.6)
 
-Operator guide for the `/onboarding` wizard, downloadable equipment templates, and the five-domain **pre-cutover checklist**. For the seeded demo stack, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md).
+Operator guide for the `/onboarding` wizard, downloadable equipment templates, and the five-domain **pre-cutover checklist**. For the seeded demo stack, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For **OPC UA external address** on a real PLC (TIA + UaExpert), see [PLC_OPC_UA_EXTERNAL_ADDRESS.md](PLC_OPC_UA_EXTERNAL_ADDRESS.md).
 
 ## APIs (Central — `AccessAction.OPEN`)
 

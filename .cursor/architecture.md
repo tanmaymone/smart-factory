@@ -81,7 +81,7 @@ The platform enables bidirectional communication (read telemetry, execute govern
 
 ### Deploy units
 
-Three images, two machines. Cloud never dials OPC UA / S7 / Modbus. The only cross-site link is MQTT (telemetry + command ACKs up, validated commands down). One edge container per plant (`EDGE_MQTT_CLIENT_ID` unique).
+Three images, two machines. Cloud never dials OPC UA / S7 / Modbus. The only cross-site link is MQTT (telemetry + command ACKs up, validated commands down). One edge container per plant (`EDGE_MQTT_CLIENT_ID` unique). Procurement + Hetzner/edge sizing + egress-only network defaults: `PRODUCTION_HARDWARE_AND_NETWORK_PLAYBOOK.md`.
 
 | File | Where | What |
 | --- | --- | --- |

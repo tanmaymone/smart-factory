@@ -59,6 +59,8 @@ Named volumes (`timescale_data`, `mosquitto_data`, `mosquitto_log`) retain data 
 
 Three images, two machines. Docker Desktop has to be running. Prosys or a live PLC stays outside the containers. Anonymous MQTT on port 1883 is the dev broker: keep it on a VPN, and do not publish it on the public internet.
 
+For **Hetzner sizing**, plant-edge RAM/disk, DNS (app vs mqtt), firewall, Cloudflare + SSE, and egress-only OT networking, see **[PRODUCTION_HARDWARE_AND_NETWORK_PLAYBOOK.md](PRODUCTION_HARDWARE_AND_NETWORK_PLAYBOOK.md)**.
+
 Cloud control plane (TimescaleDB, Mosquitto, central backend, Next.js):
 
 ```powershell
