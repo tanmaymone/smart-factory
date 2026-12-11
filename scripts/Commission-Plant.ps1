@@ -17,7 +17,7 @@
   .\scripts\Commission-Plant.ps1 -SiteId SITE-COLD -LineId REACTOR-01
 
 .EXAMPLE
-  .\scripts\Commission-Plant.ps1 -SiteId NASHIK -LineId LINE-01 -TemplateKey utilities `
+  .\scripts\Commission-Plant.ps1 -SiteId NASHIK -LineId LINE-01 `
     -OpcEndpointUrl "opc.tcp://localhost:53530/OPCUA/SimulationServer" -NoActivate
 
 .EXAMPLE
@@ -40,7 +40,7 @@ param(
     [string] $SiteName,
     [string] $LineName,
     [string] $Timezone = "Asia/Kolkata",
-    [ValidateSet("reactor", "utilities", "vessel")]
+    [ValidateSet("reactor")]
     [string] $TemplateKey = "reactor",
     [string] $OpcEndpointUrl = "opc.tcp://localhost:53530/OPCUA/SimulationServer",
     [string] $AdminActorId,

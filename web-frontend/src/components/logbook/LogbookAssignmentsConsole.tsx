@@ -18,12 +18,14 @@ import {
   listAccessActors,
 } from "@/lib/logbookApi";
 import type { AccessActorResponse, OperatorSupervisorAssignmentResponse } from "@/lib/logbookTypes";
+import { logbookAllSitesLabel, logbookSelectedSiteOnlyLabel, resolveEntityLabels } from "@/lib/entityLabels";
 
 export function LogbookAssignmentsConsole() {
   const { selection, catalog, catalogLoading, replaceSelection } = useRegistryCatalogSelection();
   const { state } = useAuth();
   const role = state.status === "authenticated" ? state.user.role : null;
   const admin = canAdminLogbook(role);
+  const entityLabels = resolveEntityLabels(selection.site);
   const [allSites, setAllSites] = useState(false);
   const [rows, setRows] = useState<OperatorSupervisorAssignmentResponse[]>([]);
   const [actors, setActors] = useState<AccessActorResponse[]>([]);
@@ -98,7 +100,7 @@ export function LogbookAssignmentsConsole() {
       <ConsolePageTitle>Operator assignments</ConsolePageTitle>
       <LogbookConsoleNav />
       <Button size="sm" variant={allSites ? "default" : "secondary"} onClick={() => setAllSites((v) => !v)}>
-        {allSites ? "All sites" : "Selected site only"}
+        {allSites ? logbookAllSitesLabel(entityLabels) : logbookSelectedSiteOnlyLabel(entityLabels)}
       </Button>
       <div className="grid max-w-xl gap-3 rounded-md border border-border bg-card p-4">
         <label className="text-sm text-muted-foreground">

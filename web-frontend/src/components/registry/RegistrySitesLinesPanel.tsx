@@ -4,6 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { LifecycleBadge } from "@/components/onboarding/LifecycleBadge";
 import { RegistryScopeDeleteDialog, type ScopeDeleteTarget } from "@/components/registry/RegistryScopeDeleteDialog";
 import { Button } from "@/components/ui/button";
+import {
+  entityColumnHeader,
+  loadingScopeCatalogMessage,
+  registrySitesEmpty,
+  type ResolvedEntityLabels,
+} from "@/lib/entityLabels";
 import { listLines, listSites, updateLine, updateSite } from "@/lib/registryApi";
 import type { LineResponse, RegistryLifecycle, SiteResponse } from "@/lib/types";
 
@@ -13,9 +19,11 @@ type Row =
 
 export function RegistrySitesLinesPanel({
   canWrite,
+  entityLabels,
   onCatalogChange,
 }: {
   canWrite: boolean;
+  entityLabels: ResolvedEntityLabels;
   onCatalogChange: () => void | Promise<void>;
 }) {
   const [sites, setSites] = useState<SiteResponse[]>([]);
@@ -75,19 +83,19 @@ export function RegistrySitesLinesPanel({
   };
 
   if (loading) {
-    return <p className="text-sm text-muted-foreground">Loading sites and lines…</p>;
+    return <p className="text-sm text-muted-foreground">{loadingScopeCatalogMessage(entityLabels)}</p>;
   }
 
   return (
   <section className="rounded-md border border-border bg-card/40 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium text-foreground">Sites &amp; lines</h2>
+        <h2 className="text-sm font-medium text-foreground">{entityColumnHeader(entityLabels)}</h2>
         <Button type="button" variant="secondary" size="sm" onClick={() => void load()}>
           Refresh
         </Button>
       </div>
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No sites registered yet.</p>
+        <p className="text-sm text-muted-foreground">{registrySitesEmpty(entityLabels)}</p>
       ) : (
         <ul className="divide-y divide-border text-sm">
           <li className="grid grid-cols-[minmax(0,1fr)_6.5rem_auto] items-center gap-x-3 pb-1 text-xs font-medium text-muted-foreground">
@@ -199,6 +207,7 @@ export function RegistrySitesLinesPanel({
       <RegistryScopeDeleteDialog
         open={deleteOpen}
         target={deleteTarget}
+        entityLabels={entityLabels}
         onOpenChange={setDeleteOpen}
         onDeleted={async () => {
           await load();

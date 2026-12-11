@@ -16,6 +16,11 @@ import { TelemetryQualityBadge } from "@/components/TelemetryQualityBadge";
 import { TelemetryValueCell } from "@/components/TelemetryValueCell";
 import { formatDeadband } from "@/lib/format";
 import type { EdgeHealthState, RegistryLifecycle, TelemetryRow } from "@/lib/types";
+import {
+  resolveEntityLabels,
+  telemetryScopeEmptyMessage,
+  type ResolvedEntityLabels,
+} from "@/lib/entityLabels";
 import { cn } from "@/lib/utils";
 
 function severityVariant(severity: string): "emerald" | "amber" | "rose" | "slate" {
@@ -39,6 +44,7 @@ export function TelemetryTable({
   isWriteEnabled,
   showWriteColumn = true,
   highlightTagCode,
+  entityLabels = resolveEntityLabels(null),
 }: {
   rows: TelemetryRow[];
   onWrite?: (row: TelemetryRow) => void;
@@ -49,6 +55,7 @@ export function TelemetryTable({
   isWriteEnabled?: (row: TelemetryRow) => boolean;
   showWriteColumn?: boolean;
   highlightTagCode?: string | null;
+  entityLabels?: ResolvedEntityLabels;
 }) {
   const colSpan = showWriteColumn ? 7 : 6;
 
@@ -78,7 +85,7 @@ export function TelemetryTable({
             {rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={colSpan} className="py-8 text-center text-muted-foreground">
-                  No tags for this site and line yet.
+                  {telemetryScopeEmptyMessage(entityLabels)}
                 </TableCell>
               </TableRow>
             ) : (

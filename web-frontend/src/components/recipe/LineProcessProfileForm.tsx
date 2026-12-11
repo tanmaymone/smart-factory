@@ -7,6 +7,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { LineProcessProfileResponse, LineProcessProfileUpsertRequest } from "@/lib/recipeTypes";
 import type { RecipeApiError } from "@/lib/recipeApi";
+import {
+  lineProcessProfileEmptyHint,
+  resolveEntityLabels,
+  saveLineProcessProfileLabel,
+  type ResolvedEntityLabels,
+} from "@/lib/entityLabels";
 
 export function LineProcessProfileForm({
   profile,
@@ -14,6 +20,7 @@ export function LineProcessProfileForm({
   canWrite,
   saving,
   saveError,
+  entityLabels = resolveEntityLabels(null),
   onSave,
 }: {
   profile: LineProcessProfileUpsertRequest;
@@ -21,6 +28,7 @@ export function LineProcessProfileForm({
   canWrite: boolean;
   saving: boolean;
   saveError: RecipeApiError | null;
+  entityLabels?: ResolvedEntityLabels;
   onSave: (body: LineProcessProfileUpsertRequest) => void;
 }) {
   const [draft, setDraft] = useState(profile);
@@ -36,7 +44,7 @@ export function LineProcessProfileForm({
     >
       {notConfigured ? (
         <p className="text-sm text-muted-foreground" data-testid="profile-not-configured">
-          Not configured yet — define process context for this line.
+          {lineProcessProfileEmptyHint(entityLabels)}
         </p>
       ) : null}
       {meta.updatedAt ? (
@@ -83,7 +91,7 @@ export function LineProcessProfileForm({
       ) : null}
       {canWrite ? (
         <Button type="submit" disabled={saving}>
-          Save line process profile
+          {saveLineProcessProfileLabel(entityLabels)}
         </Button>
       ) : null}
     </form>

@@ -20,6 +20,13 @@ import {
 } from "@/lib/logbookApi";
 import { filenameFromContentDisposition, triggerFileDownload } from "@/lib/saveBrowserDownload";
 import type { LogbookEquipmentResponse } from "@/lib/logbookTypes";
+import {
+  logbookAllLinesInSiteLabel,
+  logbookQrBatchHint,
+  logbookSelectSiteBeforeZip,
+  resolveEntityLabels,
+  type ResolvedEntityLabels,
+} from "@/lib/entityLabels";
 
 const UNASSIGNED = "Unassigned";
 
@@ -28,7 +35,12 @@ function areaKey(areaName: string | null): string {
   return trimmed ? trimmed : UNASSIGNED;
 }
 
-function useQrDownloads(siteId: string | undefined, lineId: string | undefined, allLines: boolean) {
+function useQrDownloads(
+  siteId: string | undefined,
+  lineId: string | undefined,
+  allLines: boolean,
+  entityLabels: ResolvedEntityLabels,
+) {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -44,7 +56,7 @@ function useQrDownloads(siteId: string | undefined, lineId: string | undefined, 
 
   const downloadZip = async (areaName?: string) => {
     if (!siteId) {
-      setMessage("Select a site before downloading batch ZIP.");
+      setMessage(logbookSelectSiteBeforeZip(entityLabels));
       return;
     }
     const named = areaName && areaName !== UNASSIGNED ? areaName : undefined;
@@ -96,6 +108,7 @@ export function LogbookQrConsole() {
   const { state } = useAuth();
   const role = state.status === "authenticated" ? state.user.role : null;
   const admin = canAdminLogbook(role);
+  const entityLabels = resolveEntityLabels(selection.site);
   const [rows, setRows] = useState<LogbookEquipmentResponse[]>([]);
   const [allLinesInSite, setAllLinesInSite] = useState(false);
   const [area, setArea] = useState("");
@@ -103,6 +116,7 @@ export function LogbookQrConsole() {
     selection.siteId,
     selection.lineId,
     allLinesInSite,
+    entityLabels,
   );
 
   const reload = useCallback(async () => {
@@ -170,11 +184,10 @@ export function LogbookQrConsole() {
         catalogError={catalogError}
         hasValidLineSelection={hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
-      <p className="text-sm text-muted-foreground">
-        Batch ZIPs group PNGs by line and area. Pick an area to download only that pack.
-      </p>
+      <p className="text-sm text-muted-foreground">{logbookQrBatchHint(entityLabels)}</p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm text-muted-foreground">
           Area
@@ -198,7 +211,7 @@ export function LogbookQrConsole() {
             checked={allLinesInSite}
             onChange={(e) => setAllLinesInSite(e.target.checked)}
           />
-          All lines in site
+          {logbookAllLinesInSiteLabel(entityLabels)}
         </label>
         <Button type="button" size="sm" disabled={busy} onClick={() => void reload()}>
           Refresh

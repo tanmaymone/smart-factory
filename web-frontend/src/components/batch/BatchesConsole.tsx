@@ -23,6 +23,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useConsoleStreamStatus } from "@/components/TelemetryStreamProvider";
 import { useEdgeHealth } from "@/hooks/useEdgeHealth";
 import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
+import { parentsMustBeActiveMessage, resolveEntityLabels } from "@/lib/entityLabels";
 import { useTelemetryStream } from "@/hooks/useTelemetryStream";
 import {
   canOperateBatchAi,
@@ -81,6 +82,7 @@ export function BatchesConsole() {
   const mount = consoleMountState({ catalogLoading, catalogError, hasValidLineSelection });
   const site = sites.find((s) => s.id === selection.siteId);
   const line = site?.lines.find((l) => l.id === selection.lineId);
+  const entityLabels = resolveEntityLabels(site);
   const parentsActive = site?.lifecycle === "ACTIVE" && line?.lifecycle === "ACTIVE";
 
   const [batches, setBatches] = useState<BatchRunResponse[]>([]);
@@ -137,6 +139,7 @@ export function BatchesConsole() {
         catalogError={catalogError}
         hasValidLineSelection={hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
       {mount === "body" && hasValidLineSelection ? (
@@ -176,6 +179,7 @@ export function BatchesConsole() {
               batchId={selectedBatchId}
               siteLifecycle={site?.lifecycle}
               lineLifecycle={line?.lifecycle}
+              entityLabels={entityLabels}
               role={role}
               generation={loadGen.current}
               aiOpen={aiOpen}
@@ -183,7 +187,7 @@ export function BatchesConsole() {
             />
           ) : selectedBatchId ? (
             <p className="text-sm text-muted-foreground">
-              Live SSE and writes require ACTIVE site and line.
+              {parentsMustBeActiveMessage(entityLabels)}
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">Select or start a batch.</p>
@@ -216,6 +220,7 @@ function BatchCockpitLive({
   batchId,
   siteLifecycle,
   lineLifecycle,
+  entityLabels,
   role,
   generation,
   aiOpen,
@@ -226,6 +231,7 @@ function BatchCockpitLive({
   batchId: string;
   siteLifecycle?: string;
   lineLifecycle?: string;
+  entityLabels: ReturnType<typeof resolveEntityLabels>;
   role: ActorRole | null;
   generation: number;
   aiOpen: boolean;
@@ -305,6 +311,7 @@ function BatchCockpitLive({
         siteId={siteId}
         lineId={lineId}
         batchId={batchId}
+        entityLabels={entityLabels}
         linePolicy={linePolicy}
         batchAutomation={automation}
         readiness={readiness}
@@ -338,6 +345,7 @@ function BatchCockpitLive({
         lineId={lineId}
         batchId={batchId}
         generation={generation}
+        entityLabels={entityLabels}
         siteLifecycle={siteLifecycle as never}
         lineLifecycle={lineLifecycle as never}
         registry={stream.registry}
@@ -353,6 +361,7 @@ function BatchCockpitLive({
         lineId={lineId}
         batchId={batchId}
         generation={generation}
+        entityLabels={entityLabels}
         siteLifecycle={siteLifecycle as never}
         lineLifecycle={lineLifecycle as never}
         registry={stream.registry}

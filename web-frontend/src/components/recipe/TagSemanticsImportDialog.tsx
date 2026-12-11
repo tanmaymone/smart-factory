@@ -91,7 +91,7 @@ export function TagSemanticsImportDialog({
             <table className="mt-2 w-full text-compact">
               <thead>
                 <tr className="text-left text-muted-foreground">
-                  <th>Line</th>
+                  <th>Row</th>
                   <th>Tag</th>
                   <th>Outcome</th>
                 </tr>

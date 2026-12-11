@@ -3,18 +3,21 @@
 import Link from "next/link";
 import { consoleMountState } from "@/lib/catalogSelection";
 import { Button } from "@/components/ui/button";
+import { catalogNoLinesConfigured, type ResolvedEntityLabels } from "@/lib/entityLabels";
 
 export function CatalogNotice({
   catalogLoading,
   catalogError,
   hasValidLineSelection,
   siteId,
+  entityLabels,
   onRetry,
 }: {
   catalogLoading: boolean;
   catalogError: boolean;
   hasValidLineSelection: boolean;
   siteId?: string;
+  entityLabels: ResolvedEntityLabels;
   onRetry: () => void;
 }) {
   const mount = consoleMountState({ catalogLoading, catalogError, hasValidLineSelection });
@@ -32,7 +35,7 @@ export function CatalogNotice({
   }
   return (
     <div className="rounded-lg border border-border bg-card px-4 py-6 text-sm text-secondary-foreground">
-      No lines configured.
+      {catalogNoLinesConfigured(entityLabels)}
       <Link className="ml-2 text-cyan-400" href={`/onboarding?siteId=${encodeURIComponent(siteId ?? "")}`}>
         Open Onboarding
       </Link>

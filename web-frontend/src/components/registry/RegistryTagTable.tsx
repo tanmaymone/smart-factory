@@ -24,7 +24,8 @@ import {
 import { LifecycleBadge } from "@/components/onboarding/LifecycleBadge";
 import { RegistryAddressCell } from "@/components/registry/RegistryAddressCell";
 import { RegistryTagRowMenu } from "@/components/registry/RegistryTagRowMenu";
-import type { TagMapping } from "@/lib/types";
+import { resolveEntityLabels, scopePairEmptyMessage } from "@/lib/entityLabels";
+import type { TagDiagnostic, TagMapping } from "@/lib/types";
 
 export function RegistryTagTable({
   tags,
@@ -32,7 +33,8 @@ export function RegistryTagTable({
   onDelete,
   errorCode,
   errorMessage,
-  emptyMessage = "No tag mappings for this site and line.",
+  emptyMessage,
+  rowProbeHints,
 }: {
   tags: TagMapping[];
   onEdit?: (tag: TagMapping) => void;
@@ -40,9 +42,12 @@ export function RegistryTagTable({
   errorCode?: string | null;
   errorMessage?: string | null;
   emptyMessage?: string;
+  rowProbeHints?: Record<string, TagDiagnostic>;
 }) {
   const [pending, setPending] = useState<TagMapping | null>(null);
   const [busy, setBusy] = useState(false);
+  const resolvedEmptyMessage =
+    emptyMessage ?? scopePairEmptyMessage(resolveEntityLabels(null));
 
   const confirmDelete = async () => {
     if (!pending || busy) {
@@ -85,11 +90,13 @@ export function RegistryTagTable({
             {tags.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                  {emptyMessage}
+                  {resolvedEmptyMessage}
                 </TableCell>
               </TableRow>
             ) : (
-              tags.map((tag) => (
+              tags.map((tag) => {
+                const probeHint = rowProbeHints?.[tag.tagCode.trim()];
+                return (
                 <TableRow key={tag.id}>
                   <TableCell>
                     <div className="flex flex-col gap-0.5">
@@ -97,6 +104,12 @@ export function RegistryTagTable({
                         {tag.tagCode}
                       </span>
                       <span className="text-sm text-muted-foreground">{tag.description}</span>
+                      {probeHint && probeHint.quality !== "GOOD" ? (
+                        <span className="text-xs text-amber-300">
+                          Probe {probeHint.quality}
+                          {probeHint.error ? ` · ${probeHint.error}` : ""}
+                        </span>
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell className="align-middle">
@@ -134,7 +147,8 @@ export function RegistryTagTable({
                     )}
                   </TableCell>
                 </TableRow>
-              ))
+              );
+              })
             )}
           </TableBody>
         </Table>

@@ -14,6 +14,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { canApproveLogbookCorrection } from "@/lib/authPolicy";
 import { fetchAdminCorrectionRequests } from "@/lib/logbookApi";
 import type { CorrectionRequestItem, CorrectionRequestStatus } from "@/lib/logbookTypes";
+import { logbookAllSitesLabel, logbookSiteScopedLabel, resolveEntityLabels } from "@/lib/entityLabels";
 
 const STATUSES: CorrectionRequestStatus[] = ["PENDING", "APPROVED", "REJECTED"];
 
@@ -23,6 +24,7 @@ export function LogbookApprovalsConsole() {
   const role = state.status === "authenticated" ? state.user.role : null;
   const actorId = state.status === "authenticated" ? state.user.actorId : "";
   const allowed = canApproveLogbookCorrection(role);
+  const entityLabels = resolveEntityLabels(selection.site);
   const [status, setStatus] = useState<CorrectionRequestStatus>("PENDING");
   const [scoped, setScoped] = useState(true);
   const [page, setPage] = useState(0);
@@ -105,7 +107,7 @@ export function LogbookApprovalsConsole() {
           </Button>
         ))}
         <Button size="sm" variant={scoped ? "default" : "secondary"} onClick={() => setScoped((v) => !v)}>
-          {scoped ? "Site scoped" : "All sites"}
+          {scoped ? logbookSiteScopedLabel(entityLabels) : logbookAllSitesLabel(entityLabels)}
         </Button>
       </div>
       <ul className="flex flex-col gap-3">

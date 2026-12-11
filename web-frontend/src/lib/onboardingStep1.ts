@@ -5,7 +5,7 @@ export type Step1Mode = "existing" | "register";
 
 export const REGISTER_NEW_SITE = "__new_site__" as const;
 
-export const ONBOARDING_STEP_TAIL_LABELS = ["Endpoint", "Tags", "Activate & Verify"] as const;
+export const ONBOARDING_STEP_TAIL_LABELS = ["Endpoint"] as const;
 
 export type RegisterSiteDraft = {
   siteCode: string;
@@ -51,8 +51,36 @@ export function catalogPairExists(sites: SiteInfo[], siteId: string, lineId: str
   return Boolean(site?.lines.find((entry) => entry.id === lineId));
 }
 
-export function defaultStep1Mode(sites: SiteInfo[], siteId: string, lineId: string): Step1Mode {
-  return catalogPairExists(sites, siteId, lineId) ? "existing" : "register";
+export function defaultStep1Mode(_sites: SiteInfo[], _siteId: string, _lineId: string): Step1Mode {
+  return "register";
+}
+
+export function registerSiteDraftHasEntry(draft: Pick<RegisterSiteDraft, "siteCode" | "siteName">): boolean {
+  return Boolean(draft.siteCode.trim() || draft.siteName.trim());
+}
+
+/** Line/station fields unlock after a catalog parent is picked or the new site form has at least one value. */
+export function canEnterLineRegisterDetails(
+  sites: SiteInfo[],
+  registerSiteKey: string,
+  draft: Pick<RegisterSiteDraft, "siteCode" | "siteName">,
+): boolean {
+  if (registerSiteKey !== REGISTER_NEW_SITE) return true;
+  if (siteCodeInCatalog(sites, draft.siteCode.trim())) return true;
+  return registerSiteDraftHasEntry(draft);
+}
+
+export function canCreateLineRegister(
+  sites: SiteInfo[],
+  registerSiteKey: string,
+  draftSiteCode: string,
+  lineCode: string,
+): boolean {
+  const parentCode =
+    registerSiteKey === REGISTER_NEW_SITE ? draftSiteCode.trim() : registerSiteKey;
+  if (!parentCode || !lineCode.trim()) return false;
+  if (lineCodeInCatalog(sites, parentCode, lineCode)) return false;
+  return registerSiteKey !== REGISTER_NEW_SITE || siteCodeInCatalog(sites, parentCode);
 }
 
 export function siteCodeInCatalog(sites: SiteInfo[], code: string): boolean {

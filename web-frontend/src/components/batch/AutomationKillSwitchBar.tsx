@@ -17,12 +17,19 @@ import type {
   BatchAutomationStatusResponse,
   LineAutomationPolicyResponse,
 } from "@/lib/recipeTypes";
+import {
+  linePolicyLabel,
+  resolveEntityLabels,
+  toggleLinePolicyLabel,
+  type ResolvedEntityLabels,
+} from "@/lib/entityLabels";
 import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
 
 export function AutomationKillSwitchBar({
   siteId,
   lineId,
   batchId,
+  entityLabels = resolveEntityLabels(null),
   linePolicy,
   batchAutomation,
   readiness,
@@ -33,6 +40,7 @@ export function AutomationKillSwitchBar({
   siteId: string;
   lineId: string;
   batchId: string;
+  entityLabels?: ResolvedEntityLabels;
   linePolicy: LineAutomationPolicyResponse | null;
   batchAutomation: BatchAutomationStatusResponse | null;
   readiness: AutoControlReadinessResponse | null;
@@ -93,7 +101,7 @@ export function AutomationKillSwitchBar({
         />
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        Line policy:{" "}
+        {linePolicyLabel(entityLabels)}:{" "}
         {linePolicy?.lineAutoCommandEnabled ? "enabled" : "disabled"}
         {canWriteLine ? (
           <Button
@@ -109,7 +117,7 @@ export function AutomationKillSwitchBar({
                 .catch((e) => setError(e as RecipeApiError))
             }
           >
-            Toggle line policy
+            {toggleLinePolicyLabel(entityLabels)}
           </Button>
         ) : null}
       </p>

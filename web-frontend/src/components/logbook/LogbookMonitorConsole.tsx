@@ -30,6 +30,7 @@ import type {
   MonitorRecentReadingItem,
 } from "@/lib/logbookTypes";
 import { formatTimestamp } from "@/lib/format";
+import { resolveEntityLabels } from "@/lib/entityLabels";
 
 function paramToReading(
   equipment: MonitorEquipmentItem,
@@ -85,6 +86,7 @@ export function LogbookMonitorConsole() {
   const [trendParam, setTrendParam] = useState<MonitorParameterLatest | null>(null);
   const [corrReading, setCorrReading] = useState<MonitorRecentReadingItem | null>(null);
   const canWrite = canWriteLogbook(role);
+  const entityLabels = resolveEntityLabels(selection.site);
   const scopeReady = Boolean(selection.siteId) && (allLines || hasValidLineSelection);
   const { from, to } = windowFromPreset(preset, customFrom, customTo);
 
@@ -185,9 +187,11 @@ export function LogbookMonitorConsole() {
         catalogError={catalogError}
         hasValidLineSelection={allLines ? Boolean(selection.siteId) : hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
       <LogbookMonitorToolbar
+        entityLabels={entityLabels}
         allLines={allLines}
         onAllLines={setAllLines}
         preset={preset}

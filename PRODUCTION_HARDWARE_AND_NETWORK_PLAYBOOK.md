@@ -84,7 +84,7 @@ Prefer **static public IP** on plant uplink; if dynamic IPs, plan **site-to-site
 - [ ] Host cron: `infra/backup/smart-factory-backup.cron` → `scripts/backup-timescaledb.sh`
 - [ ] **UPS** + **NTP** on each edge PC
 - [ ] One domain; `mqtt` grey-DNS; firewall allowlists
-- [ ] Pre-cutover checklist in `/onboarding` (five domains in [PLANT_ONBOARDING_PLAYBOOK.md](PLANT_ONBOARDING_PLAYBOOK.md) §1)
+- [ ] Pre-cutover checklist ([PLANT_ONBOARDING_PLAYBOOK.md](PLANT_ONBOARDING_PLAYBOOK.md) §1 or `GET /api/onboarding/checklist`)
 
 ## Upgrade path: VPN
 

@@ -2,8 +2,10 @@ import { DEFAULT_LINE_LABEL, DEFAULT_SITE_LABEL } from "@/lib/entityLabels";
 import type { ProbeSubject } from "@/lib/onboardingProbe";
 import type { SecurityMode, TagDiagnostic, TagMappingRequest } from "@/lib/types";
 
+export type WizardStep = 1 | 2;
+
 export type WizardPersisted = {
-  step: 1 | 2 | 3 | 4;
+  step: WizardStep;
   siteId: string;
   lineId: string;
   siteName: string;
@@ -13,6 +15,7 @@ export type WizardPersisted = {
   lineName: string;
   endpointUrl: string;
   securityMode: SecurityMode;
+  endpointProbePassed?: boolean;
   drafts: TagMappingRequest[];
   savedTagCodes: string[];
   step3Dirty: boolean;
@@ -34,6 +37,7 @@ export type WizardMemory = {
   lineLabelDirty: boolean;
   lineNameDirty: boolean;
   step2Passed: boolean;
+  endpointProbePassed: boolean;
   probeDiagnostics: Record<string, TagDiagnostic>;
   probeSubject: Record<string, ProbeSubject>;
   preActivationProbePassed: boolean;
@@ -78,11 +82,35 @@ export function emptyWizard(siteId: string, lineId: string): WizardState {
     lineLabelDirty: false,
     lineNameDirty: false,
     step2Passed: false,
+    endpointProbePassed: false,
     probeDiagnostics: {},
     probeSubject: {},
     preActivationProbePassed: false,
     activatedTagCodes: [],
   };
+}
+
+export type TestedEndpointContext = {
+  endpointUrl: string;
+  securityMode: SecurityMode;
+};
+
+export function readTestedEndpointFromSession(
+  siteId: string,
+  lineId: string,
+): TestedEndpointContext | null {
+  if (typeof sessionStorage === "undefined") return null;
+  const raw = sessionStorage.getItem(storageKey(siteId, lineId));
+  if (!raw) return null;
+  let parsed: Partial<WizardPersisted>;
+  try {
+    parsed = JSON.parse(raw) as Partial<WizardPersisted>;
+  } catch {
+    return null;
+  }
+  const endpointUrl = parsed.endpointUrl?.trim() ?? "";
+  if (!endpointUrl || !parsed.endpointProbePassed) return null;
+  return { endpointUrl, securityMode: parsed.securityMode ?? "None" };
 }
 
 export function serializeWizard(state: WizardState): WizardPersisted {
@@ -97,38 +125,42 @@ export function serializeWizard(state: WizardState): WizardPersisted {
     lineName: state.lineName,
     endpointUrl: state.endpointUrl,
     securityMode: state.securityMode,
+    endpointProbePassed: state.endpointProbePassed,
     drafts: state.drafts,
     savedTagCodes: state.savedTagCodes,
     step3Dirty: state.step3Dirty,
   };
 }
 
-export function restoreWizard(raw: Partial<WizardPersisted> | null, fallback: WizardState): WizardState {
+/** Session JSON may still carry steps 3–4 from the old four-step wizard. */
+export type StoredWizard = Omit<Partial<WizardPersisted>, "step"> & { step?: number };
+
+export function restoreWizard(raw: StoredWizard | null, fallback: WizardState): WizardState {
   if (!raw) return fallback;
   const drafts = raw.drafts ?? [];
   const step3Dirty = raw.step3Dirty == null ? drafts.length > 0 : raw.step3Dirty;
-  const storedStep = raw.step ?? 1;
-  const step: WizardPersisted["step"] = storedStep >= 2 ? 2 : 1;
+  const { step: storedStep, ...persisted } = raw;
+  const step: WizardStep = (storedStep ?? 1) >= 2 ? 2 : 1;
+  const endpointProbePassed = raw.endpointProbePassed === true;
   return {
     ...emptyWizard(raw.siteId ?? fallback.siteId, raw.lineId ?? fallback.lineId),
-    ...raw,
+    ...persisted,
     drafts,
     savedTagCodes: raw.savedTagCodes ?? [],
     step3Dirty,
     step,
-    step2Passed: false,
+    step2Passed: endpointProbePassed,
+    endpointProbePassed,
     probeDiagnostics: {},
     probeSubject: {},
     preActivationProbePassed: false,
   };
 }
 
+/** After a reachability probe passes, stay on Endpoint (tags and activate live in Tag Registry). */
 export function advanceAfterStep2(state: WizardState): WizardState {
   if (!state.step2Passed) return state;
-  if (state.savedTagCodes.length > 0 && !state.step3Dirty) {
-    return { ...state, step: 4 };
-  }
-  return { ...state, step: state.drafts.length > 0 ? 3 : 2 };
+  return state;
 }
 
 export function invalidateFromStep1(state: WizardState, siteId: string, lineId: string): WizardState {
@@ -153,6 +185,7 @@ export function invalidateFromStep2(
     wizardGeneration: state.wizardGeneration + 1,
     probeRunId: state.probeRunId + 1,
     step2Passed: false,
+    endpointProbePassed: false,
     probeDiagnostics: {},
     probeSubject: {},
     preActivationProbePassed: false,
@@ -265,6 +298,7 @@ export function beginProbe(state: WizardState): WizardState {
     ...state,
     probeRunId: state.probeRunId + 1,
     step2Passed: false,
+    endpointProbePassed: false,
     probeDiagnostics: {},
     probeSubject: {},
     preActivationProbePassed: false,
@@ -288,6 +322,7 @@ export function commitProbe(
   return {
     ...state,
     step2Passed: step2 ? true : state.step2Passed,
+    endpointProbePassed: step2 ? true : state.endpointProbePassed,
     probeDiagnostics: diagnostics,
     probeSubject: subjects,
     preActivationProbePassed: !step2 && Object.keys(subjects).length > 0,

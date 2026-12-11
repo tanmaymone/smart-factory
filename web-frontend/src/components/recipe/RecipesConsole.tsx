@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CatalogNotice } from "@/components/CatalogNotice";
+import { resolveEntityLabels } from "@/lib/entityLabels";
 import {
   ConsoleHeader,
   ConsoleHeaderFallback,
@@ -71,6 +72,7 @@ export function RecipesConsole() {
     catalogError,
     hasValidLineSelection,
     refreshCatalog,
+    sites,
   } = useSiteLineSelection();
   const { state: authState } = useAuth();
   const role = authState.status === "authenticated" ? authState.user.role : null;
@@ -79,6 +81,8 @@ export function RecipesConsole() {
   const canWrite = canWriteRecipes(role);
   const canApprove = canApproveRecipes(role);
   const mount = consoleMountState({ catalogLoading, catalogError, hasValidLineSelection });
+  const scopeSite = sites.find((entry) => entry.id === selection.siteId);
+  const entityLabels = resolveEntityLabels(scopeSite);
 
   const [profile, setProfile] = useState<LineProcessProfileUpsertRequest>(emptyProfile());
   const [profileMissing, setProfileMissing] = useState(false);
@@ -286,6 +290,7 @@ export function RecipesConsole() {
         catalogError={catalogError}
         hasValidLineSelection={hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
       {mount === "body" && hasValidLineSelection ? (
@@ -314,6 +319,7 @@ export function RecipesConsole() {
                 canWrite={canWrite}
                 saving={savingProfile}
                 saveError={profileError}
+                entityLabels={entityLabels}
                 onSave={(body) => {
                   setSavingProfile(true);
                   setProfileError(null);

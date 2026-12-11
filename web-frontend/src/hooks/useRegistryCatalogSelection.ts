@@ -7,7 +7,9 @@ import { normalizeLineCode, normalizeSiteCode } from "@/lib/registryNormalize";
 import { DEFAULT_LINE_LABEL, DEFAULT_SITE_LABEL } from "@/lib/entityLabels";
 import {
   catalogForNavigation,
+  resolveCatalogSelection,
   resolveSelection,
+  shouldSyncSiteLineUrl,
   type LineInfo,
   type Selection,
   type SiteInfo,
@@ -81,7 +83,7 @@ export function useRegistryCatalogSelection() {
   const rawSite = searchParams.get("siteId");
   const rawLine = searchParams.get("lineId");
   const navCatalog = catalogForNavigation(sites);
-  const selection = resolveSelection(rawSite, rawLine, navCatalog);
+  const selection = resolveCatalogSelection(pathname, rawSite, rawLine, navCatalog);
   const site = navCatalog.find((entry) => entry.id === selection.siteId);
   const line = site?.lines.find((entry) => entry.id === selection.lineId);
   const hasValidLineSelection = Boolean(site && line);
@@ -89,6 +91,7 @@ export function useRegistryCatalogSelection() {
 
   useEffect(() => {
     if (catalogLoading || preserveUrl) return;
+    if (!shouldSyncSiteLineUrl(pathname, rawSite, rawLine)) return;
     if (!hasValidLineSelection) {
       if (navCatalog.length === 0) return;
       if (!rawSite && !rawLine) return;
@@ -112,8 +115,13 @@ export function useRegistryCatalogSelection() {
     pathname,
   ]);
 
-  const replaceSelection = (siteId: string, lineId: string) => {
-    const next = resolveSelection(siteId, lineId, catalogForNavigation(sites));
+  const replaceSelection = (
+    siteId: string,
+    lineId: string,
+    catalogOverride?: SiteInfo[],
+  ) => {
+    const nav = catalogForNavigation(catalogOverride ?? sites);
+    const next = resolveSelection(siteId, lineId, nav);
     const params = new URLSearchParams(searchParams.toString());
     params.set("siteId", next.siteId);
     params.set("lineId", next.lineId);
@@ -136,8 +144,14 @@ export function useRegistryCatalogSelection() {
       return;
     }
     const next = resolveSelection(selection.siteId, selection.lineId, nav);
-    replaceSelection(next.siteId, next.lineId);
+    replaceSelection(next.siteId, next.lineId, fresh);
   };
+
+  const patchSiteEntityLabels = useCallback((siteId: string, siteLabel: string, lineLabel: string) => {
+    setSites((current) =>
+      current.map((site) => (site.id === siteId ? { ...site, siteLabel, lineLabel } : site)),
+    );
+  }, []);
 
   return {
     selection: selection as Selection,
@@ -150,5 +164,6 @@ export function useRegistryCatalogSelection() {
     replaceSelection,
     clearSelection,
     advanceAfterScopeDelete,
+    patchSiteEntityLabels,
   };
 }

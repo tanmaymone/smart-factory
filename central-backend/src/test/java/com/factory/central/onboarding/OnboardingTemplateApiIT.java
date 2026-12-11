@@ -12,7 +12,6 @@ import jakarta.servlet.http.Cookie;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -45,7 +44,7 @@ class OnboardingTemplateApiIT {
     private static final String CSV_HEADER =
             "siteId,lineId,tagCode,description,protocol,endpointUrl,externalAddress,dataType,unit,writable,minValue,maxValue,deadband,warningLow,warningHigh,criticalLow,criticalHigh,interlockRuleKey,lifecycle";
     private static final Pattern NS_NUMERIC = Pattern.compile("^ns=[1-9]");
-    private static final Map<String, Integer> TAG_COUNTS = Map.of("reactor", 5, "utilities", 6, "vessel", 6);
+    private static final int STARTER_TAG_COUNT = 5;
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
@@ -92,62 +91,58 @@ class OnboardingTemplateApiIT {
     }
 
     @Test
-    void catalogListsThreeTemplatesWithCounts() throws Exception {
+    void catalogListsStarterTemplateWithCount() throws Exception {
         mockMvc.perform(get("/api/onboarding/templates"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.schemaVersion").value(1))
-                .andExpect(jsonPath("$.templates.length()").value(3))
-                .andExpect(jsonPath("$.templates[?(@.templateKey=='reactor')].tagCount").value(5))
-                .andExpect(jsonPath("$.templates[?(@.templateKey=='utilities')].tagCount").value(6))
-                .andExpect(jsonPath("$.templates[?(@.templateKey=='vessel')].tagCount").value(6));
+                .andExpect(jsonPath("$.templates.length()").value(1))
+                .andExpect(jsonPath("$.templates[0].templateKey").value("reactor"))
+                .andExpect(jsonPath("$.templates[0].tagCount").value(STARTER_TAG_COUNT));
     }
 
     @Test
     void downloadCsvAndJsonRoundTripThroughBatchImport() throws Exception {
         seedSite("SF-M36");
-        for (String key : List.of("reactor", "utilities", "vessel")) {
-            String lineId = "LINE-" + key.toUpperCase();
-            seedLine("SF-M36", lineId);
-            int tagCount = TAG_COUNTS.get(key);
-            MvcResult csv =
-                    mockMvc.perform(get("/api/onboarding/templates/" + key)
-                                    .param("format", "csv")
-                                    .param("siteId", "SF-M36")
-                                    .param("lineId", lineId)
-                                    .param(
-                                            "endpointUrl",
-                                            "opc.tcp://localhost:53530/OPCUA/SimulationServer")
-                                    .param("download", "true"))
-                            .andExpect(status().isOk())
-                            .andExpect(header().string("Content-Type", "text/csv;charset=utf-8"))
-                            .andExpect(header().string("Content-Disposition", "attachment; filename=\"smart-factory-" + key + "-tags.csv\""))
-                            .andReturn();
-            String csvBody = csv.getResponse().getContentAsString(StandardCharsets.UTF_8);
-            assertThat(csvBody.split("\r?\n", 2)[0]).isEqualTo(CSV_HEADER);
-            assertCsvSemantics(csvBody);
+        String csvLine = "LINE-CSV";
+        seedLine("SF-M36", csvLine);
+        MvcResult csv =
+                mockMvc.perform(get("/api/onboarding/templates/reactor")
+                                .param("format", "csv")
+                                .param("siteId", "SF-M36")
+                                .param("lineId", csvLine)
+                                .param(
+                                        "endpointUrl",
+                                        "opc.tcp://localhost:53530/OPCUA/SimulationServer")
+                                .param("download", "true"))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Content-Type", "text/csv;charset=utf-8"))
+                        .andExpect(header().string("Content-Disposition", "attachment; filename=\"smart-factory-reactor-tags.csv\""))
+                        .andReturn();
+        String csvBody = csv.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(csvBody.split("\r?\n", 2)[0]).isEqualTo(CSV_HEADER);
+        assertCsvSemantics(csvBody);
 
-            assertBatchPost(csvBody, MediaType.valueOf("text/csv"), tagCount, true);
-            assertBatchPost(csvBody, MediaType.valueOf("text/csv"), tagCount, false);
+        assertBatchPost(csvBody, MediaType.valueOf("text/csv"), STARTER_TAG_COUNT, true);
+        assertBatchPost(csvBody, MediaType.valueOf("text/csv"), STARTER_TAG_COUNT, false);
 
-            String jsonLine = lineId + "-JSON";
-            seedLine("SF-M36", jsonLine);
-            MvcResult json =
-                    mockMvc.perform(get("/api/onboarding/templates/" + key)
-                                    .param("format", "json")
-                                    .param("siteId", "SF-M36")
-                                    .param("lineId", jsonLine)
-                                    .param(
-                                            "endpointUrl",
-                                            "opc.tcp://localhost:53530/OPCUA/SimulationServer"))
-                            .andExpect(status().isOk())
-                            .andExpect(header().string("Content-Disposition", "attachment; filename=\"smart-factory-" + key + "-tags.json\""))
-                            .andReturn();
-            JsonNode root = objectMapper.readTree(json.getResponse().getContentAsString(StandardCharsets.UTF_8));
-            assertThat(root.path("tags")).hasSize(tagCount);
-            String batchJson = objectMapper.writeValueAsString(Map.of("tags", root.path("tags")));
-            assertBatchPost(batchJson, MediaType.APPLICATION_JSON, tagCount, true);
-            assertBatchPost(batchJson, MediaType.APPLICATION_JSON, tagCount, false);
-        }
+        String jsonLine = "LINE-JSON";
+        seedLine("SF-M36", jsonLine);
+        MvcResult json =
+                mockMvc.perform(get("/api/onboarding/templates/reactor")
+                                .param("format", "json")
+                                .param("siteId", "SF-M36")
+                                .param("lineId", jsonLine)
+                                .param(
+                                        "endpointUrl",
+                                        "opc.tcp://localhost:53530/OPCUA/SimulationServer"))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Content-Disposition", "attachment; filename=\"smart-factory-reactor-tags.json\""))
+                        .andReturn();
+        JsonNode root = objectMapper.readTree(json.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(root.path("tags")).hasSize(STARTER_TAG_COUNT);
+        String batchJson = objectMapper.writeValueAsString(Map.of("tags", root.path("tags")));
+        assertBatchPost(batchJson, MediaType.APPLICATION_JSON, STARTER_TAG_COUNT, true);
+        assertBatchPost(batchJson, MediaType.APPLICATION_JSON, STARTER_TAG_COUNT, false);
     }
 
     @Test

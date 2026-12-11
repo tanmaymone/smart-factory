@@ -7,7 +7,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { resolveEntityLabels } from "@/lib/entityLabels";
+import {
+  resolveEntityLabels,
+  switcherNoLinesPlaceholder,
+  switcherNoSitesPlaceholder,
+} from "@/lib/entityLabels";
 import type { SiteInfo } from "@/lib/sites";
 
 const COMPACT_TRIGGER =
@@ -43,7 +47,9 @@ export function SiteLineSwitcher({
         disabled={catalogEmpty}
       >
         <SelectTrigger aria-label={labels.siteLabel} className={COMPACT_TRIGGER}>
-          <SelectValue placeholder={catalogEmpty ? "No sites" : "Site"} />
+          <SelectValue
+            placeholder={catalogEmpty ? switcherNoSitesPlaceholder(labels) : labels.siteLabel}
+          />
         </SelectTrigger>
         <SelectContent>
           {catalog.map((entry) => (
@@ -60,7 +66,9 @@ export function SiteLineSwitcher({
         disabled={catalogEmpty || lines.length === 0}
       >
         <SelectTrigger aria-label={labels.lineLabel} className={COMPACT_TRIGGER}>
-          <SelectValue placeholder={lines.length === 0 ? "No lines" : "Line"} />
+          <SelectValue
+            placeholder={lines.length === 0 ? switcherNoLinesPlaceholder(labels) : labels.lineLabel}
+          />
         </SelectTrigger>
         <SelectContent>
           {lines.map((entry) => (

@@ -7,6 +7,7 @@ import {
   bumpFieldEdit,
   bumpStep3Edit,
   classifyCreateStatus,
+  beginProbe,
   commitProbe,
   emptyWizard,
   invalidateFromStep1,
@@ -81,8 +82,24 @@ describe("SF-M35 onboarding wizard state", () => {
     expect(restored.step2Passed).toBe(false);
     expect(serializeWizard(restored).step3Dirty).toBe(false);
     expect("probeDiagnostics" in serializeWizard(restored)).toBe(false);
-    const advanced = advanceAfterStep2({ ...restored, step2Passed: true });
-    expect(advanced.step).toBe(4);
+    const advanced = advanceAfterStep2({ ...restored, step2Passed: true, endpointProbePassed: true });
+    expect(advanced.step).toBe(2);
+
+    const fresh = { ...emptyWizard("SITE-TEST", "REACTOR-01"), step: 2 as const, step2Passed: true };
+    expect(advanceAfterStep2(fresh).step).toBe(2);
+  });
+
+  it("SF-M35 persists endpoint probe pass for registry handoff", () => {
+    const started = beginProbe(emptyWizard("SITE-TEST", "REACTOR-01"));
+    const probed = commitProbe(
+      started,
+      { probeRunId: started.probeRunId, generation: started.wizardGeneration, step3EditRevision: 0 },
+      {},
+      {},
+      true,
+    );
+    expect(probed.endpointProbePassed).toBe(true);
+    expect(serializeWizard(probed).endpointProbePassed).toBe(true);
   });
 
   it("treats drafts without a dirty flag as unsaved", () => {

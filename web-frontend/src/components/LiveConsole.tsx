@@ -19,6 +19,7 @@ import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
 import { useAuth } from "@/components/AuthProvider";
 import { canWriteCommands } from "@/lib/authPolicy";
 import { consoleMountState } from "@/lib/catalogSelection";
+import { resolveEntityLabels } from "@/lib/entityLabels";
 import { isRegistryLive } from "@/lib/registryLiveness";
 import type { EdgeHealthState, TelemetryRow } from "@/lib/types";
 
@@ -36,6 +37,7 @@ export function LiveConsole() {
   const mount = consoleMountState({ catalogLoading, catalogError, hasValidLineSelection });
   const site = sites.find((entry) => entry.id === selection.siteId);
   const line = site?.lines.find((entry) => entry.id === selection.lineId);
+  const entityLabels = resolveEntityLabels(site);
   const parentsActive = site?.lifecycle === "ACTIVE" && line?.lifecycle === "ACTIVE";
   const [liveEdgeHealth, setLiveEdgeHealth] = useState<EdgeHealthState | null>(
     null,
@@ -61,6 +63,7 @@ export function LiveConsole() {
         catalogError={catalogError}
         hasValidLineSelection={hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
       {hasValidLineSelection && selection.siteId ? (
@@ -69,8 +72,11 @@ export function LiveConsole() {
       {mount === "body" && !parentsActive ? (
         <p className="rounded-lg border border-border bg-card px-4 py-6 text-sm text-secondary-foreground">
           Pending Activation.
-          <Link className="ml-2 text-cyan-400" href={`/onboarding?siteId=${selection.siteId}&lineId=${selection.lineId}`}>
-            Open Onboarding
+          <Link
+            className="ml-2 text-cyan-400"
+            href={`/registry?siteId=${encodeURIComponent(selection.siteId)}&lineId=${encodeURIComponent(selection.lineId)}`}
+          >
+            Open Tag Registry
           </Link>
         </p>
       ) : null}
@@ -80,6 +86,7 @@ export function LiveConsole() {
           lineId={selection.lineId}
           siteLifecycle={site.lifecycle}
           lineLifecycle={line.lifecycle}
+          entityLabels={entityLabels}
           edgeHealth={edgeHealth}
           stream={stream}
           onLiveEdgeHealth={onLiveEdgeHealth}
@@ -94,6 +101,7 @@ function LiveConsoleBody({
   lineId,
   siteLifecycle,
   lineLifecycle,
+  entityLabels,
   edgeHealth,
   stream,
   onLiveEdgeHealth,
@@ -102,6 +110,7 @@ function LiveConsoleBody({
   lineId: string;
   siteLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
   lineLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
+  entityLabels: ReturnType<typeof resolveEntityLabels>;
   edgeHealth: EdgeHealthState | null;
   stream: ReturnType<typeof useTelemetryStream>;
   onLiveEdgeHealth: (state: EdgeHealthState | null) => void;
@@ -144,6 +153,7 @@ function LiveConsoleBody({
         rows={rows}
         siteLifecycle={siteLifecycle}
         lineLifecycle={lineLifecycle}
+        entityLabels={entityLabels}
         edgeHealth={edgeHealth}
         showWriteColumn={writesAllowed}
         highlightTagCode={highlightTagCode}

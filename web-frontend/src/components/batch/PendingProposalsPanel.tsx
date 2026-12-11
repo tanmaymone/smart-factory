@@ -9,6 +9,7 @@ import { listBatchProposals, rejectBatchProposal } from "@/lib/recipeApi";
 import type { RecipeCommandProposalResponse } from "@/lib/recipeTypes";
 import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
 import { MvStatusPills } from "@/components/batch/MvStatusPills";
+import { resolveEntityLabels, type ResolvedEntityLabels } from "@/lib/entityLabels";
 import {
   resolveWriteHandoffRow,
   writeHandoffBlockMessage,
@@ -27,6 +28,7 @@ export function PendingProposalsPanel({
   lineId,
   batchId,
   generation,
+  entityLabels = resolveEntityLabels(null),
   siteLifecycle,
   lineLifecycle,
   registry,
@@ -39,6 +41,7 @@ export function PendingProposalsPanel({
   lineId: string;
   batchId: string;
   generation: number;
+  entityLabels?: ResolvedEntityLabels;
   siteLifecycle?: RegistryLifecycle | null;
   lineLifecycle?: RegistryLifecycle | null;
   registry: TagMapping[];
@@ -155,7 +158,7 @@ export function PendingProposalsPanel({
                   type="button"
                   size="sm"
                   disabled={!canWrite || blocked || p.status !== "PENDING"}
-                  title={blocked ? writeHandoffBlockMessage(handoff.blockReason!) : undefined}
+                  title={blocked ? writeHandoffBlockMessage(handoff.blockReason!, entityLabels) : undefined}
                   onClick={() => openWrite(p)}
                 >
                   Review &amp; Apply

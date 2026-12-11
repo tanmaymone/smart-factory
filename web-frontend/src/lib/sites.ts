@@ -41,6 +41,42 @@ export function normalizeId(value: string | null | undefined): string {
   return (value ?? "").trim();
 }
 
+export function isBareSiteLineParams(
+  siteId: string | null | undefined,
+  lineId: string | null | undefined,
+): boolean {
+  return !normalizeId(siteId) && !normalizeId(lineId);
+}
+
+/** True for the guided onboarding console route (not nested API paths). */
+export function isOnboardingConsolePath(pathname: string): boolean {
+  return pathname === "/onboarding";
+}
+
+/**
+ * On `/onboarding` with no `siteId`/`lineId` query, stay in register-new scope (step 1)
+ * instead of defaulting to the first catalog pair and restoring a prior endpoint step.
+ */
+export function resolveCatalogSelection(
+  pathname: string,
+  siteId: string | null | undefined,
+  lineId: string | null | undefined,
+  catalog: SiteInfo[],
+): Selection {
+  if (isOnboardingConsolePath(pathname) && isBareSiteLineParams(siteId, lineId)) {
+    return { siteId: "", lineId: "", site: null, line: null };
+  }
+  return resolveSelection(siteId, lineId, catalog);
+}
+
+export function shouldSyncSiteLineUrl(
+  pathname: string,
+  siteId: string | null | undefined,
+  lineId: string | null | undefined,
+): boolean {
+  return !(isOnboardingConsolePath(pathname) && isBareSiteLineParams(siteId, lineId));
+}
+
 /** Omit archived scopes from header/onboarding site-line switchers. */
 export function catalogForNavigation(sites: SiteInfo[]): SiteInfo[] {
   return sites

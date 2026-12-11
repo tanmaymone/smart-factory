@@ -1,12 +1,12 @@
 # Plant Onboarding Playbook (M3.6)
 
-Operator guide for the `/onboarding` wizard, downloadable equipment templates, and the five-domain **pre-cutover checklist**. For the seeded demo stack, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For **OPC UA external address** on a real PLC (TIA + UaExpert), see [PLC_OPC_UA_EXTERNAL_ADDRESS.md](PLC_OPC_UA_EXTERNAL_ADDRESS.md).
+Operator guide for the `/onboarding` wizard and downloadable equipment templates. For the five-domain **pre-cutover checklist** (playbook + API only; no UI surface), see **Section 1**. For the seeded demo stack, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For **OPC UA external address** on a real PLC (TIA + UaExpert), see [PLC_OPC_UA_EXTERNAL_ADDRESS.md](PLC_OPC_UA_EXTERNAL_ADDRESS.md).
 
 ## APIs (Central — `AccessAction.OPEN`)
 
 | Method | Path | Notes |
 |--------|------|--------|
-| `GET` | `/api/onboarding/templates` | Catalog (`reactor`, `utilities`, `vessel`) |
+| `GET` | `/api/onboarding/templates` | Single starter catalog entry (`reactor`) |
 | `GET` | `/api/onboarding/templates/{templateKey}?format=csv\|json` | Optional `siteId`, `lineId`, `endpointUrl`, `download` |
 | `GET` | `/api/onboarding/checklist` | Optional `?category=` filter; **no** probe/edge runtime fields |
 | `POST` | `/api/onboarding/probe` | Admin only (M3.3); not part of this checklist surface |
@@ -17,21 +17,19 @@ Next.js rewrites `/api/onboarding/*` to Central (`BACKEND_ORIGIN`).
 
 Domains: `OPC_UA_SECURITY`, `MQTT_BROKER_SECURITY`, `HEARTBEAT_AND_STALENESS`, `TIMESCALEDB_RETENTION`, `EDGE_PROVISIONING`.
 
-All checklist items are runnable against the current stack (broker TLS/ACL, RBAC, OPC UA PKI, heartbeat/staleness, Timescale lifecycle, edge auth). Review each domain in `/onboarding` before production cutover.
+All checklist items are runnable against the current stack (broker TLS/ACL, RBAC, OPC UA PKI, heartbeat/staleness, Timescale lifecycle, edge auth). Review each domain before production cutover.
 
-Walk the checklist in the UI (`PreCutoverChecklistCard`); sign-off checkboxes persist in `localStorage` per `siteId`.
+Walk items from this section or `GET /api/onboarding/checklist` (optional `?category=`). There is no in-app checklist UI; keep your own sign-off notes if needed.
 
 ## Section 2 — Equipment tag templates
 
 Templates ship under `central-backend/src/main/resources/onboarding/equipment-templates.json`:
 
-- **reactor** — 5 Prosys-ready tags (`nsu=` addresses, `DRAFT` lifecycle)
-- **utilities** — 6 tags
-- **vessel** — 6 tags
+- **reactor** (Starter equipment tags) — 5 Prosys-ready tags (`nsu=` addresses, `DRAFT` lifecycle)
 
 CSV uses the exact 19 columns consumed by `POST /api/registry/tags/batch` (`TagBatchCsvParser`). Prefer `nsu=` node ids (not `ns=1;…`).
 
-**Step 3 workflow:** pick template → Download CSV/JSON or **Load into editor** → verify parsed summary → **Save tags** → activate in Step 4.
+**Tag Registry workflow:** after onboarding **Endpoint** passes probe, open `/registry` for the same site/line → **Import CSV/JSON** (equipment template bar + paste/upload) → **Probe tags** on the Activate & verify card → **Activate** (parents then OPC UA tags on the tested endpoint).
 
 Example download:
 
@@ -61,7 +59,7 @@ Foreign snapshots are ignored in place; command dispatch drops other sites’ MQ
 2. **Central:** `APP_REGISTRY_SEED_ENABLED=false`, `APP_BOOTSTRAP_TOKEN`, `APP_ONBOARDING_PROBE_ENABLED=true`, `EDGE_BASE_URL=http://127.0.0.1:8081`
 3. **Edge:** `EDGE_SITE_ID=SITE-COLD`, isolated snapshot/buffer paths, unique MQTT client id
 4. **UI:** `NEXT_PUBLIC_BOOTSTRAP_TOKEN` → `http://localhost:3000/onboarding` (empty catalog must not crash)
-5. **Wizard:** create `SITE-COLD` + `REACTOR-01` → probe Step 2 → download **reactor** template → batch save → activate → verify `GET /api/edge/SITE-COLD/config` and live SSE on `/`
+5. **Wizard + registry:** create `SITE-COLD` + `REACTOR-01` → probe Endpoint → import **reactor** template in Tag Registry → probe tags → activate → verify `GET /api/edge/SITE-COLD/config` and live SSE on `/`
 6. **Snapshot fallback:** stop Central, restart edge; `GET /api/edge/status` should show `config.source=LOCAL_SNAPSHOT`
 
 Automated guardrails: `ColdStartDryRunIT`, `OnboardingTemplateApiIT`, `OnboardingChecklistApiIT`, `MultiPlantProvisioningIsolationTest` (tag `SF-M36`).
@@ -90,7 +88,7 @@ Automated guardrails: `ColdStartDryRunIT`, `OnboardingTemplateApiIT`, `Onboardin
 
 - Start or restart `central-backend`, `plant-edge-service`, or Next.js  
 - `POST /api/onboarding/probe` (run wizard Step 2 or API after edge is up with probe enabled)  
-- Pre-cutover checklist sign-off  
+- Pre-cutover checklist (playbook §1 or API)  
 - Set `APP_ONBOARDING_PROBE_ENABLED=false` after cutover  
 
 ### Usage
@@ -120,7 +118,7 @@ Registry already created in `/onboarding` Step 1 (only Mosquitto + tags + creden
 .\scripts\Commission-Plant.ps1 -SiteId SITE-COLD -LineId REACTOR-01 -SkipRegistryCreate
 ```
 
-DRAFT tags only (activation via wizard Step 4):
+DRAFT tags only (activation via Tag Registry commission card):
 
 ```powershell
 .\scripts\Commission-Plant.ps1 -SiteId SITE-COLD -LineId REACTOR-01 -NoActivate
@@ -138,7 +136,7 @@ Admin credentials default to `APP_ADMIN_USERNAME` / `APP_ADMIN_PASSWORD`, then `
 
 1. Copy printed env vars into the **edge** terminal and start or restart `plant-edge-service` (Prosys or PLC reachable at `-OpcEndpointUrl`).
 2. Optional: `http://127.0.0.1:8081/` — OPC + config sync + MQTT.
-3. Finish **wizard Step 2** (probe) if not already done; walk **pre-cutover checklist** on Step 4.
+3. Finish **onboarding Endpoint** (reachability probe) if not already done; complete **pre-cutover checklist** (§1) before **Activate** on Tag Registry.
 4. Open Live at `http://localhost:3000/?siteId=<SiteId>&lineId=<LineId>` once telemetry flows.
 
 Guardrail: keep behavior aligned with `ColdStartDryRunIT` (`SF-M36`) when changing the script or registry APIs.

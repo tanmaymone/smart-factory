@@ -20,6 +20,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { canReadLogbook } from "@/lib/authPolicy";
 import { fetchShiftTimeline } from "@/lib/logbookApi";
 import type { ShiftTimelinePageResponse } from "@/lib/logbookTypes";
+import { resolveEntityLabels } from "@/lib/entityLabels";
 
 export function LogbookShiftTimelineConsole() {
   const {
@@ -40,6 +41,7 @@ export function LogbookShiftTimelineConsole() {
   const [page, setPage] = useState(0);
   const [data, setData] = useState<ShiftTimelinePageResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const entityLabels = resolveEntityLabels(selection.site);
   const scopeReady = Boolean(selection.siteId) && (allLines || hasValidLineSelection);
   const { from, to } = windowFromPreset(preset, customFrom, customTo);
 
@@ -93,9 +95,11 @@ export function LogbookShiftTimelineConsole() {
         catalogError={catalogError}
         hasValidLineSelection={allLines ? Boolean(selection.siteId) : hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
       <LogbookMonitorToolbar
+        entityLabels={entityLabels}
         allLines={allLines}
         onAllLines={setAllLines}
         preset={preset}

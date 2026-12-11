@@ -7,7 +7,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { RegistryScopeLabelsForm } from "@/components/registry/RegistryScopeLabelsForm";
+import {
+  RegistryScopeLabelsForm,
+  type SavedEntityLabels,
+} from "@/components/registry/RegistryScopeLabelsForm";
+import { scopeSettingsDescription } from "@/lib/entityLabels";
 
 type Props = {
   open: boolean;
@@ -15,7 +19,7 @@ type Props = {
   siteId: string;
   siteLabel: string;
   lineLabel: string;
-  onSaved: () => void | Promise<void>;
+  onSaved: (labels: SavedEntityLabels) => void | Promise<void>;
 };
 
 export function RegistryScopeSettingsDialog({
@@ -31,7 +35,9 @@ export function RegistryScopeSettingsDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Scope settings</DialogTitle>
-          <DialogDescription>Site and line display words for the control room UI.</DialogDescription>
+          <DialogDescription>
+            {scopeSettingsDescription({ siteLabel, lineLabel })}
+          </DialogDescription>
         </DialogHeader>
         <RegistryScopeLabelsForm
           siteId={siteId}

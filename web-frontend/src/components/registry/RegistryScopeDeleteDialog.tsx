@@ -20,6 +20,13 @@ import {
   previewSiteDelete,
 } from "@/lib/registryApi";
 import {
+  deleteLineDialogTitle,
+  deleteSiteDialogTitle,
+  edgeOnlineForScopeMessage,
+  resolveEntityLabels,
+  type ResolvedEntityLabels,
+} from "@/lib/entityLabels";
+import {
   registryDeleteConfirmEnabled,
   registryDeleteImpactSentence,
 } from "@/lib/registryDeleteImpact";
@@ -33,11 +40,18 @@ export type ScopeDeleteTarget =
 type Props = {
   open: boolean;
   target: ScopeDeleteTarget | null;
+  entityLabels?: ResolvedEntityLabels;
   onOpenChange: (open: boolean) => void;
   onDeleted: () => void | Promise<void>;
 };
 
-export function RegistryScopeDeleteDialog({ open, target, onOpenChange, onDeleted }: Props) {
+export function RegistryScopeDeleteDialog({
+  open,
+  target,
+  entityLabels = resolveEntityLabels(null),
+  onOpenChange,
+  onDeleted,
+}: Props) {
   const [preview, setPreview] = useState<RegistryDeletePreview | null>(null);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -132,9 +146,9 @@ export function RegistryScopeDeleteDialog({ open, target, onOpenChange, onDelete
     target?.kind === "demo"
       ? "Remove demo data"
       : target?.kind === "line"
-        ? `Delete line ${target.lineCode}`
+        ? deleteLineDialogTitle(entityLabels, target.lineCode)
         : target?.kind === "site"
-          ? `Delete site ${target.siteCode}`
+          ? deleteSiteDialogTitle(entityLabels, target.siteCode)
           : "Delete registry scope";
 
   return (
@@ -154,11 +168,12 @@ export function RegistryScopeDeleteDialog({ open, target, onOpenChange, onDelete
               {registryDeleteImpactSentence(
                 preview,
                 target?.kind === "demo" ? "demo" : target?.kind === "line" ? "line" : "site",
+                entityLabels,
               )}
             </p>
             {preview.blockers.length > 0 ? (
               <ul className="list-inside list-disc text-amber-300">
-                {preview.edgeOnline ? <li>Edge collector is ONLINE for this site.</li> : null}
+                {preview.edgeOnline ? <li>{edgeOnlineForScopeMessage(entityLabels)}</li> : null}
                 {preview.blockers.includes("REGISTRY_NOT_DRAFT") ? (
                   <li>Lifecycle must be DRAFT for hard delete (or use Remove demo data for seed sites).</li>
                 ) : null}

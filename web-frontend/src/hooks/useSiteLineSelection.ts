@@ -15,5 +15,6 @@ export function useSiteLineSelection() {
     sites: catalog.sites,
     clearSelection: catalog.clearSelection,
     advanceAfterScopeDelete: catalog.advanceAfterScopeDelete,
+    patchSiteEntityLabels: catalog.patchSiteEntityLabels,
   };
 }

@@ -5,18 +5,22 @@ import { EntityLabelPicker } from "@/components/onboarding/EntityLabelPicker";
 import { Button } from "@/components/ui/button";
 import {
   entityLabelPatternOk,
+  entityWordLower,
   LINE_LABEL_PRESETS,
   resolveEntityLabels,
+  saveDisplayWordsNotice,
   SITE_LABEL_PRESETS,
 } from "@/lib/entityLabels";
 import { saveSiteEntityLabels } from "@/lib/siteEntityLabels";
+
+export type SavedEntityLabels = { siteLabel: string; lineLabel: string };
 
 type Props = {
   siteId: string;
   siteLabel: string;
   lineLabel: string;
   disabled?: boolean;
-  onSaved: () => void | Promise<void>;
+  onSaved: (labels: SavedEntityLabels) => void | Promise<void>;
 };
 
 export function RegistryScopeLabelsForm({
@@ -53,15 +57,19 @@ export function RegistryScopeLabelsForm({
       setNotice({ tone: "err", text: result.message });
       return;
     }
-    setNotice({ tone: "ok", text: "Display words saved. Switcher labels update for this site." });
-    await onSaved();
+    setNotice({ tone: "ok", text: saveDisplayWordsNotice(draftLabels) });
+    await onSaved({
+      siteLabel: draftLabels.siteLabel,
+      lineLabel: draftLabels.lineLabel,
+    });
   };
 
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Vocabulary for site <span className="font-mono text-secondary-foreground">{siteId}</span> in the header and tables. Codes
-        and MQTT paths stay <span className="font-mono">siteId</span> / <span className="font-mono">lineId</span>.
+        Vocabulary for {entityWordLower(draftLabels.siteLabel)}{" "}
+        <span className="font-mono text-secondary-foreground">{siteId}</span> in the header and tables. Codes and MQTT paths
+        stay <span className="font-mono">siteId</span> / <span className="font-mono">lineId</span>.
       </p>
       <div className="grid gap-3 md:grid-cols-2">
         <EntityLabelPicker

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   catalogForNavigation,
+  isBareSiteLineParams,
   mergeCatalog,
   normalizeId,
+  resolveCatalogSelection,
   resolveSelection,
+  shouldSyncSiteLineUrl,
   SITE_CATALOG,
 } from "@/lib/sites";
 
@@ -30,6 +33,42 @@ describe("SF-M17 site catalog", () => {
     const selection = resolveSelection("PUNE", "LINE-99");
     expect(selection.siteId).toBe("PUNE");
     expect(selection.lineId).toBe("LINE-01");
+  });
+
+  it("SF-M35 leaves onboarding bare entry unscoped so step 1 register is shown", () => {
+    const bare = resolveCatalogSelection("/onboarding", null, null, SITE_CATALOG);
+    expect(bare.siteId).toBe("");
+    expect(bare.lineId).toBe("");
+    expect(bare.site).toBeNull();
+    expect(isBareSiteLineParams(null, null)).toBe(true);
+    expect(shouldSyncSiteLineUrl("/onboarding", null, null)).toBe(false);
+    expect(resolveCatalogSelection("/registry", null, null, SITE_CATALOG).siteId).toBe("INDORE");
+    expect(
+      resolveCatalogSelection(
+        "/onboarding",
+        "PUNE",
+        "LINE-01",
+        SITE_CATALOG,
+      ).siteId,
+    ).toBe("PUNE");
+  });
+
+  it("SF-M35 keeps requested line when only a refreshed catalog has the new scope", () => {
+    const indoreLines = [
+      { id: "LINE-01", name: "Line 1", lifecycle: "ACTIVE" as const },
+      { id: "LINE-NEW", name: "New line", lifecycle: "DRAFT" as const },
+    ];
+    const site = {
+      id: "INDORE",
+      name: "Indore",
+      timezone: "Asia/Kolkata",
+      lifecycle: "DRAFT" as const,
+      lines: indoreLines,
+    };
+    const staleNav = catalogForNavigation([{ ...site, lines: [indoreLines[0]!] }]);
+    const freshNav = catalogForNavigation([site]);
+    expect(resolveSelection("INDORE", "LINE-NEW", staleNav).lineId).toBe("LINE-01");
+    expect(resolveSelection("INDORE", "LINE-NEW", freshNav).lineId).toBe("LINE-NEW");
   });
 
   it("trims ids and keeps case for catalog matching", () => {

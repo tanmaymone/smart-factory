@@ -272,6 +272,7 @@ export function AuditConsole() {
         catalogError={catalogError}
         hasValidLineSelection={hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
       {tab === "logbook" && showLogbookTab ? (

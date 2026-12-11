@@ -2,11 +2,18 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  logbookAllLinesInSiteLabel,
+  logbookSelectedLineLabel,
+  resolveEntityLabels,
+  type ResolvedEntityLabels,
+} from "@/lib/entityLabels";
 
 export type WindowPreset = "12h" | "24h" | "7d" | "custom";
 export type FeedFilter = "all" | "attention" | "quiet";
 
 export function LogbookMonitorToolbar(props: {
+  entityLabels?: ResolvedEntityLabels;
   allLines: boolean;
   onAllLines: (v: boolean) => void;
   preset: WindowPreset;
@@ -26,6 +33,7 @@ export function LogbookMonitorToolbar(props: {
   showFilters?: boolean;
 }) {
   const showFilters = props.showFilters !== false;
+  const labels = props.entityLabels ?? resolveEntityLabels(null);
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
       <div className="flex flex-wrap gap-2">
@@ -35,7 +43,7 @@ export function LogbookMonitorToolbar(props: {
           variant={props.allLines ? "secondary" : "default"}
           onClick={() => props.onAllLines(false)}
         >
-          Selected line
+          {logbookSelectedLineLabel(labels)}
         </Button>
         <Button
           type="button"
@@ -43,7 +51,7 @@ export function LogbookMonitorToolbar(props: {
           variant={props.allLines ? "default" : "secondary"}
           onClick={() => props.onAllLines(true)}
         >
-          All lines in site
+          {logbookAllLinesInSiteLabel(labels)}
         </Button>
         {(["12h", "24h", "7d", "custom"] as const).map((p) => (
           <Button

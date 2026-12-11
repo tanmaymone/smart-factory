@@ -18,6 +18,7 @@ import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection
 import { useAuth } from "@/components/AuthProvider";
 import { canAdminLogbook } from "@/lib/authPolicy";
 import { fetchExportCount, readingsExportCsvUrl } from "@/lib/logbookApi";
+import { resolveEntityLabels } from "@/lib/entityLabels";
 
 export function LogbookExportConsole() {
   const {
@@ -38,6 +39,7 @@ export function LogbookExportConsole() {
   const [customTo, setCustomTo] = useState("");
   const [count, setCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const entityLabels = resolveEntityLabels(selection.site);
   const scopeReady = Boolean(selection.siteId) && (allLines || hasValidLineSelection);
   const { from, to } = windowFromPreset(preset, customFrom, customTo);
   const query = useMemo(
@@ -117,9 +119,11 @@ export function LogbookExportConsole() {
         catalogError={catalogError}
         hasValidLineSelection={allLines ? Boolean(selection.siteId) : hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
       <LogbookMonitorToolbar
+        entityLabels={entityLabels}
         allLines={allLines}
         onAllLines={setAllLines}
         preset={preset}

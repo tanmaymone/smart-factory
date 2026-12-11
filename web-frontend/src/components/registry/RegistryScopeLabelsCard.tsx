@@ -1,14 +1,17 @@
 "use client";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { RegistryScopeLabelsForm } from "@/components/registry/RegistryScopeLabelsForm";
+import {
+  RegistryScopeLabelsForm,
+  type SavedEntityLabels,
+} from "@/components/registry/RegistryScopeLabelsForm";
 
 type Props = {
   siteId: string;
   siteLabel: string;
   lineLabel: string;
   disabled?: boolean;
-  onSaved: () => Promise<void>;
+  onSaved: (labels: SavedEntityLabels) => Promise<void>;
 };
 
 export function RegistryScopeLabelsCard({

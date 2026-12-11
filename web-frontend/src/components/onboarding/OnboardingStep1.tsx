@@ -14,11 +14,28 @@ import {
 import { EntityLabelPicker } from "@/components/onboarding/EntityLabelPicker";
 import { LifecycleBadge } from "@/components/onboarding/LifecycleBadge";
 import {
+  customizeDisplayLabelsSummary,
+  deleteLineMenuLabel,
+  deleteSiteMenuLabel,
+  emptyCatalogOnboardingHint,
   LINE_LABEL_PRESETS,
+  lineDisplayNamePlaceholder,
+  newScopeOptionLabel,
+  pickValidScopeHeaderHint,
+  registerNewScopeModeLabel,
+  registerParentPickHint,
+  resolveEntityLabels,
+  siteForNewLineField,
   SITE_LABEL_PRESETS,
   type ResolvedEntityLabels,
 } from "@/lib/entityLabels";
 import {
+  RegistryScopeLabelsForm,
+  type SavedEntityLabels,
+} from "@/components/registry/RegistryScopeLabelsForm";
+import {
+  canCreateLineRegister,
+  canEnterLineRegisterDetails,
   emptyRegisterLineDraft,
   emptyRegisterSiteDraft,
   lineCodeInCatalog,
@@ -68,10 +85,12 @@ function catalogParents(sites: SiteInfo[], siteId: string, lineId: string) {
 function ModeSwitch({
   mode,
   disabled,
+  entityLabels,
   onChange,
 }: {
   mode: Step1Mode;
   disabled: boolean;
+  entityLabels: ResolvedEntityLabels;
   onChange: (mode: Step1Mode) => void;
 }) {
   return (
@@ -83,7 +102,7 @@ function ModeSwitch({
       {(
         [
           { id: "existing" as const, label: "Use existing target" },
-          { id: "register" as const, label: "Register new site / line" },
+          { id: "register" as const, label: registerNewScopeModeLabel(entityLabels) },
         ] as const
       ).map((option) => (
         <button
@@ -148,6 +167,88 @@ function CardActions({ children }: { children: ReactNode }) {
   return <div className="sm:ml-auto">{children}</div>;
 }
 
+function OnboardingDisplayLabelsPanel({
+  mode,
+  headerSiteId,
+  registerSiteKey,
+  registerParentSite,
+  catalogSite,
+  entityLabels,
+  siteDraft,
+  locked,
+  onSiteDraftLabelChange,
+  onDisplayLabelsSaved,
+  onDisplayLabelsDraftChange,
+}: {
+  mode: Step1Mode;
+  headerSiteId: string;
+  registerSiteKey: string;
+  registerParentSite: SiteInfo | null;
+  catalogSite?: SiteInfo;
+  entityLabels: ResolvedEntityLabels;
+  siteDraft: ReturnType<typeof emptyRegisterSiteDraft>;
+  locked: boolean;
+  onSiteDraftLabelChange: (patch: Partial<Pick<typeof siteDraft, "siteLabel" | "lineLabel">>) => void;
+  onDisplayLabelsSaved: (siteId: string, labels: SavedEntityLabels) => void | Promise<void>;
+  onDisplayLabelsDraftChange: (siteLabel: string, lineLabel: string) => void;
+}) {
+  const siteWord = entityLabels.siteLabel;
+  const lineWord = entityLabels.lineLabel;
+  const persistedSiteId =
+    mode === "existing"
+      ? headerSiteId
+      : registerSiteKey === REGISTER_NEW_SITE
+        ? null
+        : registerSiteKey;
+  const persistedLabels = resolveEntityLabels(
+    mode === "existing" ? catalogSite : registerParentSite ?? undefined,
+  );
+
+  return (
+    <details className="rounded-md border border-border bg-background/40 px-3 py-2">
+      <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
+        {customizeDisplayLabelsSummary(entityLabels)}
+      </summary>
+      <div className="mt-3">
+        {persistedSiteId ? (
+          <RegistryScopeLabelsForm
+            siteId={persistedSiteId}
+            siteLabel={persistedLabels.siteLabel}
+            lineLabel={persistedLabels.lineLabel}
+            disabled={locked}
+            onSaved={(labels) => onDisplayLabelsSaved(persistedSiteId, labels)}
+          />
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            <EntityLabelPicker
+              id="onb-reg-site-label"
+              title={`${siteWord} word`}
+              presets={SITE_LABEL_PRESETS}
+              value={siteDraft.siteLabel}
+              disabled={locked}
+              onChange={(next) => {
+                onSiteDraftLabelChange({ siteLabel: next });
+                onDisplayLabelsDraftChange(next, siteDraft.lineLabel);
+              }}
+            />
+            <EntityLabelPicker
+              id="onb-reg-line-label"
+              title={`${lineWord} word`}
+              presets={LINE_LABEL_PRESETS}
+              value={siteDraft.lineLabel}
+              disabled={locked}
+              onChange={(next) => {
+                onSiteDraftLabelChange({ lineLabel: next });
+                onDisplayLabelsDraftChange(siteDraft.siteLabel, next);
+              }}
+            />
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
+
 export function OnboardingStep1({
   headerSiteId,
   headerLineId,
@@ -161,6 +262,8 @@ export function OnboardingStep1({
   onCreate,
   canManageRegistry,
   onScopeDeleted,
+  onDisplayLabelsSaved,
+  onDisplayLabelsDraftChange,
 }: {
   headerSiteId: string;
   headerLineId: string;
@@ -174,6 +277,8 @@ export function OnboardingStep1({
   onCreate: (payload: Step1CreatePayload) => void;
   canManageRegistry: boolean;
   onScopeDeleted: () => void | Promise<void>;
+  onDisplayLabelsSaved: (siteId: string, labels: SavedEntityLabels) => void | Promise<void>;
+  onDisplayLabelsDraftChange: (siteLabel: string, lineLabel: string) => void;
 }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ScopeDeleteTarget | null>(null);
@@ -191,15 +296,18 @@ export function OnboardingStep1({
 
   useEffect(() => {
     if (mode !== "register") return;
-    setSiteDraft(emptyRegisterSiteDraft());
+    setSiteDraft({
+      ...emptyRegisterSiteDraft(),
+      siteLabel: entityLabels.siteLabel,
+      lineLabel: entityLabels.lineLabel,
+    });
     setLineDraft(emptyRegisterLineDraft());
     setRegisterSiteKey(REGISTER_NEW_SITE);
-  }, [mode]);
+  }, [mode]); // entityLabels: catalog snapshot when entering register mode
 
   useEffect(() => {
     if (!registerAnchorSiteId) return;
     setRegisterSiteKey(registerAnchorSiteId);
-    setLineDraft(emptyRegisterLineDraft());
   }, [registerAnchorSiteId]);
 
   const registerParentSite =
@@ -216,8 +324,18 @@ export function OnboardingStep1({
 
   const lineCollision = lineCodeInCatalog(sites, lineParentCode, lineDraft.lineCode);
 
-  const lineCreateReady =
-    registerSiteKey !== REGISTER_NEW_SITE || siteCodeInCatalog(sites, lineParentCode);
+  const lineEntryAllowed = canEnterLineRegisterDetails(sites, registerSiteKey, siteDraft);
+
+  useEffect(() => {
+    if (!lineEntryAllowed) setLineDraft(emptyRegisterLineDraft());
+  }, [lineEntryAllowed]);
+
+  const lineCreateReady = canCreateLineRegister(
+    sites,
+    registerSiteKey,
+    siteDraft.siteCode,
+    lineDraft.lineCode,
+  );
 
   const fireCreate = (which: "site" | "line") => {
     onCreate({
@@ -238,6 +356,25 @@ export function OnboardingStep1({
     setDeleteOpen(true);
   };
 
+  const showDisplayLabels =
+    (mode === "existing" && hasExistingPair) || mode === "register" || sites.length === 0;
+
+  const displayLabelsPanel = showDisplayLabels ? (
+    <OnboardingDisplayLabelsPanel
+      mode={mode}
+      headerSiteId={headerSiteId}
+      registerSiteKey={registerSiteKey}
+      registerParentSite={registerParentSite}
+      catalogSite={catalogSite}
+      entityLabels={entityLabels}
+      siteDraft={siteDraft}
+      locked={locked}
+      onSiteDraftLabelChange={(patch) => setSiteDraft((current) => ({ ...current, ...patch }))}
+      onDisplayLabelsSaved={onDisplayLabelsSaved}
+      onDisplayLabelsDraftChange={onDisplayLabelsDraftChange}
+    />
+  ) : null;
+
   return (
     <div className="flex flex-col gap-4">
       {canManageRegistry ? (
@@ -247,11 +384,11 @@ export function OnboardingStep1({
         Confirm or register the {siteLower} and {lineLower} in the central catalog before connecting OPC UA.
       </p>
       {sites.length > 0 ? (
-        <ModeSwitch mode={mode} disabled={locked} onChange={onModeChange} />
+        <ModeSwitch mode={mode} disabled={locked} entityLabels={entityLabels} onChange={onModeChange} />
       ) : null}
 
       {sites.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No sites in the catalog yet — register your first site and line below.</p>
+        <p className="text-sm text-muted-foreground">{emptyCatalogOnboardingHint(entityLabels)}</p>
       ) : null}
 
       {mode === "existing" && sites.length > 0 ? (
@@ -268,7 +405,7 @@ export function OnboardingStep1({
                     items={[
                       {
                         id: "delete-line",
-                        label: "Delete line",
+                        label: deleteLineMenuLabel(entityLabels),
                         destructive: true,
                         onSelect: () =>
                           openDelete({
@@ -279,7 +416,7 @@ export function OnboardingStep1({
                       },
                       {
                         id: "delete-site",
-                        label: "Delete site",
+                        label: deleteSiteMenuLabel(entityLabels),
                         destructive: true,
                         onSelect: () => openDelete({ kind: "site", siteCode: headerSiteId }),
                       },
@@ -288,21 +425,22 @@ export function OnboardingStep1({
                 ) : undefined
               }
             />
+            {displayLabelsPanel}
             <Button className="self-start" disabled={locked} onClick={onContinue}>
               Continue to Endpoint →
             </Button>
           </>
         ) : (
           <p className="text-sm text-amber-300">
-            Pick a valid site and line in the header, or switch to Register new.
+            {pickValidScopeHeaderHint(entityLabels)}
           </p>
         )
       ) : sites.length === 0 || mode === "register" ? (
         <>
           <OnboardingField
             id="onb-reg-site-pick"
-            label={`${siteWord} for new line`}
-            hint="Create a new site or add a line under an existing one."
+            label={siteForNewLineField(entityLabels)}
+            hint={registerParentPickHint(entityLabels)}
           >
             <Select
               value={registerSiteKey}
@@ -316,7 +454,7 @@ export function OnboardingStep1({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={REGISTER_NEW_SITE}>New site</SelectItem>
+                <SelectItem value={REGISTER_NEW_SITE}>{newScopeOptionLabel(entityLabels)}</SelectItem>
                 {sites.map((site) => (
                   <SelectItem key={site.id} value={site.id}>
                     <span className="font-mono">{site.id}</span>
@@ -343,29 +481,7 @@ export function OnboardingStep1({
             </p>
           ) : null}
 
-          <details className="rounded-md border border-border bg-background/40 px-3 py-2">
-            <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
-              Customize display labels (Site / Line)
-            </summary>
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
-              <EntityLabelPicker
-                id="onb-reg-site-label"
-                title={`${siteWord} word`}
-                presets={SITE_LABEL_PRESETS}
-                value={siteDraft.siteLabel}
-                disabled={locked || registerSiteKey !== REGISTER_NEW_SITE}
-                onChange={(next) => setSiteDraft((current) => ({ ...current, siteLabel: next }))}
-              />
-              <EntityLabelPicker
-                id="onb-reg-line-label"
-                title={`${lineWord} word`}
-                presets={LINE_LABEL_PRESETS}
-                value={siteDraft.lineLabel}
-                disabled={locked || registerSiteKey !== REGISTER_NEW_SITE}
-                onChange={(next) => setSiteDraft((current) => ({ ...current, lineLabel: next }))}
-              />
-            </div>
-          </details>
+          {displayLabelsPanel}
 
           <div className="grid gap-4 md:grid-cols-2 md:items-stretch">
             {registerSiteKey === REGISTER_NEW_SITE ? (
@@ -432,15 +548,25 @@ export function OnboardingStep1({
               </section>
             )}
 
-            <section className="flex h-full flex-col justify-between gap-3 rounded-md border border-border p-3">
+            <section
+              className={cn(
+                "flex h-full flex-col justify-between gap-3 rounded-md border border-border p-3",
+                !lineEntryAllowed && "opacity-60",
+              )}
+            >
               <div className="flex flex-col gap-3">
                 <h3 className="text-sm font-semibold uppercase tracking-wide text-secondary-foreground">New {lineLower}</h3>
+                {!lineEntryAllowed ? (
+                  <p className="text-sm text-muted-foreground">
+                    {`Enter ${siteLower} code or name, pick an existing ${siteLower}, or create the ${siteLower} before adding a ${lineLower}.`}
+                  </p>
+                ) : null}
                 <OnboardingField id="onb-reg-line-code" label={`${lineWord} code`}>
                   <Input
                     id="onb-reg-line-code"
                     className="font-mono"
                     value={lineDraft.lineCode}
-                    disabled={locked}
+                    disabled={locked || !lineEntryAllowed}
                     placeholder="LINE-01"
                     onChange={(event) =>
                       setLineDraft((current) => ({ ...current, lineCode: event.target.value.trim() }))
@@ -451,8 +577,8 @@ export function OnboardingStep1({
                   <Input
                     id="onb-reg-line-name"
                     value={lineDraft.lineName}
-                    disabled={locked}
-                    placeholder="Line display name"
+                    disabled={locked || !lineEntryAllowed}
+                    placeholder={lineDisplayNamePlaceholder(entityLabels)}
                     onChange={(event) => setLineDraft((current) => ({ ...current, lineName: event.target.value }))}
                   />
                 </OnboardingField>
@@ -461,14 +587,14 @@ export function OnboardingStep1({
                 <Button
                   variant="secondary"
                   className={CREATE_ACTION_CLASS}
-                  disabled={locked || lineCollision || !lineDraft.lineCode.trim() || !lineCreateReady}
+                  disabled={locked || !lineEntryAllowed || lineCollision || !lineCreateReady}
                   onClick={() => fireCreate("line")}
                 >
                   {`Create ${lineLower}`}
                 </Button>
                 {lineCollision ? (
                   <p className="text-sm text-muted-foreground">{`This ${lineLower} code already exists under the ${siteLower}.`}</p>
-                ) : !lineCreateReady ? (
+                ) : lineEntryAllowed && !lineCreateReady ? (
                   <p className="text-sm text-muted-foreground">{`Create the ${siteLower} first, or pick an existing ${siteLower}.`}</p>
                 ) : null}
               </div>
@@ -479,6 +605,7 @@ export function OnboardingStep1({
       <RegistryScopeDeleteDialog
         open={deleteOpen}
         target={deleteTarget}
+        entityLabels={entityLabels}
         onOpenChange={setDeleteOpen}
         onDeleted={onScopeDeleted}
       />

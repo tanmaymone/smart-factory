@@ -25,6 +25,7 @@ import {
 } from "@/lib/batchAiApi";
 import type { AiBatchSuggestionResponse } from "@/lib/batchAiTypes";
 import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
+import { resolveEntityLabels, type ResolvedEntityLabels } from "@/lib/entityLabels";
 import {
   resolveWriteHandoffRow,
   writeHandoffBlockMessage,
@@ -46,6 +47,7 @@ export function BatchAiAssistantDrawer({
   lineId,
   batchId,
   generation,
+  entityLabels = resolveEntityLabels(null),
   siteLifecycle,
   lineLifecycle,
   registry,
@@ -63,6 +65,7 @@ export function BatchAiAssistantDrawer({
   lineId: string;
   batchId: string;
   generation: number;
+  entityLabels?: ResolvedEntityLabels;
   siteLifecycle?: RegistryLifecycle | null;
   lineLifecycle?: RegistryLifecycle | null;
   registry: TagMapping[];
@@ -282,7 +285,7 @@ export function BatchAiAssistantDrawer({
                         disabled={!canWrite || Boolean(blocked)}
                         title={
                           handoff.blockReason
-                            ? writeHandoffBlockMessage(handoff.blockReason)
+                            ? writeHandoffBlockMessage(handoff.blockReason, entityLabels)
                             : undefined
                         }
                         onClick={() => openAction(s, action.actionIndex)}

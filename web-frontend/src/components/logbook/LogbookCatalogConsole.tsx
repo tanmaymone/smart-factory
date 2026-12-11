@@ -24,6 +24,7 @@ import {
   updateLogbookParameter,
 } from "@/lib/logbookApi";
 import type { LogbookEquipmentResponse, LogbookParameterResponse } from "@/lib/logbookTypes";
+import { resolveEntityLabels } from "@/lib/entityLabels";
 
 export function LogbookCatalogConsole() {
   const {
@@ -38,6 +39,7 @@ export function LogbookCatalogConsole() {
   const { state } = useAuth();
   const role = state.status === "authenticated" ? state.user.role : null;
   const admin = canAdminLogbook(role);
+  const entityLabels = resolveEntityLabels(selection.site);
   const [rows, setRows] = useState<LogbookEquipmentResponse[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [editParam, setEditParam] = useState<LogbookParameterResponse | null>(null);
@@ -103,6 +105,7 @@ export function LogbookCatalogConsole() {
         catalogError={catalogError}
         hasValidLineSelection={hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
       <div className="flex flex-wrap gap-2">
