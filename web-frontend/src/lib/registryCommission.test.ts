@@ -51,6 +51,7 @@ describe("SF-M35 registry commission", () => {
       criticalLow: null,
       criticalHigh: null,
       interlockRuleKey: null,
+      critical: false,
       lifecycle: "ACTIVE",
     };
     const built = buildBatchRows(

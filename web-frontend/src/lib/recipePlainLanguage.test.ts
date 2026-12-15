@@ -67,4 +67,8 @@ describe("SF-M69 recipePlainLanguage", () => {
     expect(skippedOutcomeLine("BLOCKED_SIGNAL_INVALID", "edge")).toContain("offline");
     expect(skippedOutcomeLine("BLOCKED_SIGNAL_INVALID", "target")).toContain("safe target");
   });
+
+  it("maps BLOCKED_CRITICAL_TAG", () => {
+    expect(skippedOutcomeLine("BLOCKED_CRITICAL_TAG", null)).toContain("human approval");
+  });
 });

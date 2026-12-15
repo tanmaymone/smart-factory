@@ -10,6 +10,9 @@ function statusVariant(
   if (status === "VALIDATED_DISPATCHED" || status === "Submitting") {
     return "cyan";
   }
+  if (status === "PENDING_APPROVAL") {
+    return "amber";
+  }
   if (status === "ACKED") {
     return "emerald";
   }
@@ -29,12 +32,14 @@ function statusVariant(
 export function CommandStatusPanel({
   phase,
   commandId,
+  approvalRequestId,
   status,
   error,
   blockReason,
 }: {
   phase: "idle" | "submitting" | "accepted" | "rejected";
   commandId: string | null;
+  approvalRequestId?: string | null;
   status: string | null;
   error: CommandErrorResponse | null;
   blockReason?: { code: string; message: string } | null;
@@ -72,6 +77,10 @@ export function CommandStatusPanel({
         {commandId ? (
           <span className="mono font-mono text-sm tabular-nums text-muted-foreground">
             {commandId}
+          </span>
+        ) : approvalRequestId ? (
+          <span className="mono font-mono text-sm tabular-nums text-muted-foreground">
+            approval {approvalRequestId}
           </span>
         ) : null}
       </div>

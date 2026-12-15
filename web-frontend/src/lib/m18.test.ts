@@ -56,6 +56,7 @@ function tag(partial: Partial<TagMapping> = {}): TagMapping {
     criticalLow: null,
     criticalHigh: null,
     interlockRuleKey: null,
+    critical: false,
     ...partial,
   };
 }

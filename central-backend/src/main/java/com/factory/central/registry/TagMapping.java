@@ -73,6 +73,9 @@ public class TagMapping {
     @Column(name = "interlock_rule_key", length = 128)
     private String interlockRuleKey;
 
+    @Column(name = "critical", nullable = false)
+    private boolean critical;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "lifecycle", length = 32, nullable = false)
     private RegistryLifecycle lifecycle;
@@ -163,13 +166,14 @@ public class TagMapping {
         this.criticalLow = criticalLow;
         this.criticalHigh = criticalHigh;
         this.interlockRuleKey = interlockRuleKey;
+        this.critical = false;
         this.lifecycle = lifecycle == null ? RegistryLifecycle.ACTIVE : lifecycle;
     }
 
     public static TagMapping create(UUID id, TagMappingRequest request) {
         RegistryLifecycle lifecycle =
                 request.lifecycle() == null ? RegistryLifecycle.ACTIVE : request.lifecycle();
-        return new TagMapping(
+        TagMapping tag = new TagMapping(
                 id,
                 request.siteId(),
                 request.lineId(),
@@ -190,6 +194,8 @@ public class TagMapping {
                 request.criticalHigh(),
                 request.interlockRuleKey(),
                 lifecycle);
+        tag.critical = request.critical() != null && request.critical();
+        return tag;
     }
 
     public void apply(TagMappingRequest request) {
@@ -212,6 +218,9 @@ public class TagMapping {
         if (request.lifecycle() != null) {
             this.lifecycle = request.lifecycle();
         }
+        if (request.critical() != null) {
+            this.critical = request.critical();
+        }
     }
 
     public void applyBatch(
@@ -230,6 +239,8 @@ public class TagMapping {
             Double criticalLow,
             Double criticalHigh,
             String interlockRuleKey,
+            Boolean critical,
+            boolean criticalExplicit,
             RegistryLifecycle lifecycle) {
         this.description = description;
         this.protocol = protocol;
@@ -249,6 +260,57 @@ public class TagMapping {
         if (lifecycle != null) {
             this.lifecycle = lifecycle;
         }
+        if (criticalExplicit && critical != null) {
+            this.critical = critical;
+        }
+    }
+
+    /** Fields that affect edge manifest {@code contentHash}; {@code critical} is control-plane only. */
+    public boolean edgeManifestFieldsEqual(TagMapping other) {
+        if (other == null) {
+            return false;
+        }
+        return Objects.equals(tagCode, other.tagCode)
+                && Objects.equals(description, other.description)
+                && protocol == other.protocol
+                && Objects.equals(endpointUrl, other.endpointUrl)
+                && Objects.equals(externalAddress, other.externalAddress)
+                && dataType == other.dataType
+                && Objects.equals(unit, other.unit)
+                && writable == other.writable
+                && Objects.equals(minValue, other.minValue)
+                && Objects.equals(maxValue, other.maxValue)
+                && Double.compare(deadband, other.deadband) == 0
+                && Objects.equals(warningLow, other.warningLow)
+                && Objects.equals(warningHigh, other.warningHigh)
+                && Objects.equals(criticalLow, other.criticalLow)
+                && Objects.equals(criticalHigh, other.criticalHigh)
+                && Objects.equals(interlockRuleKey, other.interlockRuleKey)
+                && lifecycle == other.lifecycle;
+    }
+
+    public TagMapping copyEdgeManifestSnapshot() {
+        return new TagMapping(
+                id,
+                siteId,
+                lineId,
+                tagCode,
+                description,
+                protocol,
+                endpointUrl,
+                externalAddress,
+                dataType,
+                unit,
+                writable,
+                minValue,
+                maxValue,
+                deadband,
+                warningLow,
+                warningHigh,
+                criticalLow,
+                criticalHigh,
+                interlockRuleKey,
+                lifecycle);
     }
 
     public boolean reconcileSeed(
@@ -391,5 +453,9 @@ public class TagMapping {
 
     public RegistryLifecycle getLifecycle() {
         return lifecycle;
+    }
+
+    public boolean isCritical() {
+        return critical;
     }
 }

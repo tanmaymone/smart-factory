@@ -76,9 +76,12 @@ public class TagRegistryService {
 
         boolean wasLive = livenessService.isLive(existing);
         String previousCode = existing.getTagCode();
+        TagMapping edgeBefore = existing.copyEdgeManifestSnapshot();
         existing.apply(request);
         TagMapping saved = tagMappingRepository.save(existing);
-        revisionService.bump(saved.getSiteId());
+        if (!edgeBefore.edgeManifestFieldsEqual(saved)) {
+            revisionService.bump(saved.getSiteId());
+        }
         if (!previousCode.equals(saved.getTagCode())) {
             livenessService.removeCacheEntry(saved.getSiteId(), saved.getLineId(), previousCode);
         }

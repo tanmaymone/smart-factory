@@ -66,6 +66,7 @@ public abstract class RecipeM61TestSupport {
                 "trg_recipe_rule_execution_log_append_only",
                 () -> jdbc.update("DELETE FROM recipe_rule_execution_log"));
         jdbc.update("DELETE FROM recipe_command_proposal");
+        jdbc.update("DELETE FROM critical_write_request");
         withTableTriggerDisabled(
                 jdbc,
                 "command_audit_logs",

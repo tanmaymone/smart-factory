@@ -81,7 +81,10 @@ public final class AccessPolicy {
                 || action == AccessAction.AUTOMATION_POLICY_WRITE
                 || action == AccessAction.BATCH_AI_READ
                 || action == AccessAction.BATCH_AI_OPERATE
-                || action == AccessAction.BATCH_AI_ADMIN;
+                || action == AccessAction.BATCH_AI_ADMIN
+                || action == AccessAction.HMI_READ
+                || action == AccessAction.HMI_WRITE
+                || action == AccessAction.HMI_PUBLISH;
     }
 
     private static Decision evaluateActor(AccessAction action, ActorContext actor) {
@@ -93,6 +96,8 @@ public final class AccessPolicy {
                     case REGISTRY_WRITE, ACTOR_ADMIN, ONBOARDING_PROBE, TELEMETRY_INGEST ->
                             role == ActorRole.ONBOARDING_ADMIN;
                     case COMMAND_WRITE -> role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
+                    case CRITICAL_WRITE_APPROVE ->
+                            role == ActorRole.SUPERVISOR || role == ActorRole.ONBOARDING_ADMIN;
                     case EDGE_CONFIG_READ -> false;
                     case LOGBOOK_READ -> role != null;
                     case LOGBOOK_WRITE, LOGBOOK_CORRECTION_REQUEST ->
@@ -109,6 +114,10 @@ public final class AccessPolicy {
                     case BATCH_AI_OPERATE ->
                             role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
                     case BATCH_AI_ADMIN -> role == ActorRole.ONBOARDING_ADMIN;
+                    case HMI_READ -> role != null;
+                    case HMI_WRITE ->
+                            role == ActorRole.SUPERVISOR || role == ActorRole.ONBOARDING_ADMIN;
+                    case HMI_PUBLISH -> role == ActorRole.ONBOARDING_ADMIN;
                 };
         if (allowed) {
             return new Allow(actor);

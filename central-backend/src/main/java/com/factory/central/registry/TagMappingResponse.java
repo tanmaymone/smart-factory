@@ -22,6 +22,7 @@ public record TagMappingResponse(
         Double criticalLow,
         Double criticalHigh,
         String interlockRuleKey,
+        boolean critical,
         RegistryLifecycle lifecycle) {
 
     public static TagMappingResponse from(TagMapping tag) {
@@ -45,6 +46,7 @@ public record TagMappingResponse(
                 tag.getCriticalLow(),
                 tag.getCriticalHigh(),
                 tag.getInterlockRuleKey(),
+                tag.isCritical(),
                 tag.getLifecycle());
     }
 }

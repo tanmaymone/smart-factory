@@ -21,13 +21,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @Service
-public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSink, BatchStreamSink {
+public class TelemetryStreamHub
+        implements TelemetryStreamSink, CommandStreamSink, BatchStreamSink, CriticalWriteStreamSink {
 
     static final String EVENT_TAG_UPDATE = "TAG_UPDATE";
     static final String EVENT_ALARM = "ALARM_EVENT";
     static final String EVENT_COMMAND = "COMMAND_UPDATE";
     static final String EVENT_EDGE_STATUS = "EDGE_STATUS";
     static final String EVENT_BATCH = "BATCH_EVENT";
+    static final String EVENT_CRITICAL_WRITE = "CRITICAL_WRITE_UPDATE";
 
     private final StreamProperties properties;
     private final MeterRegistry meterRegistry;
@@ -155,6 +157,26 @@ public class TelemetryStreamHub implements TelemetryStreamSink, CommandStreamSin
             throw new IllegalArgumentException("batch batchRunId must not be null");
         }
         fanOut(event.siteId(), event.lineId(), sub -> sub.enqueueBatchEvent(event));
+    }
+
+    @Override
+    public void publishCriticalWriteUpdate(CriticalWriteUpdateEvent event) {
+        if (event == null) {
+            throw new IllegalArgumentException("critical write event must not be null");
+        }
+        if (event.approvalRequestId() == null || event.approvalRequestId().isBlank()) {
+            throw new IllegalArgumentException("approvalRequestId must not be blank");
+        }
+        if (event.siteId() == null || event.siteId().isBlank()) {
+            throw new IllegalArgumentException("siteId must not be blank");
+        }
+        if (event.lineId() == null || event.lineId().isBlank()) {
+            throw new IllegalArgumentException("lineId must not be blank");
+        }
+        if (event.status() == null || event.status().isBlank()) {
+            throw new IllegalArgumentException("status must not be blank");
+        }
+        fanOut(event.siteId(), event.lineId(), sub -> sub.enqueueCriticalWriteEvent(event));
     }
 
     @Override

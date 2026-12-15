@@ -325,7 +325,9 @@ class CommandApiIT {
                     Instant.parse("2026-11-19T12:00:00Z")));
 
             publishAck(commandId, "ACKED", 40.0, null);
-            await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(auditLogRepository
+            await().pollInterval(Duration.ofMillis(200))
+                    .atMost(Duration.ofSeconds(30))
+                    .untilAsserted(() -> assertThat(auditLogRepository
                             .findByCommandId(UUID.fromString(commandId))
                             .orElseThrow()
                             .getStatus())

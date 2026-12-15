@@ -43,6 +43,7 @@ describe("SF-M66-03 proposals and AI drawer", () => {
     criticalLow: null,
     criticalHigh: null,
     interlockRuleKey: null,
+    critical: false,
   };
 
   it("SF-M66-03 blocks handoff when scope not ACTIVE", () => {

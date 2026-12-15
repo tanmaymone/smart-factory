@@ -22,6 +22,7 @@ const baseTag: TagMapping = {
   criticalLow: null,
   criticalHigh: null,
   interlockRuleKey: null,
+  critical: false,
   lifecycle: "ACTIVE",
 };
 

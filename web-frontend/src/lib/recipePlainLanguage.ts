@@ -147,6 +147,8 @@ export function skippedOutcomeLine(
       if (detail === "edge") return "Plant edge is offline";
       if (detail === "target") return "Could not compute a safe target";
       return "Sensor or tag not ready";
+    case "BLOCKED_CRITICAL_TAG":
+      return "Blocked: critical tag requires human approval";
     case "AUTO_REJECTED_COMMAND":
       return detail?.trim()
         ? `Write rejected by safety checks, ${detail}`

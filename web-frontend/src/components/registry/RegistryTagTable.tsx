@@ -104,6 +104,11 @@ export function RegistryTagTable({
                         {tag.tagCode}
                       </span>
                       <span className="text-sm text-muted-foreground">{tag.description}</span>
+                      {tag.critical ? (
+                        <Badge variant="rose" className="w-fit">
+                          Critical
+                        </Badge>
+                      ) : null}
                       {probeHint && probeHint.quality !== "GOOD" ? (
                         <span className="text-xs text-amber-300">
                           Probe {probeHint.quality}

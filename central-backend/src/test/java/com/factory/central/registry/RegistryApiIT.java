@@ -99,6 +99,13 @@ class RegistryApiIT {
         edgeMvc = AuthTestSupport.secureMvc(webApplicationContext);
     }
 
+    @BeforeEach
+    void ensureDemoSeedSitesForOrderedClearTests() {
+        if (siteRepository.findById("INDORE").isEmpty() || siteRepository.findById("PUNE").isEmpty()) {
+            registrySeedRunner.run();
+        }
+    }
+
     @Autowired
     private ObjectMapper objectMapper;
 
@@ -626,6 +633,7 @@ class RegistryApiIT {
                 tag.getCriticalLow(),
                 tag.getCriticalHigh(),
                 tag.getInterlockRuleKey(),
+                tag.isCritical(),
                 tag.getLifecycle());
     }
 
@@ -668,6 +676,7 @@ class RegistryApiIT {
     }
 
     @Test
+    @Order(90)
     @Tag("SF-REG-DELETE")
     void demoClearRemovesActiveSeedSitesThenReseeds() throws Exception {
         assertThat(siteRepository.findById("INDORE").orElseThrow().getLifecycle())
@@ -684,6 +693,7 @@ class RegistryApiIT {
     }
 
     @Test
+    @Order(91)
     @Tag("SF-REG-DELETE")
     void demoClearBlocksWhenEdgeOnline() throws Exception {
         Instant now = Instant.now();
@@ -703,8 +713,14 @@ class RegistryApiIT {
     }
 
     @Test
+    @Order(92)
     @Tag("SF-REG-DELETE")
     void demoClearIsIdempotentWhenSeedAbsent() throws Exception {
+        Instant stale = Instant.now().minusSeconds(120);
+        edgeHealthCache.put(new EdgeHealthState(
+                "INDORE", stale, stale, false, "STOPPED", 1L, "OPC_UA", "opc.tcp://localhost", 0));
+        edgeHealthCache.put(new EdgeHealthState(
+                "PUNE", stale, stale, false, "STOPPED", 1L, "OPC_UA", "opc.tcp://localhost", 0));
         mockMvc.perform(post("/api/registry/demo/clear")).andExpect(status().isNoContent());
         assertThat(siteRepository.findById("INDORE")).isEmpty();
         assertThat(siteRepository.findById("PUNE")).isEmpty();
@@ -742,6 +758,7 @@ class RegistryApiIT {
                 criticalLow,
                 criticalHigh,
                 null,
-                null);
+                Boolean.FALSE,
+                RegistryLifecycle.DRAFT);
     }
 }

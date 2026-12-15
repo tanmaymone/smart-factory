@@ -12,6 +12,7 @@ import java.util.concurrent.locks.ReentrantLock;
 final class StreamSubscription {
 
     static final int MAX_BATCH_EVENTS = 32;
+    static final int MAX_CRITICAL_WRITE_EVENTS = 32;
 
     private final StreamSession session;
     private final String siteId;
@@ -25,7 +26,9 @@ final class StreamSubscription {
     private final AtomicBoolean removed = new AtomicBoolean(false);
     private final ReentrantLock sendLock = new ReentrantLock();
     private final Deque<BatchStreamEvent> pendingBatchEvents = new ArrayDeque<>();
+    private final Deque<CriticalWriteUpdateEvent> pendingCriticalWriteEvents = new ArrayDeque<>();
     private final Object batchQueueLock = new Object();
+    private final Object criticalQueueLock = new Object();
 
     StreamSubscription(StreamSession session, String siteId, String lineId) {
         this.session = session;
@@ -107,6 +110,21 @@ final class StreamSubscription {
         }
     }
 
+    void enqueueCriticalWriteEvent(CriticalWriteUpdateEvent event) {
+        synchronized (criticalQueueLock) {
+            while (pendingCriticalWriteEvents.size() >= MAX_CRITICAL_WRITE_EVENTS) {
+                pendingCriticalWriteEvents.pollFirst();
+            }
+            pendingCriticalWriteEvents.addLast(event);
+        }
+    }
+
+    CriticalWriteUpdateEvent takeNextCriticalWriteEvent() {
+        synchronized (criticalQueueLock) {
+            return pendingCriticalWriteEvents.pollFirst();
+        }
+    }
+
     void requestHeartbeat() {
         heartbeatRequested.set(true);
     }
@@ -146,6 +164,7 @@ final class StreamSubscription {
                     || pendingCommand.get() != null
                     || pendingEdge.get() != null
                     || !pendingBatchEvents.isEmpty()
+                    || !pendingCriticalWriteEvents.isEmpty()
                     || heartbeatRequested.get()
                     || snapshotRequested.get();
         }

@@ -5,6 +5,7 @@ import {
   FileText,
   FlaskConical,
   KeyRound,
+  ShieldCheck,
   SlidersHorizontal,
   Tags,
   Waypoints,
@@ -32,6 +33,7 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
     items: [
       { href: "/", label: "Live Console", icon: Activity },
       { href: "/audit", label: "Audit Logbook", icon: FileText },
+      { href: "/approvals", label: "Write Approvals", icon: ShieldCheck },
       { href: "/logbook/monitor", label: "Round logbook", icon: ClipboardList },
       { href: "/batches", label: "Batches", icon: FlaskConical },
     ],

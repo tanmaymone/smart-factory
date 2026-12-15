@@ -4,6 +4,10 @@ export function canWriteCommands(role: ActorRole | null | undefined): boolean {
   return role === "OPERATOR" || role === "SUPERVISOR";
 }
 
+export function canApproveCriticalWrites(role: ActorRole | null | undefined): boolean {
+  return role === "SUPERVISOR" || role === "ONBOARDING_ADMIN";
+}
+
 export function canManageRegistry(role: ActorRole | null | undefined): boolean {
   return role === "ONBOARDING_ADMIN";
 }

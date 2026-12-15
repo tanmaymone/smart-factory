@@ -47,6 +47,7 @@ public class TagBatchService {
         Map<String, Boolean> priorLive = new HashMap<>();
         Set<String> touchedKeys = new HashSet<>();
         Set<String> touchedSites = new TreeSet<>();
+        Set<String> revisionBumpSites = new TreeSet<>();
 
         int index = 0;
         for (TagBatchRowInput input : rows) {
@@ -90,6 +91,7 @@ public class TagBatchService {
                     TagMapping existing = existingOpt.get();
                     RegistryLifecycle lifecycle =
                             parsed.lifecycleExplicit() ? parsed.lifecycle() : null;
+                    TagMapping edgeBefore = existing.copyEdgeManifestSnapshot();
                     existing.applyBatch(
                             parsed.description(),
                             parsed.protocol(),
@@ -106,11 +108,16 @@ public class TagBatchService {
                             parsed.criticalLow(),
                             parsed.criticalHigh(),
                             parsed.interlockRuleKey(),
+                            parsed.critical(),
+                            parsed.criticalExplicit(),
                             lifecycle);
                     TagMapping saved = tagMappingRepository.save(existing);
                     updated++;
                     touchedKeys.add(key);
                     touchedSites.add(saved.getSiteId());
+                    if (!edgeBefore.edgeManifestFieldsEqual(saved)) {
+                        revisionBumpSites.add(saved.getSiteId());
+                    }
                     results.add(TagBatchRowResult.of(
                             index,
                             input.sourceLine(),
@@ -122,31 +129,34 @@ public class TagBatchService {
                     RegistryLifecycle lifecycle = parsed.lifecycleExplicit()
                             ? parsed.lifecycle()
                             : RegistryLifecycle.DRAFT;
-                    TagMapping createdTag = new TagMapping(
+                    TagMapping createdTag = TagMapping.create(
                             UUID.randomUUID(),
-                            parsed.siteId(),
-                            parsed.lineId(),
-                            parsed.tagCode(),
-                            parsed.description(),
-                            parsed.protocol(),
-                            parsed.endpointUrl(),
-                            parsed.externalAddress(),
-                            parsed.dataType(),
-                            parsed.unit(),
-                            parsed.writable(),
-                            parsed.minValue(),
-                            parsed.maxValue(),
-                            parsed.deadband(),
-                            parsed.warningLow(),
-                            parsed.warningHigh(),
-                            parsed.criticalLow(),
-                            parsed.criticalHigh(),
-                            parsed.interlockRuleKey(),
-                            lifecycle);
+                            new TagMappingRequest(
+                                    parsed.siteId(),
+                                    parsed.lineId(),
+                                    parsed.tagCode(),
+                                    parsed.description(),
+                                    parsed.protocol(),
+                                    parsed.endpointUrl(),
+                                    parsed.externalAddress(),
+                                    parsed.dataType(),
+                                    parsed.unit(),
+                                    parsed.writable(),
+                                    parsed.minValue(),
+                                    parsed.maxValue(),
+                                    parsed.deadband(),
+                                    parsed.warningLow(),
+                                    parsed.warningHigh(),
+                                    parsed.criticalLow(),
+                                    parsed.criticalHigh(),
+                                    parsed.interlockRuleKey(),
+                                    parsed.criticalExplicit() ? parsed.critical() : Boolean.FALSE,
+                                    lifecycle));
                     TagMapping saved = tagMappingRepository.save(createdTag);
                     created++;
                     touchedKeys.add(key);
                     touchedSites.add(saved.getSiteId());
+                    revisionBumpSites.add(saved.getSiteId());
                     results.add(TagBatchRowResult.of(
                             index,
                             input.sourceLine(),
@@ -170,7 +180,7 @@ public class TagBatchService {
             }
         }
 
-        revisionService.bumpAll(touchedSites);
+        revisionService.bumpAll(revisionBumpSites);
 
         // Cache policy: batch never seeds latest-state. Demotion clears; promotion to
         // live (tag+line+site ACTIVE) leaves cache empty so the next ingest sample fills it.

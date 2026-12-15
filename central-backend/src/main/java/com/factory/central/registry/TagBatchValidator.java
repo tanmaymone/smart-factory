@@ -27,7 +27,9 @@ final class TagBatchValidator {
             Double criticalHigh,
             String interlockRuleKey,
             RegistryLifecycle lifecycle,
-            boolean lifecycleExplicit) {}
+            boolean lifecycleExplicit,
+            Boolean critical,
+            boolean criticalExplicit) {}
 
     static List<TagBatchRowError> validate(TagBatchRowInput input, ParsedRowHolder holder) {
         List<TagBatchRowError> errors = new ArrayList<>();
@@ -91,6 +93,7 @@ final class TagBatchValidator {
                 criticalLow,
                 criticalHigh,
                 TagBatchFieldParsers.blankToNull(input.get("interlockRuleKey")),
+                null,
                 null);
         for (RegistryErrorResponse.FieldErrorDetail detail : TagBoundsValidator.collect(boundsProbe)) {
             if ("minValue".equals(detail.field()) && minValue != null && maxValue != null && minValue >= maxValue) {
@@ -104,6 +107,13 @@ final class TagBatchValidator {
         RegistryLifecycle lifecycle = null;
         if (lifecycleExplicit) {
             lifecycle = TagBatchFieldParsers.parseLifecycle(lifecycleRaw, errors);
+        }
+
+        String criticalRaw = input.get("critical");
+        boolean criticalExplicit = criticalRaw != null && !criticalRaw.isBlank();
+        Boolean critical = null;
+        if (criticalExplicit) {
+            critical = TagBatchFieldParsers.parseBoolean(criticalRaw, "critical", errors);
         }
 
         if (errors.isEmpty()
@@ -137,7 +147,9 @@ final class TagBatchValidator {
                     criticalHigh,
                     TagBatchFieldParsers.blankToNull(input.get("interlockRuleKey")),
                     lifecycle,
-                    lifecycleExplicit);
+                    lifecycleExplicit,
+                    critical,
+                    criticalExplicit);
         }
         return errors;
     }

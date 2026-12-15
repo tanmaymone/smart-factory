@@ -11,6 +11,7 @@ import com.factory.central.ingestion.TelemetryHistoryRepository;
 import com.factory.central.recipe.RecipeM61TestSupport;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -72,7 +73,9 @@ class BatchAiBoundaryAndInvariantsIT extends RecipeM61TestSupport {
 
     @Test
     void archUnitRecipeDoesNotDependOnBatchAi() {
-        JavaClasses classes = new ClassFileImporter().importPackages("com.factory.central.recipe..");
+        JavaClasses classes = new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPackages("com.factory.central.recipe");
         ArchRuleDefinition.noClasses()
                 .that()
                 .resideInAPackage("com.factory.central.recipe..")

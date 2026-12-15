@@ -24,4 +24,5 @@ public record TagMappingRequest(
         Double criticalLow,
         Double criticalHigh,
         @Size(max = 128) String interlockRuleKey,
+        Boolean critical,
         RegistryLifecycle lifecycle) {}

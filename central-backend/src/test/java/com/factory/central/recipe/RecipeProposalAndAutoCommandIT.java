@@ -20,6 +20,7 @@ import com.factory.central.recipe.signal.BatchSignalEngine;
 import com.factory.central.registry.LineRepository;
 import com.factory.central.registry.RegistryLifecycle;
 import com.factory.central.registry.SiteRepository;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.Instant;
@@ -498,6 +499,159 @@ class RecipeProposalAndAutoCommandIT extends RecipeM63TestSupport {
                                     batchUuid));
         }
         assertV17AppendOnlyTriggers(jdbc, batchUuid, UUID.fromString(ruleId));
+    }
+
+    @Test
+    @Tag("SF-CRIT-03")
+    void criticalProposalStaysPendingUntilApprovalClaimsProposal() throws Exception {
+        markReactorSpCritical(true);
+        try {
+            seedReactorSpInletInterlock(jdbc);
+            latestTagCache.put(LatestTagState.initial(
+                    "INDORE",
+                    "LINE-01",
+                    "VALVE_101_POS",
+                    52.0,
+                    "GOOD",
+                    Instant.now(),
+                    com.factory.central.cache.AlarmSeverity.NONE,
+                    null));
+            ApprovedRecipeContext recipe = createApprovedRecipeWithPhase(adminMvc, admin2Mvc, objectMapper);
+            addRule(
+                    adminMvc,
+                    recipe.versionId(),
+                    recipe.phaseId(),
+                    proposeRuleBody("propose-critical-sp", 300));
+            approveVersion(admin2Mvc, recipe.versionId());
+            String batchId = startRunningBatch(
+                    operatorMvc, objectMapper, recipe.versionId(), "M63-CRIT-PROP", batchSignalEngine);
+            UUID batchUuid = UUID.fromString(batchId);
+            Instant now = Instant.now();
+            ingestTemp(adminMvc, objectMapper, 65.0, "GOOD", now, now);
+            ingestTemp(adminMvc, objectMapper, 65.5, "GOOD", now.plusSeconds(1), now.plusSeconds(1));
+            await().atMost(Duration.ofSeconds(20))
+                    .until(() -> countProposals(jdbc, batchUuid, "PENDING") == 1);
+
+            UUID proposalId = jdbc.queryForObject(
+                    "SELECT id FROM recipe_command_proposal WHERE batch_run_id = ? AND status = 'PENDING'",
+                    UUID.class,
+                    batchUuid);
+            long auditBefore = countAuditLogs(jdbc);
+
+            var staged = operatorMvc.perform(post("/api/commands")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(
+                                    """
+                                    {
+                                      "siteId":"INDORE","lineId":"LINE-01","tagCode":"REACTOR_TEMP_SP",
+                                      "targetValue":45.0,
+                                      "reason":"critical proposal apply",
+                                      "proposalId":"%s"
+                                    }
+                                    """
+                                            .formatted(proposalId)))
+                    .andExpect(status().isAccepted())
+                    .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"))
+                    .andExpect(jsonPath("$.approvalRequestId").exists())
+                    .andExpect(jsonPath("$.commandId").doesNotExist())
+                    .andReturn();
+
+            assertThat(jdbc.queryForObject(
+                            "SELECT status FROM recipe_command_proposal WHERE id = ?",
+                            String.class,
+                            proposalId))
+                    .isEqualTo("PENDING");
+            assertThat(jdbc.queryForObject(
+                            "SELECT command_id FROM recipe_command_proposal WHERE id = ?", UUID.class, proposalId))
+                    .isNull();
+            assertThat(countAuditLogs(jdbc)).isEqualTo(auditBefore);
+
+            String approvalId = objectMapper
+                    .readTree(staged.getResponse().getContentAsString())
+                    .get("approvalRequestId")
+                    .asText();
+            seedLiveSp(45.0);
+            latestTagCache.put(LatestTagState.initial(
+                    "INDORE",
+                    "LINE-01",
+                    "VALVE_101_POS",
+                    52.0,
+                    "GOOD",
+                    Instant.now(),
+                    com.factory.central.cache.AlarmSeverity.NONE,
+                    null));
+            supervisorMvc.perform(post("/api/commands/approvals/" + approvalId + "/approve"))
+                    .andExpect(status().isAccepted())
+                    .andExpect(jsonPath("$.commandId").exists())
+                    .andExpect(jsonPath("$.status").value("VALIDATED_DISPATCHED"));
+
+            String proposalStatus = jdbc.queryForObject(
+                    "SELECT status FROM recipe_command_proposal WHERE id = ?", String.class, proposalId);
+            assertThat(proposalStatus).isIn("ACCEPTED", "MODIFIED_ACCEPTED");
+            UUID commandId = jdbc.queryForObject(
+                    "SELECT command_id FROM recipe_command_proposal WHERE id = ?", UUID.class, proposalId);
+            assertThat(commandId).isNotNull();
+            assertThat(jdbc.queryForObject(
+                            "SELECT proposal_id FROM command_audit_logs WHERE command_id = ?",
+                            UUID.class,
+                            commandId))
+                    .isEqualTo(proposalId);
+            assertThat(jdbc.queryForObject(
+                            "SELECT origin_type FROM command_audit_logs WHERE command_id = ?",
+                            String.class,
+                            commandId))
+                    .isEqualTo("RECIPE_PROPOSED");
+            assertThat(countAuditLogs(jdbc)).isEqualTo(auditBefore + 1);
+            assertOriginImmutability(jdbc, commandId);
+        } finally {
+            markReactorSpCritical(false);
+        }
+    }
+
+    private void markReactorSpCritical(boolean critical) throws Exception {
+        JsonNode tags = objectMapper.readTree(adminMvc.perform(get("/api/registry/tags")
+                        .param("siteId", "INDORE")
+                        .param("lineId", "LINE-01"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString());
+        JsonNode sp = null;
+        for (JsonNode tag : tags) {
+            if ("REACTOR_TEMP_SP".equals(tag.get("tagCode").asText())) {
+                sp = tag;
+                break;
+            }
+        }
+        if (sp == null) {
+            throw new AssertionError("REACTOR_TEMP_SP not found");
+        }
+        java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("siteId", sp.get("siteId").asText());
+        body.put("lineId", sp.get("lineId").asText());
+        body.put("tagCode", sp.get("tagCode").asText());
+        body.put("description", sp.get("description").asText());
+        body.put("protocol", sp.get("protocol").asText());
+        body.put("endpointUrl", sp.get("endpointUrl").asText());
+        body.put("externalAddress", sp.get("externalAddress").asText());
+        body.put("dataType", sp.get("dataType").asText());
+        body.put("unit", sp.get("unit").asText());
+        body.put("writable", sp.get("writable").asBoolean());
+        body.put("minValue", sp.get("minValue").asDouble());
+        body.put("maxValue", sp.get("maxValue").asDouble());
+        body.put("deadband", sp.get("deadband").asDouble());
+        body.put("warningLow", sp.get("warningLow").isNull() ? null : sp.get("warningLow").asDouble());
+        body.put("warningHigh", sp.get("warningHigh").isNull() ? null : sp.get("warningHigh").asDouble());
+        body.put("criticalLow", sp.get("criticalLow").isNull() ? null : sp.get("criticalLow").asDouble());
+        body.put("criticalHigh", sp.get("criticalHigh").isNull() ? null : sp.get("criticalHigh").asDouble());
+        body.put("interlockRuleKey", com.factory.central.command.InletValveOpenInterlockRule.KEY);
+        body.put("critical", critical);
+        body.put("lifecycle", sp.get("lifecycle").asText());
+        adminMvc.perform(put("/api/registry/tags/" + sp.get("id").asText())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.critical").value(critical));
     }
 
     private void seedLiveSp(double value) {

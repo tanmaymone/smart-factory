@@ -55,6 +55,15 @@ public final class AccessRoute {
         if ("/api/commands/audit".equals(normalizedPath) && "GET".equals(normalizedMethod)) {
             return Optional.of(new AccessRouteMatch(AccessAction.AUTHENTICATED_READ, Optional.empty()));
         }
+        if (isCommandApprovalsList(normalizedPath) && "GET".equals(normalizedMethod)) {
+            return Optional.of(new AccessRouteMatch(AccessAction.AUTHENTICATED_READ, Optional.empty()));
+        }
+        if (isCommandApprovalDetail(normalizedPath) && "GET".equals(normalizedMethod)) {
+            return Optional.of(new AccessRouteMatch(AccessAction.AUTHENTICATED_READ, Optional.empty()));
+        }
+        if (isCommandApprovalAction(normalizedPath) && "POST".equals(normalizedMethod)) {
+            return Optional.of(new AccessRouteMatch(AccessAction.CRITICAL_WRITE_APPROVE, Optional.empty()));
+        }
         if (isCommandsRoot(normalizedPath) && "POST".equals(normalizedMethod)) {
             return Optional.of(new AccessRouteMatch(AccessAction.COMMAND_WRITE, Optional.empty()));
         }
@@ -103,7 +112,32 @@ public final class AccessRoute {
         if (batch.isPresent()) {
             return Optional.of(new AccessRouteMatch(batch.get(), Optional.empty()));
         }
+        Optional<AccessAction> hmi = classifyHmi(normalizedPath, normalizedMethod);
+        if (hmi.isPresent()) {
+            return Optional.of(new AccessRouteMatch(hmi.get(), Optional.empty()));
+        }
         return Optional.empty();
+    }
+
+    static Optional<AccessAction> classifyHmi(String path, String method) {
+        if (!startsWith(path, "/api/hmi") && !"/api/hmi".equals(path)) {
+            return Optional.empty();
+        }
+        final String versionsPrefix = "/api/hmi/screens/";
+        if ("POST".equals(method) && path.startsWith(versionsPrefix) && path.endsWith("/publish")) {
+            String middle = path.substring(versionsPrefix.length(), path.length() - "/publish".length());
+            int slash = middle.indexOf('/');
+            if (slash > 0 && middle.substring(slash).startsWith("/versions/")) {
+                String afterVersions = middle.substring(slash + "/versions/".length());
+                if (!afterVersions.isEmpty() && !afterVersions.contains("/")) {
+                    return Optional.of(AccessAction.HMI_PUBLISH);
+                }
+            }
+        }
+        if ("GET".equals(method) || "HEAD".equals(method)) {
+            return Optional.of(AccessAction.HMI_READ);
+        }
+        return Optional.of(AccessAction.HMI_WRITE);
     }
 
     static Optional<AccessAction> classifyRecipe(String path, String method) {
@@ -358,6 +392,22 @@ public final class AccessRoute {
 
     private static boolean isCommandsRoot(String path) {
         return "/api/commands".equals(path);
+    }
+
+    private static boolean isCommandApprovalsList(String path) {
+        return "/api/commands/approvals".equals(path);
+    }
+
+    private static boolean isCommandApprovalDetail(String path) {
+        return path != null
+                && path.startsWith("/api/commands/approvals/")
+                && path.substring("/api/commands/approvals/".length()).matches("[0-9a-fA-F\\-]{36}");
+    }
+
+    private static boolean isCommandApprovalAction(String path) {
+        return path != null
+                && path.startsWith("/api/commands/approvals/")
+                && (path.endsWith("/approve") || path.endsWith("/reject"));
     }
 
     private static boolean isOnboardingTemplates(String path) {

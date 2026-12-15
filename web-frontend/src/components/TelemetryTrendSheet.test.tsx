@@ -168,6 +168,7 @@ function makeRow(overrides: Partial<TelemetryRow> = {}): TelemetryRow {
     deadband: 0.5,
     registered: true,
     writable: false,
+    critical: false,
     dataType: "FLOAT",
     minValue: 0,
     maxValue: 200,

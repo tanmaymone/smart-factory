@@ -127,6 +127,23 @@ export function RegistryTagFormFields({
           Writable
         </Label>
       </div>
+      <div className="flex items-start gap-2 sm:col-span-2">
+        <Checkbox
+          id="critical-flag"
+          checked={form.critical ?? false}
+          onCheckedChange={(v) => onPatch("critical", v === true)}
+          disabled={submitting}
+          className="mt-0.5"
+        />
+        <div className="space-y-0.5">
+          <Label htmlFor="critical-flag" className="normal-case tracking-normal">
+            Critical parameter
+          </Label>
+          <p className="text-sm text-muted-foreground">
+            PLC writes wait for a different supervisor or admin to approve.
+          </p>
+        </div>
+      </div>
       <NumberField
         id="min"
         label="Min value"

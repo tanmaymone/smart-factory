@@ -26,6 +26,15 @@ class AccessRouteTest {
 
         assertThat(AccessRoute.classify("POST", "/api/registry/sites")).contains(AccessAction.REGISTRY_WRITE);
         assertThat(AccessRoute.classify("POST", "/api/commands")).contains(AccessAction.COMMAND_WRITE);
+        assertThat(AccessRoute.classify("GET", "/api/commands/approvals")).contains(AccessAction.AUTHENTICATED_READ);
+        assertThat(AccessRoute.classify(
+                        "POST",
+                        "/api/commands/approvals/550e8400-e29b-41d4-a716-446655440000/approve"))
+                .contains(AccessAction.CRITICAL_WRITE_APPROVE);
+        assertThat(AccessRoute.classify(
+                        "POST",
+                        "/api/commands/approvals/550e8400-e29b-41d4-a716-446655440000/reject"))
+                .contains(AccessAction.CRITICAL_WRITE_APPROVE);
         assertThat(AccessRoute.classify("GET", "/api/access/actors")).contains(AccessAction.ACTOR_ADMIN);
         assertThat(AccessRoute.classify("POST", "/api/onboarding/probe")).contains(AccessAction.ONBOARDING_PROBE);
         assertThat(AccessRoute.classify("GET", "/api/onboarding/templates")).contains(AccessAction.AUTHENTICATED_READ);
@@ -75,6 +84,12 @@ class AccessRouteTest {
                 .contains(AccessAction.RECIPE_WRITE);
         assertThat(AccessRoute.classify("POST", "/api/recipes/versions/550e8400-e29b-41d4-a716-446655440000/approve"))
                 .contains(AccessAction.RECIPE_APPROVE);
+        assertThat(AccessRoute.classify("GET", "/api/hmi/screens")).contains(AccessAction.HMI_READ);
+        assertThat(AccessRoute.classify("POST", "/api/hmi/screens")).contains(AccessAction.HMI_WRITE);
+        assertThat(AccessRoute.classify(
+                        "POST",
+                        "/api/hmi/screens/550e8400-e29b-41d4-a716-446655440000/versions/660e8400-e29b-41d4-a716-446655440001/publish"))
+                .contains(AccessAction.HMI_PUBLISH);
         assertThat(AccessRoute.classify("GET", "/api/batch-ai/golden-profiles")).contains(AccessAction.BATCH_AI_READ);
         assertThat(AccessRoute.classify(
                         "POST",

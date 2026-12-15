@@ -80,14 +80,37 @@ docker compose -f docker-compose.edge.yml up -d --build
 
 Edge diagnostics stay on that PC: `http://127.0.0.1:8081/`. The SQLite store-and-forward file is the `edge_buffer` volume.
 
-Laptop demo with both units, Prosys still on the Windows host (`host.docker.internal` from the edge container):
+Laptop demo with both units, Prosys still on the host (`host.docker.internal` from the edge container):
 
 ```powershell
 .\scripts\Generate-DevTls.ps1   # first time only
 docker compose -f docker-compose.dev.yml up -d --build
 ```
 
-Then open **https://localhost** and sign in — details in [USING_THE_APP.md](USING_THE_APP.md). `OPC_UA_ENDPOINT` overrides the simulator URL when Prosys advertises a hostname. From inside a container use `host.docker.internal`, not `localhost`.
+On macOS or Linux, one script runs the suites and then that same dev build:
+
+```bash
+./scripts/dev-test-build-deploy.sh
+```
+
+Docker Desktop must already be running. The script stops on the first failing suite and does not deploy. Order:
+
+| Step | Command | What it covers |
+|------|---------|----------------|
+| 1 | `central-backend/mvnw verify` | Surefire unit tests and Failsafe `*IT` (Testcontainers) |
+| 2 | `plant-edge-service/mvnw test` | Unit tests and `*IT` (Surefire includes `*IT`) |
+| 3 | `npm test` in `web-frontend` | Vitest (`npm ci` first if `node_modules` is missing) |
+| 4 | `scripts/generate-dev-tls.sh` | Only when `infra/certs/caddy.crt`, `infra/certs/ca.crt`, or `infra/mosquitto/passwd` is missing |
+| 5 | `docker compose -f docker-compose.dev.yml up -d --build` | Laptop cloud unit + edge; waits until `https://127.0.0.1/` answers |
+
+Live Prosys groups (`SF-M67-PROSYS` and the edge Prosys probe) assumption-skip when port 53530 is down. That skip is not a failure. A passing Prosys run is still required before production sign-off ([RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md)).
+
+```bash
+./scripts/dev-test-build-deploy.sh --tests-only    # suites only
+./scripts/dev-test-build-deploy.sh --deploy-only   # TLS if needed, then compose up --build
+```
+
+Then open **https://localhost** and sign in — details in [USING_THE_APP.md](USING_THE_APP.md). Edge diagnostics: `http://127.0.0.1:8081/`. `OPC_UA_ENDPOINT` overrides the simulator URL when Prosys advertises a hostname. From inside a container use `host.docker.internal`, not `localhost`.
 
 Stop a unit with the same `-f` file and `down`. Add `-v` only when you mean to drop database or edge-buffer data.
 

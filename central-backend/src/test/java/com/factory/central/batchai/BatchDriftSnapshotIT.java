@@ -118,6 +118,7 @@ class BatchDriftSnapshotIT extends BatchAiM64TestSupport {
         BatchIds running = startRunningBatch(operatorMvc, objectMapper, recipe.recipeVersionId(), "B-M64-DRIFT-RUN");
         seedLiveTags(80.0, 52.0, "GOOD");
         ingestValidReactorSignalSamples();
+        seedLiveTags(81.0, 52.0, "GOOD");
         metricWriter.flushNow();
 
         MvcResult drift = viewerMvc(springMvc, ctx, actorRepository, passwordEncoder)

@@ -15,6 +15,8 @@ import com.factory.central.command.ai.CommandAiSuggestionHook.ClaimResult;
 import com.factory.central.command.ai.CommandAiSuggestionHook.SuggestionClaimedEvent;
 import com.factory.central.stream.CommandUpdateEvent;
 import com.factory.central.stream.CommandStreamSink;
+import com.factory.central.stream.CriticalWriteStreamSink;
+import com.factory.central.stream.CriticalWriteUpdateEvent;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -52,6 +54,10 @@ public class CommandService {
     private final Optional<CommandAiSuggestionHook> aiSuggestionHook;
     private final TransactionTemplate transactionTemplate;
     private final CommandOutcomeNotifier outcomeNotifier;
+    private final CriticalWriteJdbcRepository criticalWriteRepository;
+    private final CriticalWriteIdGenerator criticalWriteIdGenerator;
+    private final CriticalWriteStreamSink criticalWriteStreamSink;
+    private final CommandProperties commandProperties;
 
     public CommandService(
             CommandTagResolver tagResolver,
@@ -68,7 +74,11 @@ public class CommandService {
             ObjectProvider<CommandProposalHook> proposalHook,
             ObjectProvider<CommandAiSuggestionHook> aiSuggestionHook,
             TransactionTemplate transactionTemplate,
-            CommandOutcomeNotifier outcomeNotifier) {
+            CommandOutcomeNotifier outcomeNotifier,
+            CriticalWriteJdbcRepository criticalWriteRepository,
+            CriticalWriteIdGenerator criticalWriteIdGenerator,
+            CriticalWriteStreamSink criticalWriteStreamSink,
+            CommandProperties commandProperties) {
         this.tagResolver = tagResolver;
         this.latestTagCache = latestTagCache;
         this.livenessService = livenessService;
@@ -84,6 +94,10 @@ public class CommandService {
         this.aiSuggestionHook = Optional.ofNullable(aiSuggestionHook.getIfAvailable());
         this.transactionTemplate = transactionTemplate;
         this.outcomeNotifier = outcomeNotifier;
+        this.criticalWriteRepository = criticalWriteRepository;
+        this.criticalWriteIdGenerator = criticalWriteIdGenerator;
+        this.criticalWriteStreamSink = criticalWriteStreamSink;
+        this.commandProperties = commandProperties;
     }
 
     public CommandAcceptedResponse submit(ActorContext actor, CommandRequest request) {
@@ -146,9 +160,13 @@ public class CommandService {
             provenance = CommandProvenance.aiAssisted(aiInspection.batchRunId(), resolved.aiSuggestionId());
         }
 
-        GovernedResult result = executeGoverned(resolved, requestedBy, now, provenance, true);
+        GovernedResult result = executeGoverned(resolved, requestedBy, now, provenance, true, true);
         if (!result.success()) {
             throw result.exception();
+        }
+
+        if (result.tag().isCritical()) {
+            return stageCriticalPending(result, resolved, provenance, now);
         }
 
         if (resolved.proposalId() != null && inspection != null) {
@@ -226,7 +244,16 @@ public class CommandService {
                 request.requestedBy(),
                 request.reason(),
                 null);
-        GovernedResult result = executeGoverned(commandRequest, request.requestedBy(), now, request.provenance(), false);
+        TagMapping autoTag = resolveTag(commandRequest);
+        if (autoTag.isCritical()) {
+            return RecipeCommandExecutionResult.rejected(
+                    null,
+                    null,
+                    CommandErrorCode.CRITICAL_TAG_AUTO_FORBIDDEN,
+                    "Critical tags require human approval before PLC write");
+        }
+        GovernedResult result =
+                executeGoverned(commandRequest, request.requestedBy(), now, request.provenance(), false, true);
         if (!result.success()) {
             UUID commandId = recordRecipeRejection(result);
             return RecipeCommandExecutionResult.rejected(
@@ -338,12 +365,35 @@ public class CommandService {
         return CommandAuditPageResponse.of(items, pageIndex, pageSize, total);
     }
 
+    GovernedResult evaluateGoverned(
+            CommandRequest request,
+            String requestedBy,
+            Instant now,
+            CommandProvenance provenance) {
+        return executeGoverned(request, requestedBy, now, provenance, true, false);
+    }
+
+    boolean publishDispatchedCommand(
+            CommandAuditLog audit,
+            TagMapping tag,
+            String storedValue,
+            String issuedBy,
+            Instant now) {
+        CommandTargetValue.Parsed target = CommandTargetValue.fromStored(tag, storedValue);
+        return publishAndEmit(audit, tag, target, issuedBy, now);
+    }
+
+    void persistAudit(CommandAuditLog audit) {
+        auditWriter.insertFlushing(audit);
+    }
+
     private GovernedResult executeGoverned(
             CommandRequest request,
             String requestedBy,
             Instant now,
             CommandProvenance provenance,
-            boolean allowProposalMismatchOnTagResolve) {
+            boolean allowProposalMismatchOnTagResolve,
+            boolean recordRejections) {
         TagMapping tag;
         try {
             tag = resolveTag(request);
@@ -360,7 +410,7 @@ public class CommandService {
                 .map(state -> state.value() == null ? null : String.valueOf(state.value()))
                 .orElse(null);
 
-        CommandTargetValue.Parsed target;
+        CommandTargetValue.Parsed target = null;
         try {
             if (!livenessService.isLive(tag)) {
                 throw validationEx(
@@ -384,6 +434,19 @@ public class CommandService {
                     latest.map(LatestTagState::nodeWritable).orElse(null));
         } catch (CommandException ex) {
             if (ex.getStatus() == HttpStatus.UNPROCESSABLE_ENTITY) {
+                if (!recordRejections) {
+                    return GovernedResult.failed(
+                            tag,
+                            provenance,
+                            previousValue,
+                            target,
+                            now,
+                            requestedBy,
+                            request.reason(),
+                            request,
+                            CommandStatus.REJECTED_VALIDATION,
+                            ex);
+                }
                 if (provenance.originType() == CommandOriginType.RECIPE_PROPOSED
                         || provenance.originType() == CommandOriginType.AI_ASSISTED) {
                     rejectionRecorder.rejectWithProvenance(
@@ -427,6 +490,19 @@ public class CommandService {
                     HttpStatus.UNPROCESSABLE_ENTITY,
                     null,
                     List.of(new CommandErrorResponse.FieldErrorDetail("interlock", interlock.get())));
+            if (!recordRejections) {
+                return GovernedResult.failed(
+                        tag,
+                        provenance,
+                        previousValue,
+                        target,
+                        now,
+                        requestedBy,
+                        request.reason(),
+                        request,
+                        CommandStatus.REJECTED_INTERLOCK,
+                        ex);
+            }
             if (provenance.originType() == CommandOriginType.RECIPE_PROPOSED
                     || provenance.originType() == CommandOriginType.AI_ASSISTED) {
                 rejectionRecorder.rejectWithProvenance(
@@ -701,7 +777,7 @@ public class CommandService {
         return message == null || message.isBlank() ? ex.getClass().getSimpleName() : message;
     }
 
-    private record GovernedResult(
+    record GovernedResult(
             boolean success,
             TagMapping tag,
             CommandProvenance provenance,
@@ -780,6 +856,62 @@ public class CommandService {
                     now,
                     provenance);
         }
+    }
 
+    private CommandAcceptedResponse stageCriticalPending(
+            GovernedResult result,
+            CommandRequest resolved,
+            CommandProvenance provenance,
+            Instant now) {
+        for (CriticalWriteRow expired : criticalWriteRepository.expirePendingForTag(
+                result.tag().getSiteId(),
+                result.tag().getLineId(),
+                result.tag().getTagCode(),
+                now)) {
+            publishCriticalWriteEvent(expired, CriticalWriteStatus.EXPIRED, now);
+        }
+        UUID id = criticalWriteIdGenerator.newId();
+        Instant expiresAt = now.plusMillis(commandProperties.getCriticalApprovalTtlMs());
+        CriticalWriteRow row = new CriticalWriteRow(
+                id,
+                result.tag().getSiteId(),
+                result.tag().getLineId(),
+                result.tag().getId(),
+                result.tag().getTagCode(),
+                result.target().stored(),
+                result.previousValue(),
+                result.reason().trim(),
+                result.requestedBy(),
+                now,
+                expiresAt,
+                CriticalWriteStatus.PENDING,
+                null,
+                null,
+                null,
+                null,
+                provenance.originType(),
+                provenance.batchRunId(),
+                provenance.recipeRuleId(),
+                provenance.proposalId(),
+                provenance.aiSuggestionId(),
+                resolved.aiSuggestionActionIndex());
+        criticalWriteRepository.insertPending(row);
+        publishCriticalWriteEvent(row, CriticalWriteStatus.PENDING, now);
+        return new CommandAcceptedResponse(null, "PENDING_APPROVAL", id);
+    }
+
+    void publishCriticalWriteEvent(CriticalWriteRow row, CriticalWriteStatus status, Instant occurredAt) {
+        criticalWriteStreamSink.publishCriticalWriteUpdate(new CriticalWriteUpdateEvent(
+                row.id().toString(),
+                row.siteId(),
+                row.lineId(),
+                row.tagCode(),
+                status.asString(),
+                row.requestedValue(),
+                row.requestedBy(),
+                row.reviewedBy(),
+                row.commandId() == null ? null : row.commandId().toString(),
+                row.reviewNote(),
+                occurredAt));
     }
 }

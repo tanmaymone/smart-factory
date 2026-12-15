@@ -11,6 +11,30 @@ final class CommandTargetValue {
 
     record Parsed(Object value, String stored) {}
 
+    static Parsed fromStored(TagMapping tag, String stored) {
+        if (stored == null || stored.isBlank()) {
+            throw invalid("requested value is required", "targetValue", "must not be blank");
+        }
+        return switch (tag.getDataType()) {
+            case FLOAT -> {
+                double value = Double.parseDouble(stored);
+                if (!Double.isFinite(value)) {
+                    throw invalid("targetValue must be a finite number", "targetValue", "must be finite");
+                }
+                yield new Parsed(value, stored);
+            }
+            case INT -> {
+                long value = Long.parseLong(stored);
+                yield new Parsed(value, stored);
+            }
+            case BOOLEAN -> {
+                boolean value = Boolean.parseBoolean(stored);
+                yield new Parsed(value, stored);
+            }
+            case STRING -> new Parsed(stored, stored);
+        };
+    }
+
     static Parsed parse(TagMapping tag, JsonNode targetValue) {
         if (targetValue == null || targetValue.isNull()) {
             throw invalid("targetValue is required", "targetValue", "must not be null");

@@ -27,6 +27,7 @@ export function emptyRegistryForm(
     criticalLow: null,
     criticalHigh: null,
     interlockRuleKey: null,
+    critical: false,
     lifecycle: undefined,
   };
 }
@@ -51,6 +52,7 @@ export function tagMappingToRequest(tag: TagMapping): TagMappingRequest {
     criticalLow: tag.criticalLow,
     criticalHigh: tag.criticalHigh,
     interlockRuleKey: tag.interlockRuleKey,
+    critical: tag.critical,
     lifecycle: tag.lifecycle,
   };
 }

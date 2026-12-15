@@ -11,12 +11,17 @@ import com.factory.central.access.AuthTestSupport;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.eclipse.paho.client.mqttv3.MqttClient;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,6 +39,7 @@ import org.testcontainers.utility.MountableFile;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @Tag("SF-M1.4")
 class TelemetryIngestIT {
 
@@ -75,23 +81,27 @@ class TelemetryIngestIT {
     }
 
     @Test
+    @Order(1)
     void httpIngestUpdatesHistoryAlarmsAndSupportsPartialFailures() throws Exception {
+        Instant criticalTs = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        String criticalIso = criticalTs.toString();
         String critical =
                 """
                 {
                   "siteId": "INDORE",
                   "lineId": "LINE-01",
-                  "timestamp": "2026-11-19T12:00:00Z",
+                  "timestamp": "%s",
                   "readings": [
                     {
                       "tagCode": "REACTOR_TEMP_C",
                       "value": 85.0,
                       "quality": "GOOD",
-                      "sourceTimestamp": "2026-11-19T17:30:00+05:30"
+                      "sourceTimestamp": "%s"
                     }
                   ]
                 }
-                """;
+                """
+                        .formatted(criticalIso, criticalIso);
         mockMvc.perform(post("/api/telemetry/ingest")
                         .cookie(adminCookie)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -114,8 +124,8 @@ class TelemetryIngestIT {
                                 .param("siteId", "INDORE")
                                 .param("lineId", "LINE-01")
                                 .param("tagCode", "REACTOR_TEMP_C")
-                                .param("from", "2026-11-19T11:59:59Z")
-                                .param("to", "2026-11-19T12:00:00Z"))
+                                .param("from", criticalTs.minusSeconds(1).toString())
+                                .param("to", criticalTs.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
 
@@ -125,11 +135,34 @@ class TelemetryIngestIT {
                                 .param("siteId", "INDORE")
                                 .param("lineId", "LINE-01")
                                 .param("tagCode", "REACTOR_TEMP_C")
-                                .param("from", "2026-11-19T12:00:00Z")
-                                .param("to", "2026-11-19T12:00:01Z"))
+                                .param("from", criticalTs.toString())
+                                .param("to", criticalTs.plusSeconds(1).toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].numericValue").value(85.0))
-                .andExpect(jsonPath("$[0].time").value("2026-11-19T12:00:00Z"));
+                .andExpect(jsonPath("$[0].time").value(criticalIso));
+
+        String spreadTagCreate =
+                """
+                {
+                  "siteId": "INDORE",
+                  "lineId": "LINE-01",
+                  "tagCode": "STATS_SPREAD_TAG",
+                  "description": "Stats spread IT",
+                  "protocol": "OPC_UA",
+                  "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer",
+                  "externalAddress": "nsu=http://www.prosysopc.com/OPCUA/SimulationNodes/;i=9001",
+                  "dataType": "FLOAT",
+                  "unit": "",
+                  "writable": false,
+                  "deadband": 0,
+                  "lifecycle": "ACTIVE"
+                }
+                """;
+        mockMvc.perform(post("/api/registry/tags")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(spreadTagCreate))
+                .andExpect(status().isCreated());
 
         String spreadBatch =
                 """
@@ -192,17 +225,25 @@ class TelemetryIngestIT {
                                 .param("interval", "30s"))
                 .andExpect(status().isBadRequest());
 
+        Instant clearTs = criticalTs.plusSeconds(10);
+        String clearIso = clearTs.toString();
         String cleared =
                 """
                 {
                   "siteId": "INDORE",
                   "lineId": "LINE-01",
-                  "tagCode": "REACTOR_TEMP_C",
-                  "value": 50.0,
-                  "quality": "GOOD",
-                  "sourceTimestamp": "2026-11-19T12:01:00Z"
+                  "timestamp": "%s",
+                  "readings": [
+                    {
+                      "tagCode": "REACTOR_TEMP_C",
+                      "value": 50.0,
+                      "quality": "GOOD",
+                      "sourceTimestamp": "%s"
+                    }
+                  ]
                 }
-                """;
+                """
+                        .formatted(clearIso, clearIso);
         mockMvc.perform(post("/api/telemetry/ingest")
                         .cookie(adminCookie)
                         .contentType(MediaType.APPLICATION_JSON).content(cleared))
@@ -215,32 +256,48 @@ class TelemetryIngestIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
 
+        Instant badTs = clearTs.plusSeconds(10);
+        String badIso = badTs.toString();
         String bad =
                 """
                 {
                   "siteId": "INDORE",
                   "lineId": "LINE-01",
-                  "tagCode": "REACTOR_TEMP_C",
-                  "value": 85.0,
-                  "quality": "GOOD",
-                  "sourceTimestamp": "2026-11-19T12:02:00Z"
+                  "timestamp": "%s",
+                  "readings": [
+                    {
+                      "tagCode": "REACTOR_TEMP_C",
+                      "value": 85.0,
+                      "quality": "GOOD",
+                      "sourceTimestamp": "%s"
+                    }
+                  ]
                 }
-                """;
+                """
+                        .formatted(badIso, badIso);
         mockMvc.perform(post("/api/telemetry/ingest")
                         .cookie(adminCookie)
                         .contentType(MediaType.APPLICATION_JSON).content(bad))
                 .andExpect(status().isAccepted());
+        Instant freezeTs = badTs.plusSeconds(10);
+        String freezeIso = freezeTs.toString();
         String freeze =
                 """
                 {
                   "siteId": "INDORE",
                   "lineId": "LINE-01",
-                  "tagCode": "REACTOR_TEMP_C",
-                  "value": 40.0,
-                  "quality": "BAD",
-                  "sourceTimestamp": "2026-11-19T12:03:00Z"
+                  "timestamp": "%s",
+                  "readings": [
+                    {
+                      "tagCode": "REACTOR_TEMP_C",
+                      "value": 40.0,
+                      "quality": "BAD",
+                      "sourceTimestamp": "%s"
+                    }
+                  ]
                 }
-                """;
+                """
+                        .formatted(freezeIso, freezeIso);
         mockMvc.perform(post("/api/telemetry/ingest")
                         .cookie(adminCookie)
                         .contentType(MediaType.APPLICATION_JSON).content(freeze))
@@ -315,25 +372,29 @@ class TelemetryIngestIT {
     }
 
     @Test
+    @Order(2)
     void mqttIngestUpdatesLatestState() throws Exception {
+        Instant mqttTs = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        String mqttIso = mqttTs.toString();
         String payload =
                 """
                 {
                   "messageId": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
                   "siteId": "INDORE",
                   "lineId": "LINE-01",
-                  "timestamp": "2026-11-19T12:00:01.250Z",
+                  "timestamp": "%s",
                   "readings": [
                     {
                       "tagCode": "VALVE_101_POS",
                       "value": 75.5,
                       "dataType": "FLOAT",
                       "quality": "GOOD",
-                      "sourceTimestamp": "2026-11-19T12:00:01.200Z"
+                      "sourceTimestamp": "%s"
                     }
                   ]
                 }
-                """;
+                """
+                        .formatted(mqttIso, mqttIso);
 
         String broker = "tcp://" + mosquitto.getHost() + ":" + mosquitto.getMappedPort(1883);
         try (MqttClient client = new MqttClient(broker, "telemetry-it-publisher-" + UUID.randomUUID())) {
@@ -361,6 +422,7 @@ class TelemetryIngestIT {
     }
 
     @Test
+    @Order(3)
     @Tag("SF-M45")
     void historyStatsExtremaQualityAndBucketCap() throws Exception {
         String extremaBatch =

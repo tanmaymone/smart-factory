@@ -141,6 +141,36 @@ class AccessPolicyTest {
         assertDenied(
                 AccessPolicy.evaluate(AccessAction.BATCH_OPERATE, new ActorResolution.Resolved(admin)),
                 HttpStatus.FORBIDDEN);
+
+        assertThat(AccessPolicy.evaluate(AccessAction.HMI_READ, new ActorResolution.Resolved(viewer)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.HMI_WRITE, new ActorResolution.Resolved(viewer)),
+                HttpStatus.FORBIDDEN);
+        assertThat(AccessPolicy.evaluate(AccessAction.HMI_WRITE, new ActorResolution.Resolved(supervisor)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.HMI_PUBLISH, new ActorResolution.Resolved(supervisor)),
+                HttpStatus.FORBIDDEN);
+        assertThat(AccessPolicy.evaluate(AccessAction.HMI_PUBLISH, new ActorResolution.Resolved(admin)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+    }
+
+    @Test
+    void supervisorAndOnboardingAdminCanApproveCriticalWrites() {
+        ActorContext supervisor = new ActorContext("sup", "Sup", ActorRole.SUPERVISOR);
+        ActorContext admin = new ActorContext("admin", "Admin", ActorRole.ONBOARDING_ADMIN);
+        ActorContext operator = new ActorContext("op", "Op", ActorRole.OPERATOR);
+
+        assertThat(AccessPolicy.evaluate(
+                        AccessAction.CRITICAL_WRITE_APPROVE, new ActorResolution.Resolved(supervisor)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertThat(AccessPolicy.evaluate(
+                        AccessAction.CRITICAL_WRITE_APPROVE, new ActorResolution.Resolved(admin)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.CRITICAL_WRITE_APPROVE, new ActorResolution.Resolved(operator)),
+                HttpStatus.FORBIDDEN);
     }
 
     private static void assertDenied(AccessPolicy.Decision decision, HttpStatus status) {

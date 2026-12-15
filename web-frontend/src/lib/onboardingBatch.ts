@@ -73,6 +73,9 @@ export function buildBatchRows(
       externalAddress: draft.externalAddress.trim(),
     };
     if (existing?.lifecycle) next.lifecycle = existing.lifecycle;
+    if (draft.critical !== undefined) {
+      next.critical = draft.critical;
+    }
     if (activeRowNeedsProbe(existing, next) && !probeCoversDraft(subjects[code], next, context.securityMode)) {
       return { rows: null, error: `Probe ${code} before saving an ACTIVE address change.` };
     }
@@ -101,6 +104,7 @@ function tagToRequest(tag: TagMapping): TagMappingRequest {
     criticalLow: tag.criticalLow,
     criticalHigh: tag.criticalHigh,
     interlockRuleKey: tag.interlockRuleKey,
+    critical: tag.critical,
     lifecycle: tag.lifecycle,
   };
 }

@@ -419,7 +419,19 @@ public class RecipeRuleEvaluatorService {
                             target.stored(),
                             result.status().asString())));
         } else {
-            log(task, rule, RuleExecutionOutcome.AUTO_REJECTED_COMMAND, inputVector, result.message(), result.commandId(), null);
+            if (com.factory.central.command.CommandErrorCode.CRITICAL_TAG_AUTO_FORBIDDEN.equals(
+                    result.errorCode())) {
+                log(task, rule, RuleExecutionOutcome.BLOCKED_CRITICAL_TAG, inputVector, result.message(), null, null);
+            } else {
+                log(
+                        task,
+                        rule,
+                        RuleExecutionOutcome.AUTO_REJECTED_COMMAND,
+                        inputVector,
+                        result.message(),
+                        result.commandId(),
+                        null);
+            }
         }
     }
 

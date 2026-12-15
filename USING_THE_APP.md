@@ -4,11 +4,13 @@ Quick guide after the stack is running. For install order, rejection demos, and 
 
 ## Docker laptop demo (`docker-compose.dev.yml`)
 
-Prerequisites: Docker Desktop, one-time TLS assets from `.\scripts\Generate-DevTls.ps1`, [Prosys OPC UA Simulation Server](https://prosysopc.com/products/opc-ua-simulation-server/) on the Windows host (security **None + Anonymous**).
+Prerequisites: Docker Desktop, one-time TLS assets from `.\scripts\Generate-DevTls.ps1` (or `scripts/generate-dev-tls.sh`), [Prosys OPC UA Simulation Server](https://prosysopc.com/products/opc-ua-simulation-server/) on the host (security **None + Anonymous**).
 
 ```powershell
 docker compose -f docker-compose.dev.yml up -d --build
 ```
+
+To run every automated suite and then build this stack, use `./scripts/dev-test-build-deploy.sh` from the repo root. See [README.md](README.md) § Container deploy for the suite order and `--tests-only` / `--deploy-only`. The script generates dev TLS only when the certs or Mosquitto password file are missing.
 
 ### URLs
 

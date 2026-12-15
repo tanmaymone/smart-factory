@@ -42,7 +42,7 @@ import org.testcontainers.utility.MountableFile;
 class OnboardingTemplateApiIT {
 
     private static final String CSV_HEADER =
-            "siteId,lineId,tagCode,description,protocol,endpointUrl,externalAddress,dataType,unit,writable,minValue,maxValue,deadband,warningLow,warningHigh,criticalLow,criticalHigh,interlockRuleKey,lifecycle";
+            "siteId,lineId,tagCode,description,protocol,endpointUrl,externalAddress,dataType,unit,writable,minValue,maxValue,deadband,warningLow,warningHigh,criticalLow,criticalHigh,interlockRuleKey,critical,lifecycle";
     private static final Pattern NS_NUMERIC = Pattern.compile("^ns=[1-9]");
     private static final int STARTER_TAG_COUNT = 5;
 

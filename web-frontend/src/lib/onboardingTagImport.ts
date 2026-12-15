@@ -5,7 +5,7 @@ const PROTOCOLS: Protocol[] = ["OPC_UA", "S7", "MODBUS_TCP", "BACNET_IP"];
 const DATA_TYPES: TagDataType[] = ["FLOAT", "INT", "BOOLEAN", "STRING"];
 
 export const TAG_BATCH_CSV_HEADER =
-  "siteId,lineId,tagCode,description,protocol,endpointUrl,externalAddress,dataType,unit,writable,minValue,maxValue,deadband,warningLow,warningHigh,criticalLow,criticalHigh,interlockRuleKey,lifecycle";
+  "siteId,lineId,tagCode,description,protocol,endpointUrl,externalAddress,dataType,unit,writable,minValue,maxValue,deadband,warningLow,warningHigh,criticalLow,criticalHigh,interlockRuleKey,critical,lifecycle";
 
 export function parseTagImport(
   raw: string,
@@ -71,8 +71,22 @@ function coerceRow(
     criticalLow: parseOptionalNumber(source.criticalLow),
     criticalHigh: parseOptionalNumber(source.criticalHigh),
     interlockRuleKey: nullableText(text("interlockRuleKey")),
+    ...(hasDefined(source, "critical")
+      ? { critical: parseBool(source.critical) }
+      : {}),
     lifecycle: parseLifecycle(text("lifecycle")),
   };
+}
+
+function hasDefined(source: Record<string, unknown>, key: string): boolean {
+  if (!Object.prototype.hasOwnProperty.call(source, key)) {
+    return false;
+  }
+  const value = source[key];
+  if (value == null || value === "") {
+    return false;
+  }
+  return true;
 }
 
 function parseProtocol(value: string): Protocol {

@@ -30,6 +30,7 @@ import {
 } from "@/lib/targetValue";
 import { writeBlock } from "@/lib/writeNodeGuard";
 import type {
+  CommandAcceptedResponse,
   CommandErrorResponse,
   CommandUpdateEvent,
   TelemetryRow,
@@ -83,7 +84,7 @@ export function WriteCommandModal({
   liveRow: TelemetryRow | null;
   lastCommandEvent: CommandUpdateEvent | null;
   provenance?: WriteCommandProvenance | null;
-  onSubmitted?: (commandId: string) => void;
+  onSubmitted?: (response: CommandAcceptedResponse) => void;
   onProvenanceConflict?: (code: string) => void;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -96,6 +97,7 @@ export function WriteCommandModal({
     "idle",
   );
   const [commandId, setCommandId] = useState<string | null>(null);
+  const [approvalRequestId, setApprovalRequestId] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<CommandErrorResponse | null>(null);
 
@@ -120,6 +122,7 @@ export function WriteCommandModal({
     setConfirmed(false);
     setPhase("idle");
     setCommandId(null);
+    setApprovalRequestId(null);
     setStatus(null);
     setError(null);
   }, [open, row, provenance]);
@@ -185,9 +188,10 @@ export function WriteCommandModal({
     });
     if (result.ok) {
       setPhase("accepted");
-      setCommandId(result.response.commandId);
+      setCommandId(result.response.commandId ?? null);
+      setApprovalRequestId(result.response.approvalRequestId ?? null);
       setStatus(result.response.status);
-      onSubmitted?.(result.response.commandId);
+      onSubmitted?.(result.response);
       return;
     }
     setPhase("rejected");
@@ -224,6 +228,11 @@ export function WriteCommandModal({
                   <span className="font-mono text-foreground">{provenance.modelId}</span>
                 </p>
               )}
+            </div>
+          ) : null}
+          {row?.critical ? (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+              Requires approver sign-off before PLC write.
             </div>
           ) : null}
           <WriteSnapshotPanel snapshot={snapshot} liveDrift={liveDrift} />
@@ -263,6 +272,7 @@ export function WriteCommandModal({
           <CommandStatusPanel
             phase={phase}
             commandId={commandId}
+            approvalRequestId={approvalRequestId}
             status={status}
             error={error}
             blockReason={blockReason}
@@ -277,7 +287,11 @@ export function WriteCommandModal({
             onClick={() => void onSubmit()}
             disabled={!ready || phase === "submitting"}
           >
-            {phase === "submitting" ? "Submitting…" : "Submit command"}
+            {phase === "submitting"
+              ? "Submitting…"
+              : row?.critical
+                ? "Request approval"
+                : "Submit command"}
           </Button>
         </DialogFooter>
       </DialogContent>

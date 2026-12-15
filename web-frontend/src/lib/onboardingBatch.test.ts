@@ -23,12 +23,20 @@ function draft(partial: Partial<TagMappingRequest> = {}): TagMappingRequest {
     criticalLow: null,
     criticalHigh: null,
     interlockRuleKey: null,
+    critical: false,
     ...partial,
   };
 }
 
 function existing(partial: Partial<TagMapping>): TagMapping {
-  return { id: "1", ...draft(partial), interlockRuleKey: "SAFE", warningHigh: 80, ...partial };
+  return {
+    id: "1",
+    ...draft(partial),
+    interlockRuleKey: "SAFE",
+    warningHigh: 80,
+    critical: partial.critical ?? false,
+    ...partial,
+  };
 }
 
 const subject: ProbeSubject = {

@@ -30,7 +30,8 @@ final class TagBatchCsvParser {
             "criticalLow",
             "criticalHigh",
             "interlockRuleKey",
-            "lifecycle");
+            "lifecycle",
+            "critical");
 
     private TagBatchCsvParser() {}
 

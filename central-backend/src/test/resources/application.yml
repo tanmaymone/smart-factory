@@ -3,3 +3,33 @@
 app:
   registry:
     seed-enabled: true
+
+# Prod sets open-in-view false (see main application.yml). Keep parity so SF-M65 Hikari IT
+# proves LLM calls do not pin pool connections via OSIV.
+spring:
+  jpa:
+    open-in-view: false
+
+# Spring Boot's test MetricsExportContextCustomizer disables metric exporters unless defaults
+# are re-enabled. Mirror prod loopback exposure (health,info,prometheus) here only — prod
+# management.endpoints.web.exposure in src/main/resources/application.yml is unchanged.
+management:
+  defaults:
+    metrics:
+      export:
+        enabled: true
+  simple:
+    metrics:
+      export:
+        enabled: false
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("SF-REG-DELETE")
 @ExtendWith(MockitoExtension.class)
@@ -57,6 +58,17 @@ class RegistryScopeDeleteServiceTest {
 
     private RegistryScopeDeleteService service;
 
+    private static TransactionTemplate passthroughTemplate() {
+        TransactionTemplate template = org.mockito.Mockito.mock(TransactionTemplate.class);
+        lenient()
+                .when(template.execute(org.mockito.Mockito.any()))
+                .thenAnswer(inv -> {
+                    org.springframework.transaction.support.TransactionCallback<?> cb = inv.getArgument(0);
+                    return cb.doInTransaction(null);
+                });
+        return template;
+    }
+
     @BeforeEach
     void setUp() {
         service = new RegistryScopeDeleteService(
@@ -69,6 +81,7 @@ class RegistryScopeDeleteServiceTest {
                 edgeHealthCache,
                 new StalenessProperties(),
                 logbookRetentionGuard,
+                passthroughTemplate(),
                 java.time.Clock.systemUTC());
     }
 
@@ -134,6 +147,7 @@ class RegistryScopeDeleteServiceTest {
                 edgeHealthCache,
                 new StalenessProperties(),
                 logbookRetentionGuard,
+                passthroughTemplate(),
                 Clock.fixed(now, ZoneOffset.UTC));
 
         Site indore = new Site("INDORE", "Indore", "UTC", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE, null, null);
