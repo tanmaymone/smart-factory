@@ -60,6 +60,17 @@ public class TelemetryController {
                 .toList();
     }
 
+    @GetMapping("/history/stats")
+    public TelemetryHistoryStatsResponse historyStats(
+            @RequestParam String siteId,
+            @RequestParam String lineId,
+            @RequestParam String tagCode,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam String interval) {
+        return queryService.historyStats(siteId, lineId, tagCode, from, to, interval);
+    }
+
     @GetMapping("/alarms")
     public List<LatestTagStateResponse> alarms(
             @RequestParam(required = false) String siteId, @RequestParam(required = false) String lineId) {

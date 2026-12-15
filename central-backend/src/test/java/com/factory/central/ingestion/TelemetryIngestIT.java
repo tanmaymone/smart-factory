@@ -131,6 +131,67 @@ class TelemetryIngestIT {
                 .andExpect(jsonPath("$[0].numericValue").value(85.0))
                 .andExpect(jsonPath("$[0].time").value("2026-11-19T12:00:00Z"));
 
+        String spreadBatch =
+                """
+                {
+                  "siteId": "INDORE",
+                  "lineId": "LINE-01",
+                  "timestamp": "2026-11-20T10:01:00Z",
+                  "readings": [
+                    {
+                      "tagCode": "STATS_SPREAD_TAG",
+                      "value": 10.0,
+                      "quality": "GOOD",
+                      "sourceTimestamp": "2026-11-20T10:00:00Z"
+                    },
+                    {
+                      "tagCode": "STATS_SPREAD_TAG",
+                      "value": 20.0,
+                      "quality": "GOOD",
+                      "sourceTimestamp": "2026-11-20T10:00:30Z"
+                    },
+                    {
+                      "tagCode": "STATS_SPREAD_TAG",
+                      "value": 30.0,
+                      "quality": "GOOD",
+                      "sourceTimestamp": "2026-11-20T10:01:00Z"
+                    }
+                  ]
+                }
+                """;
+        mockMvc.perform(post("/api/telemetry/ingest")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(spreadBatch))
+                .andExpect(status().isAccepted());
+
+        mockMvc.perform(
+                        get("/api/telemetry/history/stats")
+                                .cookie(adminCookie)
+                                .param("siteId", "INDORE")
+                                .param("lineId", "LINE-01")
+                                .param("tagCode", "STATS_SPREAD_TAG")
+                                .param("from", "2026-11-20T10:00:00Z")
+                                .param("to", "2026-11-20T10:02:00Z")
+                                .param("interval", "1m"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sampleCount").value(3))
+                .andExpect(jsonPath("$.max").value(30.0))
+                .andExpect(jsonPath("$.avg").value(20.0))
+                .andExpect(jsonPath("$.stdDev").value(10.0))
+                .andExpect(jsonPath("$.buckets.length()").value(2));
+
+        mockMvc.perform(
+                        get("/api/telemetry/history/stats")
+                                .cookie(adminCookie)
+                                .param("siteId", "INDORE")
+                                .param("lineId", "LINE-01")
+                                .param("tagCode", "STATS_SPREAD_TAG")
+                                .param("from", "2026-11-20T10:00:00Z")
+                                .param("to", "2026-11-20T10:02:00Z")
+                                .param("interval", "30s"))
+                .andExpect(status().isBadRequest());
+
         String cleared =
                 """
                 {

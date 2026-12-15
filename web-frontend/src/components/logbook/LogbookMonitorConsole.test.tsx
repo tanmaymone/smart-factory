@@ -169,9 +169,24 @@ describe("SF-M55 monitor console", () => {
         return {
           ok: true,
           json: async () => ({
-            points: [
-              { recordedAt: "2026-01-01T10:00:00.000Z", valueNumeric: 4 },
-              { recordedAt: "2026-01-01T11:00:00.000Z", valueNumeric: 5 },
+            points: [],
+            interval: "1h",
+            summary: { sampleCount: 2, max: 5, avg: 4.5, stdDev: 0.5 },
+            buckets: [
+              {
+                time: "2026-01-01T10:00:00.000Z",
+                sampleCount: 1,
+                max: 4,
+                avg: 4,
+                stdDev: null,
+              },
+              {
+                time: "2026-01-01T11:00:00.000Z",
+                sampleCount: 1,
+                max: 5,
+                avg: 5,
+                stdDev: null,
+              },
             ],
           }),
         };
@@ -211,8 +226,12 @@ describe("SF-M55 monitor console", () => {
     const trendButtons = screen.getAllByRole("button", { name: "Trend" });
     await user.click(trendButtons[0]!);
     await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/api/logbook/readings/series"), expect.anything()),
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringMatching(/\/api\/logbook\/readings\/series.*interval=/),
+        expect.anything(),
+      ),
     );
+    expect(screen.queryByText(/GET \/api\//)).not.toBeInTheDocument();
   });
 
   it("shows non-mutating correction modal for OPERATOR only", async () => {

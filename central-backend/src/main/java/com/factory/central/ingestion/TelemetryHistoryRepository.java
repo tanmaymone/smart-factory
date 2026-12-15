@@ -1,5 +1,8 @@
 package com.factory.central.ingestion;
 
+import com.factory.central.trend.NumericSeriesBucket;
+import com.factory.central.trend.NumericSeriesSummary;
+import com.factory.central.trend.TrendInterval;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -29,6 +32,39 @@ public class TelemetryHistoryRepository {
               AND time < ?
             ORDER BY time DESC
             LIMIT ?
+            """;
+
+    private static final String STATS_SUMMARY_SQL =
+            """
+            SELECT COUNT(*)::int AS sample_count,
+                   MAX(numeric_value) AS max_val,
+                   AVG(numeric_value) AS avg_val,
+                   STDDEV_SAMP(numeric_value) AS std_dev
+            FROM telemetry_history
+            WHERE site_id = ?
+              AND line_id = ?
+              AND tag_code = ?
+              AND time >= ?
+              AND time < ?
+              AND numeric_value IS NOT NULL
+            """;
+
+    private static final String STATS_BUCKETS_SQL =
+            """
+            SELECT time_bucket(?::interval, time) AS bucket_time,
+                   COUNT(*)::int AS sample_count,
+                   MAX(numeric_value) AS max_val,
+                   AVG(numeric_value) AS avg_val,
+                   STDDEV_SAMP(numeric_value) AS std_dev
+            FROM telemetry_history
+            WHERE site_id = ?
+              AND line_id = ?
+              AND tag_code = ?
+              AND time >= ?
+              AND time < ?
+              AND numeric_value IS NOT NULL
+            GROUP BY bucket_time
+            ORDER BY bucket_time ASC
             """;
 
     private static final String LATEST_PER_TAG_SQL =
@@ -82,6 +118,50 @@ public class TelemetryHistoryRepository {
                 OffsetDateTime.ofInstant(from, ZoneOffset.UTC),
                 OffsetDateTime.ofInstant(to, ZoneOffset.UTC),
                 limit);
+    }
+
+    public NumericSeriesSummary findNumericSummary(
+            String siteId, String lineId, String tagCode, Instant from, Instant to) {
+        List<NumericSeriesSummary> rows = jdbcTemplate.query(
+                STATS_SUMMARY_SQL,
+                (rs, rowNum) -> new NumericSeriesSummary(
+                        rs.getInt("sample_count"),
+                        toDouble(rs.getObject("max_val")),
+                        toDouble(rs.getObject("avg_val")),
+                        toDouble(rs.getObject("std_dev"))),
+                siteId,
+                lineId,
+                tagCode,
+                OffsetDateTime.ofInstant(from, ZoneOffset.UTC),
+                OffsetDateTime.ofInstant(to, ZoneOffset.UTC));
+        return rows.isEmpty() ? new NumericSeriesSummary(0, null, null, null) : rows.get(0);
+    }
+
+    public List<NumericSeriesBucket> findNumericBuckets(
+            String siteId,
+            String lineId,
+            String tagCode,
+            Instant from,
+            Instant to,
+            TrendInterval interval) {
+        return jdbcTemplate.query(
+                STATS_BUCKETS_SQL,
+                (rs, rowNum) -> new NumericSeriesBucket(
+                        rs.getTimestamp("bucket_time").toInstant(),
+                        rs.getInt("sample_count"),
+                        toDouble(rs.getObject("max_val")),
+                        toDouble(rs.getObject("avg_val")),
+                        toDouble(rs.getObject("std_dev"))),
+                interval.postgresInterval(),
+                siteId,
+                lineId,
+                tagCode,
+                OffsetDateTime.ofInstant(from, ZoneOffset.UTC),
+                OffsetDateTime.ofInstant(to, ZoneOffset.UTC));
+    }
+
+    private static Double toDouble(Object value) {
+        return value == null ? null : ((Number) value).doubleValue();
     }
 
     /** Latest persisted sample per tag in a site/line scope (post-restart cache warm-up). */

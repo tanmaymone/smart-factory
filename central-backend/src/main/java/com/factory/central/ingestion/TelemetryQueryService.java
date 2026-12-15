@@ -10,6 +10,11 @@ import com.factory.central.cache.LatestTagState;
 import com.factory.central.cache.StalenessProperties;
 import com.factory.central.cache.TagFreshness;
 import com.factory.central.registry.RegistryLivenessService;
+import com.factory.central.trend.NumericSeriesBucket;
+import com.factory.central.trend.NumericSeriesSummary;
+import com.factory.central.trend.TrendInterval;
+import com.factory.central.trend.TrendIntervalException;
+import com.factory.central.trend.TrendIntervalParser;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -134,6 +139,35 @@ public class TelemetryQueryService {
 
     public List<TelemetryHistoryRow> history(
             String siteId, String lineId, String tagCode, String fromRaw, String toRaw, Integer limitRaw) {
+        HistoryWindow window = resolveHistoryWindow(siteId, lineId, tagCode, fromRaw, toRaw);
+        int limit = limitRaw == null ? DEFAULT_LIMIT : limitRaw;
+        if (limit < 1 || limit > MAX_LIMIT) {
+            throw new IngestionException(
+                    IngestionErrorCode.INVALID_PARAMETER,
+                    "limit must be between 1 and " + MAX_LIMIT,
+                    HttpStatus.BAD_REQUEST,
+                    List.of(new IngestReadingError.FieldErrorDetail(
+                            "limit", "must be between 1 and " + MAX_LIMIT)));
+        }
+
+        return historyRepository.findHistory(siteId, lineId, tagCode, window.from(), window.to(), limit);
+    }
+
+    public TelemetryHistoryStatsResponse historyStats(
+            String siteId, String lineId, String tagCode, String fromRaw, String toRaw, String intervalRaw) {
+        HistoryWindow window = resolveHistoryWindow(siteId, lineId, tagCode, fromRaw, toRaw);
+        TrendInterval interval = parseTrendInterval(intervalRaw);
+        interval.assertBucketCap(window.from(), window.to());
+        NumericSeriesSummary summary =
+                historyRepository.findNumericSummary(siteId, lineId, tagCode, window.from(), window.to());
+        List<NumericSeriesBucket> buckets = historyRepository.findNumericBuckets(
+                siteId, lineId, tagCode, window.from(), window.to(), interval);
+        return TelemetryHistoryStatsResponse.of(
+                window.from(), window.to(), interval.token(), summary, buckets);
+    }
+
+    private HistoryWindow resolveHistoryWindow(
+            String siteId, String lineId, String tagCode, String fromRaw, String toRaw) {
         if (siteId == null
                 || siteId.isBlank()
                 || lineId == null
@@ -172,19 +206,22 @@ public class TelemetryQueryService {
                     HttpStatus.BAD_REQUEST,
                     List.of(new IngestReadingError.FieldErrorDetail("from", "must be before to")));
         }
+        return new HistoryWindow(from, to);
+    }
 
-        int limit = limitRaw == null ? DEFAULT_LIMIT : limitRaw;
-        if (limit < 1 || limit > MAX_LIMIT) {
+    private static TrendInterval parseTrendInterval(String intervalRaw) {
+        try {
+            return TrendIntervalParser.parseRequired(intervalRaw);
+        } catch (TrendIntervalException ex) {
             throw new IngestionException(
                     IngestionErrorCode.INVALID_PARAMETER,
-                    "limit must be between 1 and " + MAX_LIMIT,
+                    ex.getMessage(),
                     HttpStatus.BAD_REQUEST,
-                    List.of(new IngestReadingError.FieldErrorDetail(
-                            "limit", "must be between 1 and " + MAX_LIMIT)));
+                    List.of(new IngestReadingError.FieldErrorDetail(ex.field(), ex.getMessage())));
         }
-
-        return historyRepository.findHistory(siteId, lineId, tagCode, from, to, limit);
     }
+
+    private record HistoryWindow(Instant from, Instant to) {}
 
     private Optional<Instant> parseQueryInstant(String raw, String field) {
         if (raw == null || raw.isBlank()) {

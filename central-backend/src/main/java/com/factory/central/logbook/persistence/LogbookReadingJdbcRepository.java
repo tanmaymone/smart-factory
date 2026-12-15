@@ -1,7 +1,10 @@
 package com.factory.central.logbook.persistence;
 
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingHistoryPageResponse.ReadingHistoryItem;
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesStatsBucket;
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesStatsSummary;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesResponse.ReadingSeriesPoint;
+import com.factory.central.trend.TrendInterval;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -155,6 +158,76 @@ public class LogbookReadingJdbcRepository {
                         rs.getTimestamp("recorded_at").toInstant(),
                         rs.getDouble("value_numeric"),
                         rs.getString("recorded_by")));
+    }
+
+    public ReadingSeriesStatsSummary findSeriesNumericSummary(
+            UUID equipmentId, UUID parameterId, Instant from, Instant to) {
+        String sql =
+                """
+                SELECT COUNT(*)::int AS sample_count,
+                       MAX(r.value_numeric) AS max_val,
+                       AVG(r.value_numeric) AS avg_val,
+                       STDDEV_SAMP(r.value_numeric) AS std_dev
+                  FROM logbook_reading r
+                 WHERE r.equipment_id = :equipmentId
+                   AND r.parameter_id = :parameterId
+                   AND r.value_numeric IS NOT NULL
+                   AND r.recorded_at >= :from
+                   AND r.recorded_at < :to
+                """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("equipmentId", equipmentId)
+                .addValue("parameterId", parameterId)
+                .addValue("from", Timestamp.from(from))
+                .addValue("to", Timestamp.from(to));
+        List<ReadingSeriesStatsSummary> rows = jdbcTemplate.query(
+                sql,
+                params,
+                (rs, rowNum) -> new ReadingSeriesStatsSummary(
+                        rs.getInt("sample_count"),
+                        toDouble(rs.getObject("max_val")),
+                        toDouble(rs.getObject("avg_val")),
+                        toDouble(rs.getObject("std_dev"))));
+        return rows.isEmpty() ? new ReadingSeriesStatsSummary(0, null, null, null) : rows.get(0);
+    }
+
+    public List<ReadingSeriesStatsBucket> findSeriesNumericBuckets(
+            UUID equipmentId, UUID parameterId, Instant from, Instant to, TrendInterval interval) {
+        String sql =
+                """
+                SELECT time_bucket(CAST(:bucketWidth AS interval), r.recorded_at) AS bucket_time,
+                       COUNT(*)::int AS sample_count,
+                       MAX(r.value_numeric) AS max_val,
+                       AVG(r.value_numeric) AS avg_val,
+                       STDDEV_SAMP(r.value_numeric) AS std_dev
+                  FROM logbook_reading r
+                 WHERE r.equipment_id = :equipmentId
+                   AND r.parameter_id = :parameterId
+                   AND r.value_numeric IS NOT NULL
+                   AND r.recorded_at >= :from
+                   AND r.recorded_at < :to
+                 GROUP BY bucket_time
+                 ORDER BY bucket_time ASC
+                """;
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("equipmentId", equipmentId)
+                .addValue("parameterId", parameterId)
+                .addValue("bucketWidth", interval.postgresInterval())
+                .addValue("from", Timestamp.from(from))
+                .addValue("to", Timestamp.from(to));
+        return jdbcTemplate.query(
+                sql,
+                params,
+                (rs, rowNum) -> new ReadingSeriesStatsBucket(
+                        rs.getTimestamp("bucket_time").toInstant(),
+                        rs.getInt("sample_count"),
+                        toDouble(rs.getObject("max_val")),
+                        toDouble(rs.getObject("avg_val")),
+                        toDouble(rs.getObject("std_dev"))));
+    }
+
+    private static Double toDouble(Object value) {
+        return value == null ? null : ((Number) value).doubleValue();
     }
 
     private static void appendHistoryFilters(

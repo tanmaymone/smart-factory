@@ -76,6 +76,11 @@ public final class LogbookReadingDtos {
                 String correctionRequestStatus) {}
     }
 
+    public record ReadingSeriesStatsSummary(int sampleCount, Double max, Double avg, Double stdDev) {}
+
+    public record ReadingSeriesStatsBucket(
+            Instant time, int sampleCount, Double max, Double avg, Double stdDev) {}
+
     public record ReadingSeriesResponse(
             UUID equipmentId,
             String equipmentBusinessId,
@@ -86,7 +91,10 @@ public final class LogbookReadingDtos {
             Double maxValue,
             int limit,
             boolean truncated,
-            List<ReadingSeriesPoint> points) {
+            List<ReadingSeriesPoint> points,
+            String interval,
+            ReadingSeriesStatsSummary summary,
+            List<ReadingSeriesStatsBucket> buckets) {
 
         public record ReadingSeriesPoint(
                 UUID readingId, Instant recordedAt, double valueNumeric, String recordedBy) {}

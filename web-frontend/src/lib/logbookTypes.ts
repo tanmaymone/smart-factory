@@ -281,6 +281,21 @@ export type ReadingSeriesPoint = {
   recordedBy: string;
 };
 
+export type ReadingSeriesStatsSummary = {
+  sampleCount: number;
+  max: number | null;
+  avg: number | null;
+  stdDev: number | null;
+};
+
+export type ReadingSeriesStatsBucket = {
+  time: string;
+  sampleCount: number;
+  max: number | null;
+  avg: number | null;
+  stdDev: number | null;
+};
+
 export type ReadingSeriesResponse = {
   equipmentId: string;
   equipmentBusinessId: string;
@@ -292,6 +307,9 @@ export type ReadingSeriesResponse = {
   limit: number;
   truncated: boolean;
   points: ReadingSeriesPoint[];
+  interval: string | null;
+  summary: ReadingSeriesStatsSummary | null;
+  buckets: ReadingSeriesStatsBucket[] | null;
 };
 
 export type QrScanGrantRecord = {

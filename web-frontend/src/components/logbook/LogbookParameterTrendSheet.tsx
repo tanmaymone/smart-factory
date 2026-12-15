@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -8,37 +8,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ParameterTrendBucketList } from "@/components/trend/ParameterTrendBucketList";
+import { ParameterTrendChart } from "@/components/trend/ParameterTrendChart";
+import { ParameterTrendSummary } from "@/components/trend/ParameterTrendSummary";
+import { ParameterTrendWindowControls } from "@/components/trend/ParameterTrendWindowControls";
 import { fetchReadingSeries } from "@/lib/logbookApi";
+import { trendStatsFromReadingSeries } from "@/lib/logbookTrendStats";
 import type { MonitorEquipmentItem, MonitorParameterLatest } from "@/lib/logbookTypes";
-import { formatTimestamp } from "@/lib/format";
-
-function Sparkline({ values }: { values: number[] }) {
-  const path = useMemo(() => {
-    if (values.length < 2) return null;
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const span = max - min || 1;
-    const w = 280;
-    const h = 64;
-    const step = w / (values.length - 1);
-    const coords = values.map((v, i) => {
-      const x = i * step;
-      const y = h - ((v - min) / span) * (h - 4) - 2;
-      return `${x},${y}`;
-    });
-    return { points: coords.join(" "), w, h, min, max };
-  }, [values]);
-
-  if (!path) {
-    return <p className="text-sm text-muted-foreground">Not enough numeric points for a trend.</p>;
-  }
-
-  return (
-    <svg viewBox={`0 0 ${path.w} ${path.h}`} className="w-full text-cyan-400" role="img">
-      <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={path.points} />
-    </svg>
-  );
-}
+import type { TrendIntervalToken, TrendStatsPayload } from "@/lib/trendInterval";
+import {
+  datetimeLocalToIso,
+  formatTrendWindowSubtitle,
+  isoToDatetimeLocal,
+} from "@/lib/trendWindow";
 
 export function LogbookParameterTrendSheet({
   open,
@@ -56,12 +38,29 @@ export function LogbookParameterTrendSheet({
   to: string;
 }) {
   const [status, setStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
-  const [points, setPoints] = useState<{ t: string; v: number }[]>([]);
+  const [stats, setStats] = useState<TrendStatsPayload | null>(null);
+  const [fromLocal, setFromLocal] = useState(() => isoToDatetimeLocal(from));
+  const [toLocal, setToLocal] = useState(() => isoToDatetimeLocal(to));
+  const [interval, setInterval] = useState<TrendIntervalToken>("1h");
+  const [windowIso, setWindowIso] = useState({ from, to });
+
+  useEffect(() => {
+    setFromLocal(isoToDatetimeLocal(from));
+    setToLocal(isoToDatetimeLocal(to));
+    setWindowIso({ from, to });
+  }, [from, to]);
 
   useEffect(() => {
     if (!open || !equipment || !parameter || parameter.unregistered || !parameter.parameterId) {
       setStatus("idle");
-      setPoints([]);
+      setStats(null);
+      return;
+    }
+    const fromIso = datetimeLocalToIso(fromLocal) || windowIso.from;
+    const toIso = datetimeLocalToIso(toLocal) || windowIso.to;
+    if (!fromIso || !toIso || new Date(fromIso).getTime() >= new Date(toIso).getTime()) {
+      setStatus("error");
+      setStats(null);
       return;
     }
     const controller = new AbortController();
@@ -71,22 +70,26 @@ export function LogbookParameterTrendSheet({
       {
         qrToken: equipment.qrToken,
         parameterId,
-        from,
-        to,
+        from: fromIso,
+        to: toIso,
+        interval,
         limit: 500,
       },
       controller.signal,
     )
       .then((series) => {
-        setPoints(series.points.map((p) => ({ t: p.recordedAt, v: p.valueNumeric })));
-        setStatus(series.points.length === 0 ? "error" : "ok");
+        setWindowIso({ from: fromIso, to: toIso });
+        const payload = trendStatsFromReadingSeries(fromIso, toIso, series);
+        setStats(payload);
+        const empty =
+          !payload || payload.sampleCount === 0 || payload.buckets.length < 2;
+        setStatus(empty ? "error" : "ok");
       })
       .catch(() => setStatus("error"));
     return () => controller.abort();
-  }, [open, equipment, parameter, from, to]);
+  }, [open, equipment, parameter, fromLocal, toLocal, windowIso.from, windowIso.to, interval]);
 
-  const spark = points.map((p) => p.v);
-  const recent = [...points].reverse().slice(0, 12);
+  const unit = parameter?.unit ?? "";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -96,29 +99,32 @@ export function LogbookParameterTrendSheet({
             {parameter?.parameterName ?? "Parameter trend"}
           </DialogTitle>
           <DialogDescription>
-            {equipment?.businessId ?? ""} · GET /api/logbook/readings/series
+            {equipment?.businessId ? `${equipment.businessId} · ` : ""}
+            {formatTrendWindowSubtitle(windowIso.from, windowIso.to)}
           </DialogDescription>
         </DialogHeader>
-        {status === "loading" ? <p className="text-sm text-muted-foreground">Loading series…</p> : null}
+        <ParameterTrendWindowControls
+          fromLocal={fromLocal}
+          toLocal={toLocal}
+          interval={interval}
+          onFrom={setFromLocal}
+          onTo={setToLocal}
+          onInterval={setInterval}
+        />
+        {status === "loading" ? <p className="text-sm text-muted-foreground">Loading trend…</p> : null}
         {status === "error" ? (
           <p className="text-sm text-amber-400">No numeric points in this window.</p>
         ) : null}
-        {status === "ok" ? (
+        {status === "ok" && stats ? (
           <div className="flex flex-col gap-4">
-            <div className="rounded-md border border-border bg-background/60 p-3">
-              <Sparkline values={spark} />
-            </div>
+            <ParameterTrendSummary stats={stats} unit={unit} />
             <p className="text-xs text-muted-foreground">
-              Bounds {parameter?.minValue ?? "—"} – {parameter?.maxValue ?? "—"} {parameter?.unit ?? ""}
+              Bounds {parameter?.minValue ?? "—"} – {parameter?.maxValue ?? "—"} {unit}
             </p>
-            <ul className="max-h-[50vh] space-y-1 overflow-y-auto text-sm">
-              {recent.map((point) => (
-                <li key={point.t} className="flex justify-between gap-2 font-mono tabular-nums slashed-zero">
-                  <span className="text-muted-foreground">{formatTimestamp(point.t)}</span>
-                  <span className="text-cyan-400">{point.v}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="rounded-md border border-border bg-background/60 p-3">
+              <ParameterTrendChart buckets={stats.buckets} />
+            </div>
+            <ParameterTrendBucketList buckets={stats.buckets} unit={unit} />
           </div>
         ) : null}
       </DialogContent>

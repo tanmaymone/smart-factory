@@ -238,7 +238,14 @@ export async function fetchReadingHistory(
 }
 
 export async function fetchReadingSeries(
-  query: { qrToken: string; parameterId: string; limit?: number; from?: string; to?: string },
+  query: {
+    qrToken: string;
+    parameterId: string;
+    limit?: number;
+    from?: string;
+    to?: string;
+    interval?: string;
+  },
   signal?: AbortSignal,
 ): Promise<ReadingSeriesResponse> {
   const params = new URLSearchParams({
@@ -248,6 +255,7 @@ export async function fetchReadingSeries(
   });
   if (query.from) params.set("from", query.from);
   if (query.to) params.set("to", query.to);
+  if (query.interval) params.set("interval", query.interval);
   const response = await fetch(`/api/logbook/readings/series?${params}`, { ...fetchInit, signal });
   if (!response.ok) {
     throw Object.assign(new Error("Series failed"), {

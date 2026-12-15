@@ -1,8 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { ParameterTrendBucketList } from "@/components/trend/ParameterTrendBucketList";
+import { ParameterTrendChart } from "@/components/trend/ParameterTrendChart";
+import { ParameterTrendSummary } from "@/components/trend/ParameterTrendSummary";
+import { ParameterTrendWindowControls } from "@/components/trend/ParameterTrendWindowControls";
 import { fetchReadingSeries } from "@/lib/logbookApi";
+import { trendStatsFromReadingSeries } from "@/lib/logbookTrendStats";
 import type { EquipmentByQrResponse } from "@/lib/logbookTypes";
+import type { TrendIntervalToken, TrendStatsPayload } from "@/lib/trendInterval";
+import {
+  datetimeLocalToIso,
+  defaultTrendFromIso,
+  defaultTrendToIso,
+  isoToDatetimeLocal,
+} from "@/lib/trendWindow";
 
 export function RoundTrendsTab({
   equipment,
@@ -13,40 +25,37 @@ export function RoundTrendsTab({
 }) {
   const numericParams = equipment.parameters.filter((p) => p.active);
   const [parameterId, setParameterId] = useState(numericParams[0]?.id ?? "");
-  const [points, setPoints] = useState<{ x: number; y: number; t: string }[]>([]);
+  const [stats, setStats] = useState<TrendStatsPayload | null>(null);
+  const [status, setStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
+  const [fromLocal, setFromLocal] = useState(() => isoToDatetimeLocal(defaultTrendFromIso(24 * 7)));
+  const [toLocal, setToLocal] = useState(() => isoToDatetimeLocal(defaultTrendToIso()));
+  const [interval, setInterval] = useState<TrendIntervalToken>("1h");
 
   useEffect(() => {
     if (!parameterId) return;
+    const from = datetimeLocalToIso(fromLocal);
+    const to = datetimeLocalToIso(toLocal);
+    if (!from || !to || new Date(from).getTime() >= new Date(to).getTime()) {
+      setStatus("error");
+      setStats(null);
+      return;
+    }
     const controller = new AbortController();
-    void fetchReadingSeries({ qrToken, parameterId, limit: 500 }, controller.signal).then((series) => {
-      const mapped = series.points.map((p, index) => ({
-        x: index,
-        y: p.valueNumeric,
-        t: p.recordedAt,
-      }));
-      setPoints(mapped);
+    setStatus("loading");
+    void fetchReadingSeries(
+      { qrToken, parameterId, from, to, interval, limit: 500 },
+      controller.signal,
+    ).then((series) => {
+      const payload = trendStatsFromReadingSeries(from, to, series);
+      setStats(payload);
+      const empty = !payload || payload.sampleCount === 0 || payload.buckets.length < 2;
+      setStatus(empty ? "error" : "ok");
     });
     return () => controller.abort();
-  }, [parameterId, qrToken]);
-
-  const path = useMemo(() => {
-    if (points.length < 2) return null;
-    const ys = points.map((p) => p.y);
-    const min = Math.min(...ys);
-    const max = Math.max(...ys);
-    const span = max - min || 1;
-    const w = 280;
-    const h = 80;
-    const step = w / (points.length - 1);
-    const coords = points.map((p, i) => {
-      const x = i * step;
-      const y = h - ((p.y - min) / span) * (h - 4) - 2;
-      return `${x},${y}`;
-    });
-    return { points: coords.join(" "), w, h, min, max };
-  }, [points]);
+  }, [parameterId, qrToken, fromLocal, toLocal, interval]);
 
   const selected = numericParams.find((p) => p.id === parameterId);
+  const unit = selected?.unit ?? "";
 
   return (
     <div className="flex flex-col gap-4">
@@ -64,17 +73,31 @@ export function RoundTrendsTab({
           ))}
         </select>
       </label>
-      {path ? (
-        <svg viewBox={`0 0 ${path.w} ${path.h}`} className="w-full text-cyan-400" role="img">
-          <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={path.points} />
-        </svg>
-      ) : (
+      <ParameterTrendWindowControls
+        fromLocal={fromLocal}
+        toLocal={toLocal}
+        interval={interval}
+        onFrom={setFromLocal}
+        onTo={setToLocal}
+        onInterval={setInterval}
+      />
+      {status === "loading" ? <p className="text-sm text-zinc-400">Loading trend…</p> : null}
+      {status === "error" ? (
         <p className="text-sm text-zinc-400">Not enough numeric points for a trend.</p>
-      )}
-      {selected ? (
-        <p className="text-xs text-zinc-500">
-          Range hint: {selected.minValue ?? "—"} – {selected.maxValue ?? "—"} {selected.unit ?? ""}
-        </p>
+      ) : null}
+      {status === "ok" && stats ? (
+        <>
+          <ParameterTrendSummary stats={stats} unit={unit} />
+          <div className="rounded-sm border border-zinc-700 bg-zinc-950/60 p-3">
+            <ParameterTrendChart buckets={stats.buckets} />
+          </div>
+          {selected ? (
+            <p className="text-xs text-zinc-500">
+              Range hint: {selected.minValue ?? "—"} – {selected.maxValue ?? "—"} {unit}
+            </p>
+          ) : null}
+          <ParameterTrendBucketList buckets={stats.buckets} unit={unit} />
+        </>
       ) : null}
     </div>
   );

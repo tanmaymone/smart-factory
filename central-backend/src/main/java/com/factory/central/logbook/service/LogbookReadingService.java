@@ -19,12 +19,18 @@ import com.factory.central.logbook.persistence.LogbookReadingJdbcRepository;
 import com.factory.central.logbook.persistence.LogbookReadingRepository;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingHistoryPageResponse;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesResponse;
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesStatsBucket;
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesStatsSummary;
+import com.factory.central.trend.TrendInterval;
+import com.factory.central.trend.TrendIntervalException;
+import com.factory.central.trend.TrendIntervalParser;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.SubmitRoundReadingsRequest;
 import com.factory.central.logbook.storage.LogbookObjectStorage.ObjectMetadata;
 import com.factory.central.logbook.storage.LogbookObjectStorage.StoredObject;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.SubmitRoundReadingsResponse;
 import com.factory.central.registry.RegistryLivenessService;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -303,7 +309,8 @@ public class LogbookReadingService {
         return new ReadingHistoryPageResponse(items, page, size, total, totalPages);
     }
 
-    public ReadingSeriesResponse series(UUID qrToken, UUID parameterId, Instant from, Instant to, int limit) {
+    public ReadingSeriesResponse series(
+            UUID qrToken, UUID parameterId, Instant from, Instant to, int limit, String intervalRaw) {
         LogbookEquipment equipment = equipmentRepository
                 .findByQrToken(qrToken)
                 .orElseThrow(() -> new LogbookException(
@@ -317,6 +324,9 @@ public class LogbookReadingService {
                     LogbookErrorCode.PARAMETER_EQUIPMENT_MISMATCH,
                     "Parameter does not belong to target equipment",
                     HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        if (intervalRaw != null && !intervalRaw.isBlank()) {
+            return seriesWithStats(equipment, parameter, from, to, limit, intervalRaw);
         }
         List<ReadingSeriesResponse.ReadingSeriesPoint> points =
                 readingJdbcRepository.findSeriesPoints(equipment.getId(), parameterId, from, to, limit + 1);
@@ -336,8 +346,92 @@ public class LogbookReadingService {
                 parameter.getMaxValue(),
                 limit,
                 truncated,
-                List.copyOf(chronological));
+                List.copyOf(chronological),
+                null,
+                null,
+                null);
     }
+
+    private ReadingSeriesResponse seriesWithStats(
+            LogbookEquipment equipment,
+            LogbookParameter parameter,
+            Instant from,
+            Instant to,
+            int limit,
+            String intervalRaw) {
+        SeriesWindow window = resolveSeriesWindow(from, to);
+        TrendInterval interval = parseTrendInterval(intervalRaw);
+        assertBucketCap(interval, window);
+        ReadingSeriesStatsSummary summary = readingJdbcRepository.findSeriesNumericSummary(
+                equipment.getId(), parameter.getId(), window.from(), window.to());
+        List<ReadingSeriesStatsBucket> buckets = readingJdbcRepository.findSeriesNumericBuckets(
+                equipment.getId(), parameter.getId(), window.from(), window.to(), interval);
+        return new ReadingSeriesResponse(
+                equipment.getId(),
+                equipment.getBusinessId(),
+                parameter.getId(),
+                parameter.getName(),
+                parameter.getUnit(),
+                parameter.getMinValue(),
+                parameter.getMaxValue(),
+                limit,
+                false,
+                List.of(),
+                interval.token(),
+                summary,
+                buckets);
+    }
+
+    private SeriesWindow resolveSeriesWindow(Instant from, Instant to) {
+        Instant resolvedTo;
+        Instant resolvedFrom;
+        if (from == null && to == null) {
+            resolvedTo = clock.instant();
+            resolvedFrom = resolvedTo.minus(Duration.ofDays(7));
+        } else if (from != null && to == null) {
+            resolvedFrom = from;
+            resolvedTo = clock.instant();
+        } else if (from == null) {
+            resolvedTo = to;
+            resolvedFrom = resolvedTo.minus(Duration.ofHours(1));
+        } else {
+            resolvedFrom = from;
+            resolvedTo = to;
+        }
+        if (!resolvedFrom.isBefore(resolvedTo)) {
+            throw new LogbookException(
+                    LogbookErrorCode.INVALID_PARAMETER,
+                    "from must be before to",
+                    HttpStatus.BAD_REQUEST);
+        }
+        return new SeriesWindow(resolvedFrom, resolvedTo);
+    }
+
+    private static TrendInterval parseTrendInterval(String intervalRaw) {
+        try {
+            return TrendIntervalParser.parseRequired(intervalRaw);
+        } catch (TrendIntervalException ex) {
+            throw trendIntervalError(ex);
+        }
+    }
+
+    private static void assertBucketCap(TrendInterval interval, SeriesWindow window) {
+        try {
+            interval.assertBucketCap(window.from(), window.to());
+        } catch (TrendIntervalException ex) {
+            throw trendIntervalError(ex);
+        }
+    }
+
+    private static LogbookException trendIntervalError(TrendIntervalException ex) {
+        return new LogbookException(
+                LogbookErrorCode.INVALID_PARAMETER,
+                ex.getMessage(),
+                HttpStatus.BAD_REQUEST,
+                List.of(new LogbookErrorResponse.FieldErrorDetail(ex.field(), ex.getMessage())));
+    }
+
+    private record SeriesWindow(Instant from, Instant to) {}
 
     private Map<UUID, LogbookParameter> loadParameters(UUID equipmentId) {
         Map<UUID, LogbookParameter> map = new HashMap<>();

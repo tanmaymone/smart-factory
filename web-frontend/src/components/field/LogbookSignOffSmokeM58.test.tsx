@@ -64,7 +64,30 @@ function mockFetch() {
         return new Response(JSON.stringify(historyPage), { status: 200 });
       }
       if (url.includes("/readings/series")) {
-        return new Response(JSON.stringify({ points: [] }), { status: 200 });
+        return new Response(
+          JSON.stringify({
+            points: [],
+            interval: "1h",
+            summary: { sampleCount: 2, max: 10, avg: 9, stdDev: 1 },
+            buckets: [
+              {
+                time: "2026-01-01T09:00:00.000Z",
+                sampleCount: 1,
+                max: 8,
+                avg: 8,
+                stdDev: null,
+              },
+              {
+                time: "2026-01-01T10:00:00.000Z",
+                sampleCount: 1,
+                max: 10,
+                avg: 10,
+                stdDev: null,
+              },
+            ],
+          }),
+          { status: 200 },
+        );
       }
       return new Response("not found", { status: 404 });
     }),

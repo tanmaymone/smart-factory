@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useMemo, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -8,56 +8,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ParameterTrendBucketList } from "@/components/trend/ParameterTrendBucketList";
+import { ParameterTrendChart } from "@/components/trend/ParameterTrendChart";
+import { ParameterTrendSummary } from "@/components/trend/ParameterTrendSummary";
+import { ParameterTrendWindowControls } from "@/components/trend/ParameterTrendWindowControls";
+import { fetchTelemetryHistoryStats } from "@/lib/telemetryHistoryStatsApi";
+import type { TrendIntervalToken, TrendStatsPayload } from "@/lib/trendInterval";
 import {
-  defaultHistoryFromIso,
-  fetchTelemetryHistory,
-  sparklineValues,
-  type TelemetryHistoryPoint,
-} from "@/lib/telemetryHistoryApi";
-import { formatTimestamp, formatValue } from "@/lib/format";
+  datetimeLocalToIso,
+  defaultTrendFromIso,
+  defaultTrendToIso,
+  formatTrendWindowSubtitle,
+  isoToDatetimeLocal,
+} from "@/lib/trendWindow";
 import type { TelemetryRow } from "@/lib/types";
-
-function Sparkline({ values }: { values: number[] }) {
-  const path = useMemo(() => {
-    if (values.length < 2) {
-      return null;
-    }
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const span = max - min || 1;
-    const w = 280;
-    const h = 64;
-    const step = w / (values.length - 1);
-    const coords = values.map((v, i) => {
-      const x = i * step;
-      const y = h - ((v - min) / span) * (h - 4) - 2;
-      return `${x},${y}`;
-    });
-    return { points: coords.join(" "), w, h };
-  }, [values]);
-
-  if (!path) {
-    return (
-      <p className="text-sm text-muted-foreground">Not enough numeric points for a trend.</p>
-    );
-  }
-
-  return (
-    <svg
-      viewBox={`0 0 ${path.w} ${path.h}`}
-      className="w-full text-cyan-400"
-      role="img"
-      aria-label="Telemetry trend sparkline"
-    >
-      <polyline
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        points={path.points}
-      />
-    </svg>
-  );
-}
 
 export function TelemetryTrendSheet({
   open,
@@ -74,14 +38,29 @@ export function TelemetryTrendSheet({
 }) {
   const [status, setStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [message, setMessage] = useState<string | null>(null);
-  const [points, setPoints] = useState<TelemetryHistoryPoint[]>([]);
+  const [stats, setStats] = useState<TrendStatsPayload | null>(null);
+  const [fromIso, setFromIso] = useState(() => defaultTrendFromIso(6));
+  const [toIso, setToIso] = useState(() => defaultTrendToIso());
+  const [fromLocal, setFromLocal] = useState(() => isoToDatetimeLocal(defaultTrendFromIso(6)));
+  const [toLocal, setToLocal] = useState(() => isoToDatetimeLocal(defaultTrendToIso()));
+  const [interval, setInterval] = useState<TrendIntervalToken>("1m");
 
   useEffect(() => {
     if (!open || !row) {
       startTransition(() => {
         setStatus("idle");
         setMessage(null);
-        setPoints([]);
+        setStats(null);
+      });
+      return;
+    }
+    const from = datetimeLocalToIso(fromLocal) || fromIso;
+    const to = datetimeLocalToIso(toLocal) || toIso;
+    if (!from || !to || new Date(from).getTime() >= new Date(to).getTime()) {
+      startTransition(() => {
+        setStatus("error");
+        setMessage("From must be before to.");
+        setStats(null);
       });
       return;
     }
@@ -89,33 +68,28 @@ export function TelemetryTrendSheet({
     startTransition(() => {
       setStatus("loading");
       setMessage(null);
-      setPoints([]);
     });
-    void fetchTelemetryHistory(
-      {
-        siteId,
-        lineId,
-        tagCode: row.tagCode,
-        from: defaultHistoryFromIso(6),
-        limit: 300,
-      },
+    void fetchTelemetryHistoryStats(
+      { siteId, lineId, tagCode: row.tagCode, from, to, interval },
       controller.signal,
     ).then((result) => {
       if (result.ok) {
-        setPoints(result.points);
-        setStatus(result.points.length === 0 ? "error" : "ok");
-        setMessage(result.points.length === 0 ? "No history in the last 6 hours." : null);
+        setFromIso(from);
+        setToIso(to);
+        setStats(result.stats);
+        const empty = result.stats.sampleCount === 0 || result.stats.buckets.length < 2;
+        setStatus(empty ? "error" : "ok");
+        setMessage(empty ? "No numeric history in this window." : null);
       } else {
-        setPoints([]);
+        setStats(null);
         setStatus("error");
         setMessage(result.message);
       }
     });
     return () => controller.abort();
-  }, [open, row, siteId, lineId]);
+  }, [open, row, siteId, lineId, fromLocal, toLocal, interval]);
 
-  const spark = sparklineValues(points);
-  const recent = [...points].reverse().slice(0, 12);
+  const unit = row?.unit ?? "";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -124,37 +98,29 @@ export function TelemetryTrendSheet({
           <DialogTitle className="font-mono tabular-nums">
             {row?.tagCode ?? "Tag trend"}
           </DialogTitle>
-          <DialogDescription>
-            Last 6 hours · GET /api/telemetry/history
-          </DialogDescription>
+          <DialogDescription>{formatTrendWindowSubtitle(fromIso, toIso)}</DialogDescription>
         </DialogHeader>
+        <ParameterTrendWindowControls
+          fromLocal={fromLocal}
+          toLocal={toLocal}
+          interval={interval}
+          onFrom={setFromLocal}
+          onTo={setToLocal}
+          onInterval={setInterval}
+        />
         {status === "loading" ? (
-          <p className="text-sm text-muted-foreground">Loading history…</p>
+          <p className="text-sm text-muted-foreground">Loading trend…</p>
         ) : null}
         {status === "error" && message ? (
           <p className="text-sm text-amber-400">{message}</p>
         ) : null}
-        {status === "ok" ? (
+        {status === "ok" && stats ? (
           <div className="flex flex-col gap-4">
+            <ParameterTrendSummary stats={stats} unit={unit} />
             <div className="rounded-md border border-border bg-background/60 p-3">
-              <Sparkline values={spark} />
+              <ParameterTrendChart buckets={stats.buckets} />
             </div>
-            <ul className="max-h-[50vh] space-y-1 overflow-y-auto text-sm">
-              {recent.map((point) => (
-                <li
-                  key={point.time}
-                  className="flex justify-between gap-2 font-mono tabular-nums text-secondary-foreground"
-                >
-                  <span className="text-muted-foreground">{formatTimestamp(point.time)}</span>
-                  <span className="text-cyan-400">
-                    {formatValue(
-                      point.numericValue ?? point.booleanValue ?? point.stringValue,
-                      row?.unit ?? "",
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <ParameterTrendBucketList buckets={stats.buckets} unit={unit} />
           </div>
         ) : null}
       </DialogContent>

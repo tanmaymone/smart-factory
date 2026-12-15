@@ -298,6 +298,32 @@ class LogbookMonitorAndExportIT {
     }
 
     @Test
+    @Tag("SF-M52")
+    void sfM52ReadingSeriesStatsWithInterval() throws Exception {
+        UUID equipId = equipmentId("INDORE", "LINE-01", "MON-EQ");
+        UUID p1 = parameterId(equipId, "P1");
+        UUID qrToken = jdbcTemplate.queryForObject(
+                "SELECT qr_token FROM logbook_equipment WHERE id = ?", UUID.class, equipId);
+        Instant t0 = Instant.parse("2026-06-01T10:00:00Z");
+        insertReading("INDORE", "LINE-01", equipId, p1, "10", 10.0, "op", t0);
+        insertReading("INDORE", "LINE-01", equipId, p1, "20", 20.0, "op", t0.plusSeconds(30));
+        insertReading("INDORE", "LINE-01", equipId, p1, "30", 30.0, "op", t0.plusSeconds(90));
+
+        supervisorMvc.perform(get("/api/logbook/readings/series")
+                        .param("qrToken", qrToken.toString())
+                        .param("parameterId", p1.toString())
+                        .param("from", t0.toString())
+                        .param("to", t0.plusSeconds(120).toString())
+                        .param("interval", "1m"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.interval").value("1m"))
+                .andExpect(jsonPath("$.summary.sampleCount").value(3))
+                .andExpect(jsonPath("$.summary.max").value(30.0))
+                .andExpect(jsonPath("$.summary.avg").value(20.0))
+                .andExpect(jsonPath("$.buckets.length()").value(2));
+    }
+
+    @Test
     void sfM5504StreamingKeysetPaginationBomAndFormulaNeutralization() throws Exception {
         UUID equipId = equipmentId("INDORE", "LINE-01", "MON-EQ");
         UUID p1 = parameterId(equipId, "P1");

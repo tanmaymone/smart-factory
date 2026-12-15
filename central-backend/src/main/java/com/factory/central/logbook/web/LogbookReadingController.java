@@ -133,9 +133,10 @@ public class LogbookReadingController {
             @RequestParam UUID parameterId,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to,
-            @RequestParam(defaultValue = "500") int limit) {
+            @RequestParam(defaultValue = "500") int limit,
+            @RequestParam(required = false) String interval) {
         int normalizedLimit = Math.min(Math.max(limit, 1), 500);
-        return readingService.series(qrToken, parameterId, from, to, normalizedLimit);
+        return readingService.series(qrToken, parameterId, from, to, normalizedLimit, interval);
     }
 
     private static ResponseEntity<Resource> evidenceResponse(StoredObject stored) {
