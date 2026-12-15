@@ -10,8 +10,6 @@ import com.factory.central.cache.LatestTagState;
 import com.factory.central.cache.StalenessProperties;
 import com.factory.central.cache.TagFreshness;
 import com.factory.central.registry.RegistryLivenessService;
-import com.factory.central.trend.NumericSeriesBucket;
-import com.factory.central.trend.NumericSeriesSummary;
 import com.factory.central.trend.TrendInterval;
 import com.factory.central.trend.TrendIntervalException;
 import com.factory.central.trend.TrendIntervalParser;
@@ -157,10 +155,18 @@ public class TelemetryQueryService {
             String siteId, String lineId, String tagCode, String fromRaw, String toRaw, String intervalRaw) {
         HistoryWindow window = resolveHistoryWindow(siteId, lineId, tagCode, fromRaw, toRaw);
         TrendInterval interval = parseTrendInterval(intervalRaw);
-        interval.assertBucketCap(window.from(), window.to());
-        NumericSeriesSummary summary =
-                historyRepository.findNumericSummary(siteId, lineId, tagCode, window.from(), window.to());
-        List<NumericSeriesBucket> buckets = historyRepository.findNumericBuckets(
+        try {
+            interval.assertBucketCap(window.from(), window.to());
+        } catch (TrendIntervalException ex) {
+            throw new IngestionException(
+                    IngestionErrorCode.INVALID_PARAMETER,
+                    ex.getMessage(),
+                    HttpStatus.BAD_REQUEST,
+                    List.of(new IngestReadingError.FieldErrorDetail(ex.field(), ex.getMessage())));
+        }
+        TelemetrySeriesSummary summary =
+                historyRepository.findTelemetrySummary(siteId, lineId, tagCode, window.from(), window.to());
+        List<TelemetrySeriesBucket> buckets = historyRepository.findTelemetryBuckets(
                 siteId, lineId, tagCode, window.from(), window.to(), interval);
         return TelemetryHistoryStatsResponse.of(
                 window.from(), window.to(), interval.token(), summary, buckets);

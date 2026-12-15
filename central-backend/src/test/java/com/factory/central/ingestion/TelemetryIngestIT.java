@@ -359,4 +359,223 @@ class TelemetryIngestIT {
                         .andExpect(jsonPath("$[0].value").value(75.5))
                         .andExpect(jsonPath("$[0].quality").value("GOOD")));
     }
+
+    @Test
+    @Tag("SF-M45")
+    void historyStatsExtremaQualityAndBucketCap() throws Exception {
+        String extremaBatch =
+                """
+                {
+                  "siteId": "INDORE",
+                  "lineId": "LINE-01",
+                  "timestamp": "2026-12-20T10:01:10Z",
+                  "readings": [
+                    {
+                      "tagCode": "REACTOR_TEMP_C",
+                      "value": 10.0,
+                      "quality": "GOOD",
+                      "sourceTimestamp": "2026-12-20T10:00:00Z"
+                    },
+                    {
+                      "tagCode": "REACTOR_TEMP_C",
+                      "value": 30.0,
+                      "quality": "GOOD",
+                      "sourceTimestamp": "2026-12-20T10:00:10Z"
+                    },
+                    {
+                      "tagCode": "REACTOR_TEMP_C",
+                      "value": 20.0,
+                      "quality": "BAD",
+                      "sourceTimestamp": "2026-12-20T10:00:20Z"
+                    },
+                    {
+                      "tagCode": "REACTOR_TEMP_C",
+                      "value": 40.0,
+                      "quality": "GOOD",
+                      "sourceTimestamp": "2026-12-20T10:01:10Z"
+                    }
+                  ]
+                }
+                """;
+        mockMvc.perform(post("/api/telemetry/ingest")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(extremaBatch))
+                .andExpect(status().isAccepted());
+
+        mockMvc.perform(
+                        get("/api/telemetry/history/stats")
+                                .cookie(adminCookie)
+                                .param("siteId", "INDORE")
+                                .param("lineId", "LINE-01")
+                                .param("tagCode", "REACTOR_TEMP_C")
+                                .param("from", "2026-12-20T10:00:00Z")
+                                .param("to", "2026-12-20T10:02:00Z")
+                                .param("interval", "1m"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sampleCount").value(4))
+                .andExpect(jsonPath("$.min").value(10.0))
+                .andExpect(jsonPath("$.minAt").value("2026-12-20T10:00:00Z"))
+                .andExpect(jsonPath("$.max").value(40.0))
+                .andExpect(jsonPath("$.maxAt").value("2026-12-20T10:01:10Z"))
+                .andExpect(jsonPath("$.avg").value(25.0))
+                .andExpect(jsonPath("$.badQualityCount").value(1))
+                .andExpect(jsonPath("$.max").exists())
+                .andExpect(jsonPath("$.avg").exists())
+                .andExpect(jsonPath("$.stdDev").exists())
+                .andExpect(jsonPath("$.buckets.length()").value(2))
+                .andExpect(jsonPath("$.buckets[0].min").value(10.0))
+                .andExpect(jsonPath("$.buckets[0].max").value(30.0))
+                .andExpect(jsonPath("$.buckets[0].avg").value(20.0))
+                .andExpect(jsonPath("$.buckets[0].sampleCount").value(3))
+                .andExpect(jsonPath("$.buckets[0].badQualityCount").value(1))
+                .andExpect(jsonPath("$.buckets[1].min").value(40.0))
+                .andExpect(jsonPath("$.buckets[1].max").value(40.0))
+                .andExpect(jsonPath("$.buckets[1].avg").value(40.0))
+                .andExpect(jsonPath("$.buckets[1].sampleCount").value(1))
+                .andExpect(jsonPath("$.buckets[1].badQualityCount").value(0));
+
+        mockMvc.perform(
+                        get("/api/telemetry/history")
+                                .cookie(adminCookie)
+                                .param("siteId", "INDORE")
+                                .param("lineId", "LINE-01")
+                                .param("tagCode", "REACTOR_TEMP_C")
+                                .param("from", "2026-12-20T10:00:20Z")
+                                .param("to", "2026-12-20T10:00:21Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].quality").value("BAD"))
+                .andExpect(jsonPath("$[0].numericValue").value(20.0));
+
+        mockMvc.perform(
+                        get("/api/telemetry/history/stats")
+                                .cookie(adminCookie)
+                                .param("siteId", "INDORE")
+                                .param("lineId", "LINE-01")
+                                .param("tagCode", "REACTOR_TEMP_C")
+                                .param("from", "2026-12-20T10:00:00Z")
+                                .param("to", "2026-12-21T02:41:00Z")
+                                .param("interval", "1m"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("interval"));
+
+        String boolTagCreate =
+                """
+                {
+                  "siteId": "INDORE",
+                  "lineId": "LINE-01",
+                  "tagCode": "STATS_BOOL_GOOD",
+                  "description": "BOOL stats IT",
+                  "protocol": "OPC_UA",
+                  "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer",
+                  "externalAddress": "nsu=http://www.prosysopc.com/OPCUA/SimulationNodes/;i=9002",
+                  "dataType": "BOOLEAN",
+                  "unit": "",
+                  "writable": false,
+                  "deadband": 0,
+                  "lifecycle": "ACTIVE"
+                }
+                """;
+        mockMvc.perform(post("/api/registry/tags")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(boolTagCreate))
+                .andExpect(status().isCreated());
+
+        String boolGood =
+                """
+                {
+                  "siteId": "INDORE",
+                  "lineId": "LINE-01",
+                  "timestamp": "2026-12-20T11:00:00Z",
+                  "readings": [
+                    {
+                      "tagCode": "STATS_BOOL_GOOD",
+                      "value": true,
+                      "quality": "GOOD",
+                      "sourceTimestamp": "2026-12-20T11:00:00Z"
+                    }
+                  ]
+                }
+                """;
+        mockMvc.perform(post("/api/telemetry/ingest")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(boolGood))
+                .andExpect(status().isAccepted());
+
+        mockMvc.perform(
+                        get("/api/telemetry/history/stats")
+                                .cookie(adminCookie)
+                                .param("siteId", "INDORE")
+                                .param("lineId", "LINE-01")
+                                .param("tagCode", "STATS_BOOL_GOOD")
+                                .param("from", "2026-12-20T11:00:00Z")
+                                .param("to", "2026-12-20T11:01:00Z")
+                                .param("interval", "1m"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sampleCount").value(0))
+                .andExpect(jsonPath("$.badQualityCount").value(0))
+                .andExpect(jsonPath("$.buckets").isEmpty());
+
+        String boolBadTagCreate =
+                """
+                {
+                  "siteId": "INDORE",
+                  "lineId": "LINE-01",
+                  "tagCode": "STATS_BOOL_BAD",
+                  "description": "BOOL stats IT bad",
+                  "protocol": "OPC_UA",
+                  "endpointUrl": "opc.tcp://localhost:53530/OPCUA/SimulationServer",
+                  "externalAddress": "nsu=http://www.prosysopc.com/OPCUA/SimulationNodes/;i=9003",
+                  "dataType": "BOOLEAN",
+                  "unit": "",
+                  "writable": false,
+                  "deadband": 0,
+                  "lifecycle": "ACTIVE"
+                }
+                """;
+        mockMvc.perform(post("/api/registry/tags")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(boolBadTagCreate))
+                .andExpect(status().isCreated());
+
+        String boolBad =
+                """
+                {
+                  "siteId": "INDORE",
+                  "lineId": "LINE-01",
+                  "timestamp": "2026-12-20T11:01:00Z",
+                  "readings": [
+                    {
+                      "tagCode": "STATS_BOOL_BAD",
+                      "value": false,
+                      "quality": "BAD",
+                      "sourceTimestamp": "2026-12-20T11:01:00Z"
+                    }
+                  ]
+                }
+                """;
+        mockMvc.perform(post("/api/telemetry/ingest")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(boolBad))
+                .andExpect(status().isAccepted());
+
+        mockMvc.perform(
+                        get("/api/telemetry/history/stats")
+                                .cookie(adminCookie)
+                                .param("siteId", "INDORE")
+                                .param("lineId", "LINE-01")
+                                .param("tagCode", "STATS_BOOL_BAD")
+                                .param("from", "2026-12-20T11:01:00Z")
+                                .param("to", "2026-12-20T11:02:00Z")
+                                .param("interval", "1m"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sampleCount").value(0))
+                .andExpect(jsonPath("$.badQualityCount").value(0))
+                .andExpect(jsonPath("$.buckets").isEmpty());
+    }
 }

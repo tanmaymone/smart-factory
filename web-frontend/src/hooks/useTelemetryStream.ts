@@ -68,6 +68,7 @@ export function useTelemetryStream(
   );
   const connectionRef = useRef(0);
   const snapshotRef = useRef(0);
+  const edgeStatusRef = useRef<string | null>(null);
   useEffect(() => {
     const connectionId = nextConnectionId();
     connectionRef.current = connectionId;
@@ -76,6 +77,7 @@ export function useTelemetryStream(
     setRegistry([]);
     setLastCommandEvent(null);
     setLiveEdgeHealth(null);
+    edgeStatusRef.current = null;
 
     const controller = new AbortController();
     const isActiveConnection = () => connectionRef.current === connectionId;
@@ -174,6 +176,21 @@ export function useTelemetryStream(
           return;
         }
         setLiveEdgeHealth((prev) => mergeEdgeHealth(prev, state));
+        const prevStatus = edgeStatusRef.current;
+        edgeStatusRef.current = state.status;
+        const recovered =
+          (state.status === "ONLINE" || state.status === "IDLE") &&
+          prevStatus != null &&
+          prevStatus !== "ONLINE" &&
+          prevStatus !== "IDLE";
+        if (recovered) {
+          void loadSnapshot(controller.signal).catch((error: unknown) => {
+            if (controller.signal.aborted || !isActiveConnection()) {
+              return;
+            }
+            console.warn("snapshot refetch after edge recovery failed", error);
+          });
+        }
       },
     });
 

@@ -228,6 +228,10 @@ public class TelemetryIngestService {
         TagMapping tag = reading.tag();
         Optional<LatestTagState> existing =
                 latestTagCache.get(tag.getSiteId(), tag.getLineId(), tag.getTagCode());
+        if (existing.isPresent() && isOlderSample(reading.timestamp(), existing.get().timestamp())) {
+            // History still ingested; live cache / SSE must not regress during edge offline replay.
+            return;
+        }
 
         if (AlarmEvaluator.isFrozenQuality(reading.quality())) {
             LatestTagState prior = existing.orElseGet(() -> LatestTagState.initial(
@@ -315,6 +319,17 @@ public class TelemetryIngestService {
         if (alarmTransitioned(prior, next)) {
             streamSink.publishAlarm(next);
         }
+    }
+
+    /** Latest-value cache is keyed by newest sample time, not last MQTT arrival order. */
+    static boolean isOlderSample(Instant incoming, Instant cached) {
+        if (incoming == null) {
+            return cached != null;
+        }
+        if (cached == null) {
+            return false;
+        }
+        return incoming.isBefore(cached);
     }
 
     static boolean alarmTransitioned(LatestTagState prior, LatestTagState next) {

@@ -25,23 +25,31 @@ describe("SF-M45 telemetry history stats API", () => {
           to: "2026-11-29T01:00:00.000Z",
           interval: "1m",
           sampleCount: 2,
+          min: 10,
+          minAt: "2026-11-29T00:00:00.000Z",
           max: 20,
+          maxAt: "2026-11-29T00:01:00.000Z",
           avg: 15,
           stdDev: 5,
+          badQualityCount: 0,
           buckets: [
             {
               time: "2026-11-29T00:00:00.000Z",
               sampleCount: 1,
+              min: 10,
               max: 10,
               avg: 10,
               stdDev: null,
+              badQualityCount: 0,
             },
             {
               time: "2026-11-29T00:01:00.000Z",
               sampleCount: 1,
+              min: 20,
               max: 20,
               avg: 20,
               stdDev: null,
+              badQualityCount: 0,
             },
           ],
         }),
@@ -58,6 +66,8 @@ describe("SF-M45 telemetry history stats API", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.stats.sampleCount).toBe(2);
+      expect(result.stats.min).toBe(10);
+      expect(result.stats.badQualityCount).toBe(0);
       expect(result.stats.buckets).toHaveLength(2);
     }
     vi.unstubAllGlobals();

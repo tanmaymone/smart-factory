@@ -84,6 +84,7 @@ export function LiveConsole() {
         <LiveConsoleBody
           siteId={selection.siteId}
           lineId={selection.lineId}
+          lineName={line.name}
           siteLifecycle={site.lifecycle}
           lineLifecycle={line.lifecycle}
           entityLabels={entityLabels}
@@ -99,6 +100,7 @@ export function LiveConsole() {
 function LiveConsoleBody({
   siteId,
   lineId,
+  lineName,
   siteLifecycle,
   lineLifecycle,
   entityLabels,
@@ -108,6 +110,7 @@ function LiveConsoleBody({
 }: {
   siteId: string;
   lineId: string;
+  lineName: string;
   siteLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
   lineLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
   entityLabels: ReturnType<typeof resolveEntityLabels>;
@@ -136,7 +139,10 @@ function LiveConsoleBody({
     [stream.rows, siteLifecycle, lineLifecycle],
   );
   const hidden = stream.rows.length - rows.length;
-  const liveWriteRow = writeRow == null ? null : (stream.rows.find((row) => row.tagCode === writeRow.tagCode) ?? writeRow);
+  const liveWriteRow =
+    writeRow == null ? null : (stream.rows.find((row) => row.tagCode === writeRow.tagCode) ?? writeRow);
+  const liveTrendRow =
+    trendRow == null ? null : (stream.rows.find((row) => row.tagCode === trendRow.tagCode) ?? trendRow);
 
   const jumpToTag = useCallback((tagCode: string) => {
     const el = document.getElementById(telemetryRowDomId(tagCode));
@@ -176,7 +182,8 @@ function LiveConsoleBody({
         }}
         siteId={siteId}
         lineId={lineId}
-        row={trendRow}
+        lineName={lineName}
+        row={liveTrendRow}
       />
       <WriteCommandModal
         open={writeRow != null}

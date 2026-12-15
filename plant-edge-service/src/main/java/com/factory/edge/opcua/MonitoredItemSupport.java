@@ -67,11 +67,14 @@ final class MonitoredItemSupport {
             OpcUaClient client,
             OpcUaProperties properties,
             List<ParsedTag> tags,
-            Consumer<TagReading> onReading)
+            Consumer<TagReading> onReading,
+            Runnable onSubscriptionFailed)
             throws UaException {
         OpcUaSubscription subscription =
                 new OpcUaSubscription(client, properties.getPublishingIntervalMs());
+        SubscriptionLifetime.configure(subscription, onSubscriptionFailed);
         subscription.create();
+        SubscriptionLifetime.logRevised(subscription);
 
         Map<NodeId, Boolean> writable =
                 NodeAccessProbe.readWritable(client, tags.stream().map(ParsedTag::nodeId).toList());

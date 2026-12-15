@@ -8,6 +8,7 @@ import com.factory.edge.config.EdgeConfigProperties;
 import com.factory.edge.config.EdgeConfigReconcileHook;
 import com.factory.edge.config.EdgeConfigSync;
 import com.factory.edge.filter.DeadbandFilter;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -19,6 +20,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
+import org.eclipse.milo.opcua.stack.core.types.builtin.DataValue;
+import org.eclipse.milo.opcua.stack.core.types.builtin.StatusCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -172,6 +175,9 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
         this.deps = deps;
         this.trustStore = trustStore;
         this.backoffMs.set(properties.getReconnectInitialMs());
+        if (ownsScheduler) {
+            armStallWatch();
+        }
         this.reconciler =
                 deps.enabled()
                         ? new OpcUaReconciler(
@@ -433,6 +439,78 @@ public class OpcUaProbe implements SmartLifecycle, EdgeConfigReconcileHook {
             log.debug("Disconnect after session loss: {}", e.toString());
         }
         scheduleReconnect(backoffMs.get());
+    }
+
+    private void armStallWatch() {
+        try {
+            scheduler.schedule(this::stallWatchTick, SubscriptionStall.CHECK_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException e) {
+            log.debug("Subscription stall watch not scheduled; probe is shutting down");
+        }
+    }
+
+    private void stallWatchTick() {
+        try {
+            checkSubscriptionSilence();
+        } catch (RuntimeException e) {
+            log.warn("OPC UA subscription stall check failed: {}", e.getMessage());
+        } finally {
+            if (phase.get() != Phase.STOPPED) {
+                armStallWatch();
+            }
+        }
+    }
+
+    /** Reconnect when a live tag has gone quiet but a Read shows the server value moved. */
+    private void checkSubscriptionSilence() {
+        if (phase.get() != Phase.UP || !session.isAvailable()) {
+            return;
+        }
+        Instant now = Instant.now();
+        TagObservationStore observations = diagnostics.observations();
+        for (OpcUaProperties.TagConfig tag : subscribedTags()) {
+            TagObservationStore.Observation observation =
+                    observations.get(tag.getSiteId(), tag.getLineId(), tag.getTagCode());
+            Instant lastReceived = observation == null ? null : observation.observedAt();
+            if (!SubscriptionStall.silent(lastReceived, now)) {
+                continue;
+            }
+            DataValue sample;
+            try {
+                sample = session.readValue(session.resolve(tag.getNodeId()));
+            } catch (RuntimeException e) {
+                log.warn(
+                        "OPC UA subscription silent and read failed tagCode={}; reconnecting: {}",
+                        tag.getTagCode(),
+                        e.getMessage());
+                onSessionLost(-1L);
+                return;
+            }
+            StatusCode status = sample.getStatusCode();
+            if (status != null && status.isBad()) {
+                continue;
+            }
+            Object serverValue = sample.getValue() == null ? null : sample.getValue().getValue();
+            Object lastValue = observation == null ? null : observation.value();
+            if (!SubscriptionStall.missedUpdate(lastValue, serverValue)) {
+                continue;
+            }
+            log.warn(
+                    "OPC UA subscription silent tagCode={} last={} server={}; reconnecting",
+                    tag.getTagCode(),
+                    lastValue,
+                    serverValue);
+            onSessionLost(-1L);
+            return;
+        }
+    }
+
+    private List<OpcUaProperties.TagConfig> subscribedTags() {
+        if (deps.catalog() != null) {
+            return deps.catalog().tags();
+        }
+        List<OpcUaProperties.TagConfig> tags = properties.getTags();
+        return tags == null ? List.of() : tags;
     }
 
     private void scheduleReconnect(long delayMs) {
