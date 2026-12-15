@@ -22,3 +22,8 @@ topic write site/PUNE/line/+/telemetry
 topic write site/PUNE/line/+/commands/acks
 topic write site/PUNE/edge/status
 topic read site/PUNE/line/+/commands
+
+# Add one block per commissioned site (username edge-{SITE_ID}, topics site/{SITE_ID}/...).
+# user edge-HOWRAH
+# topic write site/HOWRAH/line/+/telemetry
+# ...

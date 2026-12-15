@@ -1,0 +1,5 @@
+# Integration tests expect the INDORE/PUNE baseline from RegistrySeedRunner on context load.
+# Cold-start tests override with app.registry.seed-enabled=false via @DynamicPropertySource.
+app:
+  registry:
+    seed-enabled: true

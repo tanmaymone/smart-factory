@@ -13,7 +13,7 @@ public class RegistryProperties {
     private String opcEndpointUrl = "opc.tcp://localhost:53530/OPCUA/SimulationServer";
 
     /** When false, RegistrySeedRunner skips INDORE/PUNE demo seed (cold-start dry runs). */
-    private boolean seedEnabled = true;
+    private boolean seedEnabled = false;
 
     public boolean isSeedEnabled() {
         return seedEnabled;

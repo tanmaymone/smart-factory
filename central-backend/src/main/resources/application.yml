@@ -63,7 +63,7 @@ app:
   registry:
     # Override when Prosys advertises a hostname (e.g. opc.tcp://Tanmay:53530/OPCUA/SimulationServer)
     opc-endpoint-url: ${OPC_ENDPOINT_URL:opc.tcp://localhost:53530/OPCUA/SimulationServer}
-    seed-enabled: ${APP_REGISTRY_SEED_ENABLED:true}
+    seed-enabled: ${APP_REGISTRY_SEED_ENABLED:false}
   mqtt:
     # Full URL wins. Host runs keep tcp://localhost:1883. Cloud compose sets ssl://mosquitto:8883.
     broker-url: ${MQTT_BROKER_URL:tcp://localhost:${MQTT_PORT:1883}}

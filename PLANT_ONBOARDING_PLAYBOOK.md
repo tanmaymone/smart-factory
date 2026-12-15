@@ -62,6 +62,26 @@ Foreign snapshots are ignored in place; command dispatch drops other sites’ MQ
 5. **Wizard + registry:** create `SITE-COLD` + `REACTOR-01` → probe Endpoint → import **reactor** template in Tag Registry → probe tags → activate → verify `GET /api/edge/SITE-COLD/config` and live SSE on `/`
 6. **Snapshot fallback:** stop Central, restart edge; `GET /api/edge/status` should show `config.source=LOCAL_SNAPSHOT`
 
+### Dev compose drill (same plant path, less wiring)
+
+Use this when the full stack runs in Docker ([`docker-compose.dev.yml`](docker-compose.dev.yml)); it matches steps 5–6 above without host JVMs or bootstrap tokens.
+
+**Prereqs:** Prosys (or PLC) on the host at the compose OPC URL (`opc.tcp://host.docker.internal:53530/OPCUA/SimulationServer` by default). Once: `scripts/Generate-DevTls.ps1`, then:
+
+```powershell
+docker compose -f docker-compose.dev.yml up -d --build
+```
+
+**Defaults baked in:** `APP_REGISTRY_SEED_ENABLED=false`, `APP_ONBOARDING_PROBE_ENABLED=true`, `EDGE_BASE_URL=http://plant-edge:8081`, `plant-edge` with `EDGE_SITE_ID=SITE-COLD` and bootstrap `EDGE_CONFIG_TOKEN` / MQTT user `edge-SITE-COLD`.
+
+1. Open the dev console (Caddy / `DEV_DOMAIN`, typically `https://sf.local`) and log in (`APP_ADMIN_*`, default `admin@factory.local` / `admin-dev`).
+2. `/onboarding` — create site **`SITE-COLD`** and line **`REACTOR-01`** (must match `EDGE_SITE_ID`; both DRAFT).
+3. Step 2 — probe the OPC endpoint; Central forwards to `plant-edge`, which dials the server.
+4. `/registry` — import **reactor** template → probe tags → activate site, line, and tags.
+5. Confirm `plant-edge` diagnostics show central config sync and Live at `/?siteId=SITE-COLD&lineId=REACTOR-01`.
+
+**Reset empty DB:** `docker compose -f docker-compose.dev.yml down -v`. For a second plant, change `EDGE_SITE_ID`, issue a new edge credential and Mosquitto user (see §5); do not enable registry seed.
+
 Automated guardrails: `ColdStartDryRunIT`, `OnboardingTemplateApiIT`, `OnboardingChecklistApiIT`, `MultiPlantProvisioningIsolationTest` (tag `SF-M36`).
 
 ## Section 5 — `Commission-Plant.ps1` (API + Mosquitto automation)
