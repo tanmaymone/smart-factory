@@ -42,16 +42,24 @@ MOSQ_DIR="$REPO_ROOT/infra/mosquitto"
 mkdir -p "$CERTS_DIR"
 
 if [[ ! -f "$CERTS_DIR/ca.crt" ]]; then
-  cat > "$CERTS_DIR/ca.ext" <<'EOF'
+  # LibreSSL (macOS default) rejects -extensions/-extfile on "req -x509"; use -config instead.
+  cat > "$CERTS_DIR/ca.cnf" <<'EOF'
+[ req ]
+distinguished_name = dn
+x509_extensions = v3_ca
+prompt = no
+
+[ dn ]
+CN = Smart Factory Dev CA
+
 [ v3_ca ]
 basicConstraints = critical,CA:TRUE
 keyUsage = critical, keyCertSign, cRLSign
 subjectKeyIdentifier = hash
 EOF
   openssl req -x509 -newkey rsa:2048 -keyout "$CERTS_DIR/ca.key" -out "$CERTS_DIR/ca.crt" \
-    -days 3650 -nodes -subj "/CN=Smart Factory Dev CA" \
-    -extensions v3_ca -extfile "$CERTS_DIR/ca.ext"
-  rm -f "$CERTS_DIR/ca.ext"
+    -days 3650 -nodes -config "$CERTS_DIR/ca.cnf"
+  rm -f "$CERTS_DIR/ca.cnf" "$CERTS_DIR/ca.ext"
 fi
 
 make_server_cert() {
@@ -84,16 +92,6 @@ EOF
 make_server_cert broker mosquitto host.docker.internal
 make_server_cert caddy caddy host.docker.internal "$DEV_DOMAIN"
 
-docker run --rm -v "$MOSQ_DIR:/out" eclipse-mosquitto:2 sh -c \
-  "mosquitto_passwd -b -c /out/passwd '$CENTRAL_USER' '$CENTRAL_PASS' && \
-   mosquitto_passwd -b /out/passwd '$HEALTH_USER' '$HEALTH_PASS' && \
-   mosquitto_passwd -b /out/passwd edge-INDORE '$EDGE_PASS' && \
-   mosquitto_passwd -b /out/passwd edge-PUNE '$PUNE_PASS'"
-
-if [[ ! -f "$MOSQ_DIR/acl" && -f "$MOSQ_DIR/acl.example" ]]; then
-  cp "$MOSQ_DIR/acl.example" "$MOSQ_DIR/acl"
-fi
-
 ENV_FILE="$REPO_ROOT/.env"
 if [[ ! -f "$ENV_FILE" && -f "$REPO_ROOT/.env.example" ]]; then
   cp "$REPO_ROOT/.env.example" "$ENV_FILE"
@@ -123,5 +121,18 @@ ensure_env PUBLIC_BASE_URL "$PUBLIC_BASE_URL"
 ensure_env LOGBOOK_WEBAUTHN_RP_ID "$DEV_DOMAIN"
 ensure_env LOGBOOK_WEBAUTHN_ALLOWED_ORIGINS "$PUBLIC_BASE_URL"
 ensure_env LOGBOOK_STEP_UP_SECRET "$STEP_UP_SECRET"
+
+if ! docker run --rm -v "$MOSQ_DIR:/out" eclipse-mosquitto:2 sh -c \
+  "mosquitto_passwd -b -c /out/passwd '$CENTRAL_USER' '$CENTRAL_PASS' && \
+   mosquitto_passwd -b /out/passwd '$HEALTH_USER' '$HEALTH_PASS' && \
+   mosquitto_passwd -b /out/passwd edge-INDORE '$EDGE_PASS' && \
+   mosquitto_passwd -b /out/passwd edge-PUNE '$PUNE_PASS'"; then
+  echo "error: docker failed while writing Mosquitto passwd (is Docker Desktop running?)" >&2
+  exit 1
+fi
+
+if [[ ! -f "$MOSQ_DIR/acl" && -f "$MOSQ_DIR/acl.example" ]]; then
+  cp "$MOSQ_DIR/acl.example" "$MOSQ_DIR/acl"
+fi
 
 echo "Dev TLS generated under infra/certs (DEV_DOMAIN=$DEV_DOMAIN); passwd and acl under infra/mosquitto."
