@@ -138,6 +138,22 @@ app:
       jpeg-quality: ${LOGBOOK_EVIDENCE_JPEG_QUALITY:0.82}
       max-concurrent-transcodes: ${LOGBOOK_EVIDENCE_MAX_CONCURRENT_TRANSCODES:2}
       transcode-acquire-timeout-ms: ${LOGBOOK_EVIDENCE_TRANSCODE_ACQUIRE_TIMEOUT_MS:5000}
+  report:
+    default-window-hours: ${REPORT_DEFAULT_WINDOW_HOURS:8}
+    max-window-days: ${REPORT_MAX_WINDOW_DAYS:93}
+    max-logo-bytes: ${REPORT_MAX_LOGO_BYTES:2097152}
+    manual-row-cap: ${REPORT_MANUAL_ROW_CAP:10000}
+    max-columns: ${REPORT_MAX_COLUMNS:64}
+    object-storage:
+      endpoint: ${REPORT_OBJECT_ENDPOINT:${LOGBOOK_OBJECT_ENDPOINT:http://127.0.0.1:9000}}
+      bucket: ${REPORT_OBJECT_BUCKET:${LOGBOOK_OBJECT_BUCKET:smart-factory-logbook}}
+      access-key: ${REPORT_OBJECT_ACCESS_KEY:${LOGBOOK_OBJECT_ACCESS_KEY:minioadmin}}
+      secret-key: ${REPORT_OBJECT_SECRET_KEY:${LOGBOOK_OBJECT_SECRET_KEY:minioadmin-dev}}
+      region: ${REPORT_OBJECT_REGION:${LOGBOOK_OBJECT_REGION:us-east-1}}
+      path-style: ${REPORT_OBJECT_PATH_STYLE:${LOGBOOK_OBJECT_PATH_STYLE:true}}
+      connect-timeout-ms: ${REPORT_OBJECT_CONNECT_TIMEOUT_MS:${LOGBOOK_OBJECT_CONNECT_TIMEOUT_MS:3000}}
+      socket-timeout-ms: ${REPORT_OBJECT_SOCKET_TIMEOUT_MS:${LOGBOOK_OBJECT_SOCKET_TIMEOUT_MS:10000}}
+      call-timeout-ms: ${REPORT_OBJECT_CALL_TIMEOUT_MS:${LOGBOOK_OBJECT_CALL_TIMEOUT_MS:15000}}
   hmi:
     max-elements: ${HMI_MAX_ELEMENTS:200}
     max-rules-per-element: ${HMI_MAX_RULES_PER_ELEMENT:8}

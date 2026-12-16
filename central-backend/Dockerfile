@@ -13,7 +13,7 @@ WORKDIR /app
 COPY --from=build /src/target/central-backend-*.jar /app/app.jar
 USER app
 EXPOSE 8080
-ENV JAVA_TOOL_OPTIONS="-Xms128m -Xmx512m -XX:MaxMetaspaceSize=128m"
+ENV JAVA_TOOL_OPTIONS="-Xms128m -Xmx512m -XX:MaxMetaspaceSize=256m"
 HEALTHCHECK --interval=15s --timeout=5s --start-period=90s --retries=8 \
     CMD curl -fsS http://127.0.0.1:8080/actuator/health || exit 1
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

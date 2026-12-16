@@ -1,6 +1,8 @@
 package com.factory.central.ingestion;
 
 import com.factory.central.ingestion.read.TelemetryWindowReadPort;
+import com.factory.central.ingestion.read.QualityBucketRow;
+import com.factory.central.ingestion.read.TelemetryBucketAggregation;
 import com.factory.central.ingestion.read.TelemetryWindowReadPort.BoundedTelemetryBatch;
 import com.factory.central.ingestion.read.TelemetryWindowReadPort.RawTelemetrySampleRow;
 import com.factory.central.ingestion.read.TelemetryWindowReadPort.TelemetryRowLimitExceededException;
@@ -139,5 +141,117 @@ public class TelemetryWindowReadService implements TelemetryWindowReadPort {
         long totalScanned = truncated ? maxSamples : fetched.size();
         List<RawTelemetrySampleRow> rows = truncated ? List.copyOf(fetched.subList(0, maxSamples)) : List.copyOf(fetched);
         return new BoundedTelemetryBatch(rows, truncated, totalScanned);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<QualityBucketRow> readQualityBuckets(
+            String siteId,
+            String lineId,
+            Collection<String> tagCodes,
+            Instant from,
+            Instant to,
+            String postgresInterval,
+            TelemetryBucketAggregation aggregation,
+            int queryTimeoutMs) {
+        if (tagCodes == null || tagCodes.isEmpty()) {
+            return List.of();
+        }
+        jdbc.getJdbcTemplate().execute("SELECT set_config('statement_timeout', '" + queryTimeoutMs + "ms', true)");
+        String numericFinite =
+                "numeric_value IS NOT NULL AND numeric_value <> 'NaN'::double precision"
+                        + " AND numeric_value <> 'Infinity'::double precision"
+                        + " AND numeric_value <> '-Infinity'::double precision";
+        String qualityWorst =
+                """
+                CASE
+                  WHEN BOOL_OR(quality IS NULL OR upper(btrim(quality)) = 'BAD') THEN 'BAD'
+                  WHEN BOOL_OR(upper(btrim(quality)) = 'UNCERTAIN') THEN 'UNCERTAIN'
+                  ELSE 'GOOD'
+                END
+                """;
+        String sql;
+        if (aggregation == TelemetryBucketAggregation.LAST_IN_BUCKET) {
+            sql =
+                    """
+                    SELECT tag_code,
+                           time_bucket(CAST(:interval AS interval), time, CAST(:bucketOrigin AS timestamptz)) AS bucket_start,
+                           last(numeric_value, time) AS numeric_value,
+                           NULL::double precision AS min_value,
+                           NULL::double precision AS max_value,
+                           NULL::double precision AS avg_value,
+                           last(boolean_value, time) AS boolean_value,
+                           last(string_value, time) AS string_value,
+                           last(quality, time) AS quality,
+                           COUNT(*)::bigint AS sample_count
+                      FROM telemetry_history
+                     WHERE site_id = :siteId AND line_id = :lineId
+                       AND tag_code IN (:tagCodes)
+                       AND time >= :from AND time < :to
+                     GROUP BY tag_code, bucket_start
+                     ORDER BY tag_code ASC, bucket_start ASC
+                    """;
+        } else {
+            sql =
+                    """
+                    SELECT tag_code,
+                           time_bucket(CAST(:interval AS interval), time, CAST(:bucketOrigin AS timestamptz)) AS bucket_start,
+                           AVG(numeric_value) FILTER (WHERE %s) AS avg_value,
+                           MIN(numeric_value) FILTER (WHERE %s) AS min_value,
+                           MAX(numeric_value) FILTER (WHERE %s) AS max_value,
+                           last(boolean_value, time) AS boolean_value,
+                           last(string_value, time) AS string_value,
+                           %s AS quality,
+                           COUNT(*)::bigint AS sample_count
+                      FROM telemetry_history
+                     WHERE site_id = :siteId AND line_id = :lineId
+                       AND tag_code IN (:tagCodes)
+                       AND time >= :from AND time < :to
+                     GROUP BY tag_code, bucket_start
+                     ORDER BY tag_code ASC, bucket_start ASC
+                    """
+                            .formatted(numericFinite, numericFinite, numericFinite, qualityWorst);
+        }
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("siteId", siteId)
+                .addValue("lineId", lineId)
+                .addValue("tagCodes", tagCodes)
+                .addValue("from", Timestamp.from(from))
+                .addValue("bucketOrigin", Timestamp.from(from))
+                .addValue("to", Timestamp.from(to))
+                .addValue("interval", postgresInterval);
+        return jdbc.query(sql, params, (rs, rowNum) -> {
+            Timestamp bucketTs = rs.getTimestamp("bucket_start");
+            Double numeric = readNullableDouble(rs, "numeric_value");
+            Double min = readNullableDouble(rs, "min_value");
+            Double max = readNullableDouble(rs, "max_value");
+            Double avg = readNullableDouble(rs, "avg_value");
+            Boolean booleanValue = readNullableBoolean(rs, "boolean_value");
+            String stringValue = rs.getString("string_value");
+            if (aggregation == TelemetryBucketAggregation.AVG && numeric == null) {
+                numeric = avg;
+            }
+            return new QualityBucketRow(
+                    rs.getString("tag_code"),
+                    bucketTs.toInstant(),
+                    numeric,
+                    min,
+                    max,
+                    avg,
+                    booleanValue,
+                    stringValue,
+                    rs.getString("quality"),
+                    rs.getLong("sample_count"));
+        });
+    }
+
+    private static Double readNullableDouble(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
+        double v = rs.getDouble(column);
+        return rs.wasNull() ? null : v;
+    }
+
+    private static Boolean readNullableBoolean(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
+        boolean v = rs.getBoolean(column);
+        return rs.wasNull() ? null : v;
     }
 }

@@ -116,7 +116,30 @@ public final class AccessRoute {
         if (hmi.isPresent()) {
             return Optional.of(new AccessRouteMatch(hmi.get(), Optional.empty()));
         }
+        Optional<AccessAction> report = classifyReport(normalizedPath, normalizedMethod);
+        if (report.isPresent()) {
+            return Optional.of(new AccessRouteMatch(report.get(), Optional.empty()));
+        }
         return Optional.empty();
+    }
+
+    static Optional<AccessAction> classifyReport(String path, String method) {
+        if (!startsWith(path, "/api/report") && !"/api/report".equals(path)) {
+            return Optional.empty();
+        }
+        if (path.startsWith("/api/report/area-reports/") && ("POST".equals(method))) {
+            return Optional.of(AccessAction.REPORT_READ);
+        }
+        if (("GET".equals(method) || "HEAD".equals(method))
+                && (path.equals("/api/report/branding") || path.matches("/api/report/branding/[^/]+/logo")
+                        || path.equals("/api/report/areas")
+                        || path.startsWith("/api/report/formats"))) {
+            return Optional.of(AccessAction.REPORT_READ);
+        }
+        if ("GET".equals(method) && path.startsWith("/api/report/branding/")) {
+            return Optional.of(AccessAction.REPORT_READ);
+        }
+        return Optional.of(AccessAction.REPORT_ADMIN);
     }
 
     static Optional<AccessAction> classifyHmi(String path, String method) {

@@ -18,7 +18,7 @@ public interface RegistryScopeLookup {
 
     List<LineTagInfo> listLineTags(String siteId, String lineId);
 
-    record SiteScopeInfo(String siteId, String siteName, RegistryLifecycle lifecycle) {}
+    record SiteScopeInfo(String siteId, String siteName, String timezone, RegistryLifecycle lifecycle) {}
 
     record LineScopeInfo(
             String siteId,

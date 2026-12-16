@@ -84,7 +84,9 @@ public final class AccessPolicy {
                 || action == AccessAction.BATCH_AI_ADMIN
                 || action == AccessAction.HMI_READ
                 || action == AccessAction.HMI_WRITE
-                || action == AccessAction.HMI_PUBLISH;
+                || action == AccessAction.HMI_PUBLISH
+                || action == AccessAction.REPORT_READ
+                || action == AccessAction.REPORT_ADMIN;
     }
 
     private static Decision evaluateActor(AccessAction action, ActorContext actor) {
@@ -118,6 +120,8 @@ public final class AccessPolicy {
                     case HMI_WRITE ->
                             role == ActorRole.SUPERVISOR || role == ActorRole.ONBOARDING_ADMIN;
                     case HMI_PUBLISH -> role == ActorRole.ONBOARDING_ADMIN;
+                    case REPORT_READ -> role != null;
+                    case REPORT_ADMIN -> role == ActorRole.ONBOARDING_ADMIN;
                 };
         if (allowed) {
             return new Allow(actor);

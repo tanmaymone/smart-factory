@@ -45,6 +45,11 @@ public class LogbookArea {
         this.updatedAt = now;
     }
 
+    public void rename(String name, Instant now) {
+        this.name = name;
+        this.updatedAt = now;
+    }
+
     public UUID getId() {
         return id;
     }

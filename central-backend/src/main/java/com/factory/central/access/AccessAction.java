@@ -25,5 +25,7 @@ public enum AccessAction {
     HMI_READ,
     HMI_WRITE,
     HMI_PUBLISH,
-    CRITICAL_WRITE_APPROVE
+    CRITICAL_WRITE_APPROVE,
+    REPORT_READ,
+    REPORT_ADMIN
 }
