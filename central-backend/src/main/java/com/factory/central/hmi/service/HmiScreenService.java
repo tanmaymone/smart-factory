@@ -13,6 +13,7 @@ import com.factory.central.hmi.domain.HmiVersionStatus;
 import com.factory.central.hmi.persistence.HmiJdbcRepository;
 import com.factory.central.hmi.persistence.HmiScreenRow;
 import com.factory.central.hmi.persistence.HmiVersionRow;
+import com.factory.central.hmi.storage.HmiObjectStorage;
 import com.factory.central.hmi.web.dto.HmiDtos;
 import com.factory.central.registry.LineId;
 import com.factory.central.registry.LineRepository;
@@ -28,6 +29,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class HmiScreenService {
@@ -42,6 +45,7 @@ public class HmiScreenService {
     private final HmiCanonicalHash canonicalHash;
     private final HmiMarshaller marshaller;
     private final TagMappingRepository tagMappingRepository;
+    private final HmiObjectStorage objectStorage;
     private final Clock clock;
 
     public HmiScreenService(
@@ -55,6 +59,7 @@ public class HmiScreenService {
             HmiCanonicalHash canonicalHash,
             HmiMarshaller marshaller,
             TagMappingRepository tagMappingRepository,
+            HmiObjectStorage objectStorage,
             Clock clock) {
         this.repository = repository;
         this.lineRepository = lineRepository;
@@ -66,6 +71,7 @@ public class HmiScreenService {
         this.canonicalHash = canonicalHash;
         this.marshaller = marshaller;
         this.tagMappingRepository = tagMappingRepository;
+        this.objectStorage = objectStorage;
         this.clock = clock;
     }
 
@@ -132,11 +138,21 @@ public class HmiScreenService {
         HmiScreenRow screen = requireScreen(screenId);
         repository.acquireLineAdvisoryLock(screen.siteId(), screen.lineId());
         repository.lockScreenForUpdate(screenId).orElseThrow(() -> notFoundScreen());
-        if (repository.hasPublishedOrArchivedVersion(screenId)) {
-            throw new HmiException(HmiErrorCode.SCREEN_HAS_HISTORY, "Screen has published history", HttpStatus.CONFLICT);
-        }
-        repository.deleteDraftVersionsForScreen(screenId);
+        List<String> keys = repository.collectBackgroundKeysForScreen(screenId);
+        repository.enableScopeDelete();
+        repository.deleteVersionsForScreen(screenId);
         repository.deleteScreen(screenId);
+        if (keys.isEmpty()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                for (String key : keys) {
+                    objectStorage.deleteQuietly(key);
+                }
+            }
+        });
     }
 
     @Transactional(readOnly = true)
@@ -156,54 +172,37 @@ public class HmiScreenService {
         if (repository.findDraft(screenId).isPresent()) {
             throw new HmiException(HmiErrorCode.DRAFT_EXISTS, "Draft already exists", HttpStatus.CONFLICT);
         }
-        int canvasWidth;
-        int canvasHeight;
-        List<HmiElement> elements;
-        String bgKey;
-        String bgType;
-        List<String> tagCodes;
         if (request == null) {
             HmiVersionRow published = repository
                     .findPublished(screenId)
                     .orElseThrow(() -> new HmiException(
                             HmiErrorCode.NO_PUBLISHED_VERSION, "No published version to clone", HttpStatus.BAD_REQUEST));
-            canvasWidth = published.canvasWidth();
-            canvasHeight = published.canvasHeight();
-            elements = jsonCodec.readElements(published.elementsJson());
-            bgKey = published.backgroundObjectKey();
-            bgType = published.backgroundContentType();
-            tagCodes = published.referencedTagCodes();
-        } else {
-            canvasWidth = request.canvasWidth();
-            canvasHeight = request.canvasHeight();
-            elements = jsonCodec.parseElements(request.elements());
-            astValidator.validateDraft(canvasWidth, canvasHeight, elements);
-            tagCodes = HmiReferencedTagExtractor.extract(elements);
-            bgKey = null;
-            bgType = null;
+            return marshaller.toVersionResponse(insertDraftCopiedFrom(screen, published, actorId));
         }
-        int versionNumber = repository.maxVersionNumber(screenId) + 1;
-        Instant now = clock.instant();
-        HmiVersionRow row = new HmiVersionRow(
-                idGenerator.newId(),
-                screenId,
-                versionNumber,
-                HmiVersionStatus.DRAFT,
-                1,
-                canvasWidth,
-                canvasHeight,
-                bgKey,
-                bgType,
-                jsonCodec.writeElements(elements),
-                tagCodes,
-                null,
-                screen.ownerActorId(),
-                actorId,
-                now,
-                null,
-                null);
-        repository.insertVersion(row);
+        int canvasWidth = request.canvasWidth();
+        int canvasHeight = request.canvasHeight();
+        List<HmiElement> elements = jsonCodec.parseElements(request.elements());
+        astValidator.validateDraft(canvasWidth, canvasHeight, elements);
+        List<String> tagCodes = HmiReferencedTagExtractor.extract(elements);
+        HmiVersionRow row = insertDraftFromScratch(screen, screenId, actorId, canvasWidth, canvasHeight, elements, tagCodes);
         return marshaller.toVersionResponse(row);
+    }
+
+    @Transactional
+    public HmiDtos.HmiVersionResponse forkDraftFromVersion(UUID screenId, UUID sourceVersionId, String actorId) {
+        HmiScreenRow screen = requireScreen(screenId);
+        repository.acquireLineAdvisoryLock(screen.siteId(), screen.lineId());
+        repository.lockScreenForUpdate(screenId).orElseThrow(() -> notFoundScreen());
+        if (repository.findDraft(screenId).isPresent()) {
+            throw new HmiException(HmiErrorCode.DRAFT_EXISTS, "Draft already exists", HttpStatus.CONFLICT);
+        }
+        HmiVersionRow source = repository
+                .lockVersionForUpdate(screenId, sourceVersionId)
+                .orElseThrow(() -> notFoundVersion());
+        if (source.status() == HmiVersionStatus.DRAFT) {
+            throw new HmiException(HmiErrorCode.VERSION_IMMUTABLE, "Version is immutable", HttpStatus.CONFLICT);
+        }
+        return marshaller.toVersionResponse(insertDraftCopiedFrom(screen, source, actorId));
     }
 
     @Transactional(readOnly = true)
@@ -257,10 +256,14 @@ public class HmiScreenService {
         HmiVersionRow row = repository
                 .lockVersionForUpdate(screenId, versionId)
                 .orElseThrow(() -> notFoundVersion());
-        if (row.status() != HmiVersionStatus.DRAFT) {
+        if (row.status() == HmiVersionStatus.PUBLISHED) {
             throw new HmiException(HmiErrorCode.VERSION_IMMUTABLE, "Version is immutable", HttpStatus.CONFLICT);
         }
+        String bgKey = row.backgroundObjectKey();
         repository.deleteVersion(screenId, versionId);
+        if (bgKey != null && repository.countVersionsWithBackgroundKey(screenId, bgKey) == 0) {
+            scheduleBackgroundDeleteAfterCommit(bgKey);
+        }
     }
 
     @Transactional
@@ -329,6 +332,86 @@ public class HmiScreenService {
                 tag.getMinValue(),
                 tag.getMaxValue(),
                 tag.getLifecycle().name());
+    }
+
+    private HmiVersionRow insertDraftCopiedFrom(HmiScreenRow screen, HmiVersionRow source, String actorId) {
+        List<HmiElement> elements = jsonCodec.readElements(source.elementsJson());
+        return insertDraftFromScratch(
+                screen,
+                screen.id(),
+                actorId,
+                source.canvasWidth(),
+                source.canvasHeight(),
+                elements,
+                source.referencedTagCodes(),
+                source.backgroundObjectKey(),
+                source.backgroundContentType(),
+                jsonCodec.writeElements(elements));
+    }
+
+    private HmiVersionRow insertDraftFromScratch(
+            HmiScreenRow screen,
+            UUID screenId,
+            String actorId,
+            int canvasWidth,
+            int canvasHeight,
+            List<HmiElement> elements,
+            List<String> tagCodes) {
+        return insertDraftFromScratch(
+                screen,
+                screenId,
+                actorId,
+                canvasWidth,
+                canvasHeight,
+                elements,
+                tagCodes,
+                null,
+                null,
+                jsonCodec.writeElements(elements));
+    }
+
+    private HmiVersionRow insertDraftFromScratch(
+            HmiScreenRow screen,
+            UUID screenId,
+            String actorId,
+            int canvasWidth,
+            int canvasHeight,
+            List<HmiElement> elements,
+            List<String> tagCodes,
+            String bgKey,
+            String bgType,
+            String elementsJson) {
+        int versionNumber = repository.maxVersionNumber(screenId) + 1;
+        Instant now = clock.instant();
+        HmiVersionRow row = new HmiVersionRow(
+                idGenerator.newId(),
+                screenId,
+                versionNumber,
+                HmiVersionStatus.DRAFT,
+                1,
+                canvasWidth,
+                canvasHeight,
+                bgKey,
+                bgType,
+                elementsJson,
+                tagCodes,
+                null,
+                screen.ownerActorId(),
+                actorId,
+                now,
+                null,
+                null);
+        repository.insertVersion(row);
+        return row;
+    }
+
+    private void scheduleBackgroundDeleteAfterCommit(String objectKey) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                objectStorage.deleteQuietly(objectKey);
+            }
+        });
     }
 
     private HmiVersionRow lockDraft(UUID screenId, UUID versionId, int expectedRevision) {

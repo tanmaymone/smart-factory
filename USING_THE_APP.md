@@ -58,7 +58,9 @@ Valve bounds **0–100**; setpoint **15–90**. `REACTOR_TEMP_C` is read-only.
 
 | Path | Use |
 |------|-----|
-| `/` | Live telemetry, quality badges, **Write** on writable tags |
+| `/` | Live telemetry, quality badges, **Write** on writable tags, row click → history **trend** sheet |
+| `/hmi` | Published SCADA screens (live tag binding + widget clicks) |
+| `/hmi/studio` | HMI screen editor (draft, publish; `HMI_WRITE` / `HMI_PUBLISH`) |
 | `/audit` | Command audit (validation reject, dispatch, ACK, edge failures) |
 | `/registry` | Sites, lines, tags, lifecycle (admin) |
 | `/onboarding` | OPC probe / commissioning (enabled in dev compose) |
@@ -67,6 +69,17 @@ Valve bounds **0–100**; setpoint **15–90**. `REACTOR_TEMP_C` is read-only.
 | `/round` | Field operator capture (catalog parameters + optional ad-hoc rows on Enter) |
 
 Console logbook admin (catalog, QR, field enrollment, approvals, timeline): see [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md).
+
+### HMI runtime widget clicks
+
+In **HMI Studio**, each widget’s **Click** action applies on **`/hmi`** only (not while editing the canvas):
+
+| Click action | Runtime behavior |
+|--------------|------------------|
+| `NONE` | Display only |
+| `NAVIGATE_SCREEN` | Switch to another screen on the same site/line (`?screen=…`) |
+| `OPEN_WRITE_MODAL` | Governed write dialog for the chosen tag (same flow as Live **Write**) |
+| `OPEN_TAG_TREND` | Opens the **telemetry history trend** side sheet for that tag (chart, buckets, KPIs — same UI as opening a row on Live) |
 
 ### Try a governed write
 

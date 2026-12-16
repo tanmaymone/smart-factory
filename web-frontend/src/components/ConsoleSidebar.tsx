@@ -13,7 +13,7 @@ import {
   type ConsoleNavItem,
 } from "@/lib/consoleNav";
 import { useAuth } from "@/components/AuthProvider";
-import { canManageActors } from "@/lib/authPolicy";
+import { canManageActors, canWriteHmi } from "@/lib/authPolicy";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "sf-console-sidebar-collapsed";
@@ -128,6 +128,8 @@ export function ConsoleSidebar() {
   const { state: authState } = useAuth();
   const manageActors =
     authState.status === "authenticated" && canManageActors(authState.user.role);
+  const writeHmi =
+    authState.status === "authenticated" && canWriteHmi(authState.user.role);
   const { collapsed, toggle } = useSidebarCollapsed();
   const siteId = searchParams.get("siteId")?.trim() ?? "";
   const lineId = searchParams.get("lineId")?.trim() ?? "";
@@ -171,6 +173,7 @@ export function ConsoleSidebar() {
             )}
             {group.items.map((item) => {
               if (item.adminOnly && !manageActors) return null;
+              if (item.hmiWriteOnly && !writeHmi) return null;
               const active = item.href
                 ? isConsoleNavActive(pathname, item.href)
                 : false;

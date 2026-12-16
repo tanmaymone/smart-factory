@@ -142,15 +142,20 @@ public class HmiJdbcRepository {
         jdbc.update("DELETE FROM hmi_screen WHERE id = :id", Map.of("id", screenId));
     }
 
-    public boolean hasPublishedOrArchivedVersion(UUID screenId) {
-        Integer n = jdbc.queryForObject(
+    public List<String> collectBackgroundKeysForScreen(UUID screenId) {
+        return jdbc.query(
                 """
-                SELECT COUNT(*) FROM hmi_screen_version
-                 WHERE screen_id = :screenId AND status IN ('PUBLISHED', 'ARCHIVED')
+                SELECT DISTINCT background_object_key FROM hmi_screen_version
+                 WHERE screen_id = :screenId AND background_object_key IS NOT NULL
                 """,
                 Map.of("screenId", screenId),
-                Integer.class);
-        return n != null && n > 0;
+                (rs, rowNum) -> rs.getString(1));
+    }
+
+    public void deleteVersionsForScreen(UUID screenId) {
+        jdbc.update(
+                "DELETE FROM hmi_screen_version WHERE screen_id = :screenId",
+                Map.of("screenId", screenId));
     }
 
     public Optional<HmiVersionRow> findVersion(UUID screenId, UUID versionId) {
@@ -285,10 +290,15 @@ public class HmiJdbcRepository {
                 Map.of("screenId", screenId, "versionId", versionId));
     }
 
-    public void deleteDraftVersionsForScreen(UUID screenId) {
-        jdbc.update(
-                "DELETE FROM hmi_screen_version WHERE screen_id = :screenId AND status = 'DRAFT'",
-                Map.of("screenId", screenId));
+    public int countVersionsWithBackgroundKey(UUID screenId, String objectKey) {
+        Integer n = jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM hmi_screen_version
+                 WHERE screen_id = :screenId AND background_object_key = :objectKey
+                """,
+                Map.of("screenId", screenId, "objectKey", objectKey),
+                Integer.class);
+        return n == null ? 0 : n;
     }
 
     public List<String> collectBackgroundKeys(String siteId, String lineIdOrNull) {

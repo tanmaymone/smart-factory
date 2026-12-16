@@ -65,4 +65,12 @@ public class HmiVersionController {
             @Valid @RequestBody HmiDtos.HmiPublishRequest request) {
         return screenService.publish(screenId, versionId, request, ActorContextHolder.current().actorId());
     }
+
+    @PostMapping("/{versionId}/fork")
+    @ResponseStatus(HttpStatus.CREATED)
+    public HmiDtos.HmiVersionResponse forkDraft(
+            @PathVariable UUID screenId, @PathVariable UUID versionId) {
+        return screenService.forkDraftFromVersion(
+                screenId, versionId, ActorContextHolder.current().actorId());
+    }
 }

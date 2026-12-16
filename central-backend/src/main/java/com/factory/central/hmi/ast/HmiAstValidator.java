@@ -19,7 +19,12 @@ public class HmiAstValidator {
     private static final Pattern COLOR_PATTERN = Pattern.compile("^#[0-9A-Fa-f]{6}$");
     private static final Pattern SCREEN_CODE = Pattern.compile("^[A-Za-z0-9_-]{1,64}$");
     private static final Set<String> SYMBOL_KEYS =
-            Set.of("VALVE", "PUMP", "MOTOR", "AGITATOR", "HEAT_EXCHANGER", "SENSOR");
+            Set.of("TRIANGLE", "RECTANGLE", "CIRCLE");
+    private static final Set<String> PIPE_ARROWS = Set.of("NONE", "ONE", "BOTH");
+    private static final int SHAPE_STROKE_MIN = 1;
+    private static final int SHAPE_STROKE_MAX = 24;
+    private static final int ROTATION_MIN = -180;
+    private static final int ROTATION_MAX = 180;
 
     private final HmiProperties properties;
 
@@ -189,16 +194,8 @@ public class HmiAstValidator {
 
     private void validateWidgetSpecific(HmiElement el, String path, List<HmiErrorResponse.FieldErrorDetail> errors) {
         switch (el) {
-            case IoFieldElement e -> {
-                if (isBlank(e.tagCode())) {
-                    errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".tagCode", "required"));
-                }
-                requireNonNull(e.fractionDigits(), path + ".fractionDigits", errors);
-                requireNonNull(e.showUnit(), path + ".showUnit", errors);
-                if (e.fractionDigits() != null && (e.fractionDigits() < 0 || e.fractionDigits() > 6)) {
-                    errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".fractionDigits", "out of range"));
-                }
-            }
+            case IoFieldElement e -> validateIoLikeField(e.tagCode(), e.fractionDigits(), e.showUnit(), path, errors);
+            case WriteFieldElement e -> validateIoLikeField(e.tagCode(), e.fractionDigits(), e.showUnit(), path, errors);
             case TankLevelElement e -> {
                 if (isBlank(e.tagCode())) {
                     errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".tagCode", "required"));
@@ -220,11 +217,20 @@ public class HmiAstValidator {
                 if (e.symbolKey() == null || !SYMBOL_KEYS.contains(e.symbolKey())) {
                     errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".symbolKey", "invalid"));
                 }
+                validateShapeStroke(e.strokeWidth(), path + ".strokeWidth", errors);
+                validateRotationDeg(e.rotationDeg(), path + ".rotationDeg", errors);
+                validateTriangleVerts(e.symbolKey(), e.triangleVerts(), path + ".triangleVerts", errors);
             }
             case PipeElement e -> {
                 if (!"HORIZONTAL".equals(e.orientation()) && !"VERTICAL".equals(e.orientation())) {
                     errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".orientation", "invalid"));
                 }
+                String arrows = e.arrows() == null ? "NONE" : e.arrows();
+                if (!PIPE_ARROWS.contains(arrows)) {
+                    errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".arrows", "invalid"));
+                }
+                validateShapeStroke(e.strokeWidth(), path + ".strokeWidth", errors);
+                validateRotationDeg(e.rotationDeg(), path + ".rotationDeg", errors);
             }
             case StatusLampElement e -> {
                 if (isBlank(e.tagCode())) {
@@ -252,6 +258,56 @@ public class HmiAstValidator {
         }
     }
 
+    private static void validateShapeStroke(
+            Integer strokeWidth, String path, List<HmiErrorResponse.FieldErrorDetail> errors) {
+        if (strokeWidth == null) {
+            return;
+        }
+        if (strokeWidth < SHAPE_STROKE_MIN || strokeWidth > SHAPE_STROKE_MAX) {
+            errors.add(new HmiErrorResponse.FieldErrorDetail(path, "out of range"));
+        }
+    }
+
+    private static void validateRotationDeg(
+            Integer rotationDeg, String path, List<HmiErrorResponse.FieldErrorDetail> errors) {
+        if (rotationDeg == null) {
+            return;
+        }
+        if (rotationDeg < ROTATION_MIN || rotationDeg > ROTATION_MAX) {
+            errors.add(new HmiErrorResponse.FieldErrorDetail(path, "out of range"));
+        }
+    }
+
+    private static void validateTriangleVerts(
+            String symbolKey,
+            List<HmiNormPoint> verts,
+            String path,
+            List<HmiErrorResponse.FieldErrorDetail> errors) {
+        if (!"TRIANGLE".equals(symbolKey)) {
+            if (verts != null && !verts.isEmpty()) {
+                errors.add(new HmiErrorResponse.FieldErrorDetail(path, "not allowed"));
+            }
+            return;
+        }
+        if (verts == null || verts.isEmpty()) {
+            return;
+        }
+        if (verts.size() != 3) {
+            errors.add(new HmiErrorResponse.FieldErrorDetail(path, "must have 3 points"));
+            return;
+        }
+        for (int i = 0; i < 3; i++) {
+            HmiNormPoint p = verts.get(i);
+            if (p == null || p.x() == null || p.y() == null || !Double.isFinite(p.x()) || !Double.isFinite(p.y())) {
+                errors.add(new HmiErrorResponse.FieldErrorDetail(path + "[" + i + "]", "invalid"));
+                continue;
+            }
+            if (p.x() < 0 || p.x() > 1 || p.y() < 0 || p.y() > 1) {
+                errors.add(new HmiErrorResponse.FieldErrorDetail(path + "[" + i + "]", "out of range"));
+            }
+        }
+    }
+
     private void validateLabel(String text, String path, List<HmiErrorResponse.FieldErrorDetail> errors) {
         if (text == null || text.isBlank() || text.length() > 128) {
             errors.add(new HmiErrorResponse.FieldErrorDetail(path, "invalid length"));
@@ -259,6 +315,22 @@ public class HmiAstValidator {
         }
         if (text.contains("<") || text.contains(">")) {
             errors.add(new HmiErrorResponse.FieldErrorDetail(path, "invalid characters"));
+        }
+    }
+
+    private static void validateIoLikeField(
+            String tagCode,
+            Integer fractionDigits,
+            Boolean showUnit,
+            String path,
+            List<HmiErrorResponse.FieldErrorDetail> errors) {
+        if (isBlank(tagCode)) {
+            errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".tagCode", "required"));
+        }
+        requireNonNull(fractionDigits, path + ".fractionDigits", errors);
+        requireNonNull(showUnit, path + ".showUnit", errors);
+        if (fractionDigits != null && (fractionDigits < 0 || fractionDigits > 6)) {
+            errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".fractionDigits", "out of range"));
         }
     }
 

@@ -14,7 +14,10 @@ public record SymbolElement(
         @JsonProperty(value = "click", required = false) HmiClick click,
         @JsonProperty(value = "rules", required = false) List<HmiAnimRule> rules,
         @JsonProperty("symbolKey") String symbolKey,
-        @JsonProperty(value = "tagCode", required = false) String tagCode)
+        @JsonProperty(value = "tagCode", required = false) String tagCode,
+        @JsonProperty(value = "strokeWidth", required = false) Integer strokeWidth,
+        @JsonProperty(value = "rotationDeg", required = false) Integer rotationDeg,
+        @JsonProperty(value = "triangleVerts", required = false) List<HmiNormPoint> triangleVerts)
         implements HmiElement {
     public SymbolElement {
         if (type == null) {
@@ -25,6 +28,12 @@ public record SymbolElement(
         }
         if (click == null) {
             click = new ClickNone();
+        }
+        if (strokeWidth == null) {
+            strokeWidth = 2;
+        }
+        if (rotationDeg == null) {
+            rotationDeg = 0;
         }
     }
 }

@@ -48,6 +48,7 @@ public final class HmiReferencedTagExtractor {
             case SymbolElement e -> e.tagCode();
             case StatusLampElement e -> e.tagCode();
             case MiniSparklineElement e -> e.tagCode();
+            case WriteFieldElement e -> e.tagCode();
             default -> null;
         };
     }

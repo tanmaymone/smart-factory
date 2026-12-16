@@ -18,7 +18,6 @@ public final class HmiErrorCode {
     public static final String VERSION_CONFLICT = "HMI_VERSION_CONFLICT";
     public static final String VERSION_NOT_DRAFT = "HMI_VERSION_NOT_DRAFT";
     public static final String VERSION_IMMUTABLE = "HMI_VERSION_IMMUTABLE";
-    public static final String SCREEN_HAS_HISTORY = "HMI_SCREEN_HAS_HISTORY";
     public static final String SCREEN_CAP = "HMI_SCREEN_CAP";
     public static final String TAG_NOT_FOUND = "HMI_TAG_NOT_FOUND";
     public static final String TAG_NOT_ACTIVE = "HMI_TAG_NOT_ACTIVE";

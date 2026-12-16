@@ -80,3 +80,15 @@ export function canOperateBatchAi(role: ActorRole | null | undefined): boolean {
 export function canAdminBatchAi(role: ActorRole | null | undefined): boolean {
   return role === "ONBOARDING_ADMIN";
 }
+
+export function canReadHmi(role: ActorRole | null | undefined): boolean {
+  return canReadConsole(role);
+}
+
+export function canWriteHmi(role: ActorRole | null | undefined): boolean {
+  return role === "SUPERVISOR" || role === "ONBOARDING_ADMIN";
+}
+
+export function canPublishHmi(role: ActorRole | null | undefined): boolean {
+  return role === "ONBOARDING_ADMIN";
+}

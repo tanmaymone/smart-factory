@@ -13,7 +13,8 @@ import java.util.List;
     @JsonSubTypes.Type(value = StatusLampElement.class, name = "STATUS_LAMP"),
     @JsonSubTypes.Type(value = ActionButtonElement.class, name = "ACTION_BUTTON"),
     @JsonSubTypes.Type(value = MiniSparklineElement.class, name = "MINI_SPARKLINE"),
-    @JsonSubTypes.Type(value = StaticTextBoxElement.class, name = "STATIC_TEXT_BOX")
+    @JsonSubTypes.Type(value = StaticTextBoxElement.class, name = "STATIC_TEXT_BOX"),
+    @JsonSubTypes.Type(value = WriteFieldElement.class, name = "WRITE_FIELD")
 })
 public sealed interface HmiElement
         permits IoFieldElement,
@@ -23,7 +24,8 @@ public sealed interface HmiElement
                 StatusLampElement,
                 ActionButtonElement,
                 MiniSparklineElement,
-                StaticTextBoxElement {
+                StaticTextBoxElement,
+                WriteFieldElement {
 
     String type();
 

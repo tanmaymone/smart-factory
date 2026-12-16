@@ -92,6 +92,17 @@ class HmiJsonCodecTest {
     }
 
     @Test
+    void parsesWriteFieldElement() throws Exception {
+        HmiJsonCodec codec = new HmiJsonCodec();
+        var elements = codec.parseElements(new ObjectMapper().readTree(
+                """
+                [{"type":"WRITE_FIELD","id":"w1","x":0,"y":0,"width":80,"height":30,"z":0,
+                  "click":{"type":"NONE"},"rules":[],"tagCode":"T","fractionDigits":1,"showUnit":true}]
+                """));
+        assertThat(elements.getFirst()).isInstanceOf(WriteFieldElement.class);
+    }
+
+    @Test
     void parsesOpenWriteModalClick() throws Exception {
         HmiJsonCodec codec = new HmiJsonCodec();
         ObjectMapper mapper = new ObjectMapper();

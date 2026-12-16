@@ -5,6 +5,8 @@
 #   ./scripts/dev-test-build-deploy.sh --tests-only
 #   ./scripts/dev-test-build-deploy.sh --deploy-only
 #
+# Transcript: logs/dev-test-build-deploy/<timestamp>.log (latest 5 kept).
+#
 # Suites (sequential; each brings its own Testcontainers):
 #   central-backend   ./mvnw verify     (Surefire + Failsafe *IT)
 #   plant-edge        ./mvnw test       (*IT included by Surefire)
@@ -17,6 +19,59 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Drop transcripts older than the newest `keep` files.
+prune_run_logs() {
+  local dir="$1"
+  local keep="$2"
+  local f
+  local -a ranked=()
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    ranked+=("$f")
+  done < <(ls -1t "$dir"/*.log 2>/dev/null || true)
+  local i
+  for (( i=keep; i<${#ranked[@]}; i++ )); do
+    rm -f "${ranked[$i]}"
+  done
+}
+
+# Re-invoke once under tee so the terminal and the transcript match.
+# --help stays on the terminal only.
+if [[ -z "${DEV_DEPLOY_LOG_ACTIVE:-}" ]]; then
+  for arg in "$@"; do
+    case "$arg" in
+      -h|--help)
+        export DEV_DEPLOY_LOG_ACTIVE=1
+        exec "$0" "$@"
+        ;;
+    esac
+  done
+
+  LOG_DIR="$REPO_ROOT/logs/dev-test-build-deploy"
+  mkdir -p "$LOG_DIR"
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  LOG_FILE="$LOG_DIR/${stamp}.log"
+  if [[ -e "$LOG_FILE" ]]; then
+    LOG_FILE="$LOG_DIR/${stamp}-$$.log"
+  fi
+
+  export DEV_DEPLOY_LOG_ACTIVE=1
+  {
+    printf '==> %s\n' "$(date '+%Y-%m-%d %H:%M:%S') ${0} ${*:-}"
+    printf '==> full log: %s (latest 5 kept)\n' "$LOG_FILE"
+  } | tee "$LOG_FILE"
+
+  set +e
+  "$0" "$@" 2>&1 | tee -a "$LOG_FILE"
+  status=${PIPESTATUS[0]}
+  set -e
+
+  printf '==> exit %s\n' "$status" | tee -a "$LOG_FILE"
+  prune_run_logs "$LOG_DIR" 5
+  exit "$status"
+fi
+
 cd "$REPO_ROOT"
 
 RUN_TESTS=1
@@ -26,7 +81,7 @@ for arg in "$@"; do
     --tests-only) RUN_DEPLOY=0 ;;
     --deploy-only) RUN_TESTS=0 ;;
     -h|--help)
-      sed -n '2,16p' "$0"
+      sed -n '2,18p' "$0"
       exit 0
       ;;
     *)
@@ -42,6 +97,22 @@ log() { printf '\n==> %s\n' "$*"; }
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
     echo "missing command: $1" >&2
+    exit 1
+  fi
+}
+
+# Non-login shells (and bare `bash script.sh`) often omit nvm from PATH.
+ensure_npm() {
+  if command -v npm >/dev/null 2>&1; then
+    return 0
+  fi
+  local nvm_dir="${NVM_DIR:-$HOME/.nvm}"
+  if [[ -s "$nvm_dir/nvm.sh" ]]; then
+    # shellcheck source=/dev/null
+    . "$nvm_dir/nvm.sh"
+  fi
+  if ! command -v npm >/dev/null 2>&1; then
+    echo "missing command: npm (install Node.js or run: source \"\$NVM_DIR/nvm.sh\")" >&2
     exit 1
   fi
 }
@@ -66,7 +137,7 @@ run_suite() {
 run_tests() {
   require_docker
   require_cmd java
-  require_cmd npm
+  ensure_npm
 
   if [[ ! -d "$REPO_ROOT/web-frontend/node_modules" ]]; then
     log "web-frontend npm ci"

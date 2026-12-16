@@ -105,6 +105,22 @@ export function sparklineValues(points: TelemetryHistoryPoint[]): number[] {
   return values;
 }
 
+export type SparklineSample = { t: number; v: number };
+
+export function sparklineSamplesFromHistory(
+  points: TelemetryHistoryPoint[],
+): SparklineSample[] {
+  const samples: SparklineSample[] = [];
+  for (const point of points) {
+    const v = historyValue(point);
+    if (v == null) continue;
+    const t = Date.parse(point.time);
+    if (!Number.isFinite(t)) continue;
+    samples.push({ t, v });
+  }
+  return samples;
+}
+
 export function defaultHistoryFromIso(hoursBack = 6): string {
   return new Date(Date.now() - hoursBack * 60 * 60 * 1000).toISOString();
 }

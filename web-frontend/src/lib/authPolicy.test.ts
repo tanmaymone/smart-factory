@@ -17,7 +17,22 @@ import {
   canWriteLogbook,
   canWriteRecipes,
   canRequestLogbookCorrection,
+  canReadHmi,
+  canWriteHmi,
+  canPublishHmi,
 } from "@/lib/authPolicy";
+
+describe("SF-M72 HMI auth policy", () => {
+  it("gates HMI read, write, and publish", () => {
+    expect(canReadHmi("VIEWER")).toBe(true);
+    expect(canReadHmi(null)).toBe(false);
+    expect(canWriteHmi("OPERATOR")).toBe(false);
+    expect(canWriteHmi("SUPERVISOR")).toBe(true);
+    expect(canWriteHmi("ONBOARDING_ADMIN")).toBe(true);
+    expect(canPublishHmi("SUPERVISOR")).toBe(false);
+    expect(canPublishHmi("ONBOARDING_ADMIN")).toBe(true);
+  });
+});
 
 describe("SF-M42 auth policy", () => {
   it("gates roles for console, commands, registry, and probe", () => {

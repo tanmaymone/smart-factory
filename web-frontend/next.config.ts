@@ -72,6 +72,10 @@ const nextConfig: NextConfig = {
         source: "/api/batch-ai/:path*",
         destination: `${backendOrigin}/api/batch-ai/:path*`,
       },
+      {
+        source: "/api/hmi/:path*",
+        destination: `${backendOrigin}/api/hmi/:path*`,
+      },
     ];
   },
 };

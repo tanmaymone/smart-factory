@@ -12,7 +12,8 @@ public final class HmiWidgetTypes {
             "STATUS_LAMP",
             "ACTION_BUTTON",
             "MINI_SPARKLINE",
-            "STATIC_TEXT_BOX");
+            "STATIC_TEXT_BOX",
+            "WRITE_FIELD");
 
     private HmiWidgetTypes() {}
 }

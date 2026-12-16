@@ -3,6 +3,7 @@ package com.factory.central.hmi.service;
 import com.factory.central.hmi.ast.ClickNavigateScreen;
 import com.factory.central.hmi.ast.ClickOpenWriteModal;
 import com.factory.central.hmi.ast.HmiElement;
+import com.factory.central.hmi.ast.WriteFieldElement;
 import com.factory.central.hmi.domain.HmiErrorCode;
 import com.factory.central.hmi.domain.HmiErrorResponse;
 import com.factory.central.hmi.domain.HmiException;
@@ -63,14 +64,7 @@ public class HmiPublishValidator {
     private void validateWriteActions(HmiScreenRow screen, List<HmiElement> elements) {
         for (HmiElement el : elements) {
             if (el.click() instanceof ClickOpenWriteModal write) {
-                TagMapping tag = tagMappingRepository
-                        .findBySiteIdAndLineIdAndTagCode(screen.siteId(), screen.lineId(), write.tagCode())
-                        .orElseThrow(() -> new HmiException(
-                                HmiErrorCode.TAG_NOT_FOUND, "Tag not found", HttpStatus.UNPROCESSABLE_ENTITY));
-                if (!tag.isWritable()) {
-                    throw new HmiException(
-                            HmiErrorCode.TAG_NOT_WRITABLE, "Tag is not writable", HttpStatus.UNPROCESSABLE_ENTITY);
-                }
+                TagMapping tag = requireWritableTag(screen, write.tagCode());
                 if (write.presetValue() != null) {
                     Double preset = write.presetValue();
                     if (tag.getMinValue() != null && preset < tag.getMinValue()) {
@@ -82,8 +76,22 @@ public class HmiPublishValidator {
                                 HmiErrorCode.PRESET_OUT_OF_BOUNDS, "Preset above max", HttpStatus.UNPROCESSABLE_ENTITY);
                     }
                 }
+            } else if (el instanceof WriteFieldElement writeField) {
+                requireWritableTag(screen, writeField.tagCode());
             }
         }
+    }
+
+    private TagMapping requireWritableTag(HmiScreenRow screen, String tagCode) {
+        TagMapping tag = tagMappingRepository
+                .findBySiteIdAndLineIdAndTagCode(screen.siteId(), screen.lineId(), tagCode)
+                .orElseThrow(() -> new HmiException(
+                        HmiErrorCode.TAG_NOT_FOUND, "Tag not found", HttpStatus.UNPROCESSABLE_ENTITY));
+        if (!tag.isWritable()) {
+            throw new HmiException(
+                    HmiErrorCode.TAG_NOT_WRITABLE, "Tag is not writable", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        return tag;
     }
 
     private void validateNavigateTargets(HmiScreenRow screen, List<HmiElement> elements) {

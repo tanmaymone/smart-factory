@@ -5,6 +5,8 @@ import {
   FileText,
   FlaskConical,
   KeyRound,
+  Monitor,
+  PencilRuler,
   ShieldCheck,
   SlidersHorizontal,
   Tags,
@@ -18,6 +20,7 @@ export type ConsoleNavItem = {
   disabled?: boolean;
   disabledReason?: string;
   adminOnly?: boolean;
+  hmiWriteOnly?: boolean;
 };
 
 export type ConsoleNavGroup = {
@@ -36,6 +39,7 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
       { href: "/approvals", label: "Write Approvals", icon: ShieldCheck },
       { href: "/logbook/monitor", label: "Round logbook", icon: ClipboardList },
       { href: "/batches", label: "Batches", icon: FlaskConical },
+      { href: "/hmi", label: "HMI", icon: Monitor },
     ],
   },
   {
@@ -46,6 +50,12 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
       { href: "/access", label: "Access", icon: KeyRound, adminOnly: true },
       { href: "/onboarding", label: "Onboarding", icon: Waypoints },
       { href: "/recipes", label: "Recipes", icon: SlidersHorizontal },
+      {
+        href: "/hmi/studio",
+        label: "HMI Studio",
+        icon: PencilRuler,
+        hmiWriteOnly: true,
+      },
     ],
   },
 ];
@@ -53,5 +63,6 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
 export function isConsoleNavActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   if (href === "/logbook/monitor") return pathname.startsWith("/logbook/");
+  if (href === "/hmi") return pathname === "/hmi" || pathname.startsWith("/hmi/");
   return pathname.startsWith(href);
 }

@@ -93,7 +93,7 @@ On macOS or Linux, one script runs the suites and then that same dev build:
 ./scripts/dev-test-build-deploy.sh
 ```
 
-Docker Desktop must already be running. The script stops on the first failing suite and does not deploy. Order:
+Docker Desktop must already be running. **Node.js + `npm`** are required for the `web-frontend` Vitest step (nvm is picked up automatically when `~/.nvm/nvm.sh` exists). The script stops on the first failing suite and does not deploy. Each run writes a full transcript to `logs/dev-test-build-deploy/<timestamp>.log` and keeps the latest five. Order:
 
 | Step | Command | What it covers |
 |------|---------|----------------|

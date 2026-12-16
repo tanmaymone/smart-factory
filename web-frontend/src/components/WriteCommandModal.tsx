@@ -73,6 +73,7 @@ export function WriteCommandModal({
   liveRow,
   lastCommandEvent,
   provenance,
+  initialTarget,
   onSubmitted,
   onProvenanceConflict,
   onOpenChange,
@@ -84,6 +85,7 @@ export function WriteCommandModal({
   liveRow: TelemetryRow | null;
   lastCommandEvent: CommandUpdateEvent | null;
   provenance?: WriteCommandProvenance | null;
+  initialTarget?: number | null;
   onSubmitted?: (response: CommandAcceptedResponse) => void;
   onProvenanceConflict?: (code: string) => void;
   onOpenChange: (open: boolean) => void;
@@ -115,6 +117,9 @@ export function WriteCommandModal({
     if (provenance) {
       setDraft(targetDraftFromValue(row.dataType, provenance.proposedValue));
       setReason(provenance.defaultReason);
+    } else if (initialTarget != null && Number.isFinite(initialTarget)) {
+      setDraft(targetDraftFromValue(row.dataType, initialTarget));
+      setReason("");
     } else {
       setDraft(emptyTargetDraft(row.dataType));
       setReason("");
@@ -125,7 +130,7 @@ export function WriteCommandModal({
     setApprovalRequestId(null);
     setStatus(null);
     setError(null);
-  }, [open, row, provenance]);
+  }, [open, row, provenance, initialTarget]);
 
   useEffect(() => {
     if (!lastCommandEvent || !commandId) {

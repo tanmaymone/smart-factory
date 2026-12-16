@@ -14,6 +14,9 @@ public record PipeElement(
         @JsonProperty(value = "click", required = false) HmiClick click,
         @JsonProperty(value = "rules", required = false) List<HmiAnimRule> rules,
         @JsonProperty("orientation") String orientation,
+        @JsonProperty(value = "arrows", required = false) String arrows,
+        @JsonProperty(value = "strokeWidth", required = false) Integer strokeWidth,
+        @JsonProperty(value = "rotationDeg", required = false) Integer rotationDeg,
         @JsonProperty(value = "flowTagCode", required = false) String flowTagCode)
         implements HmiElement {
     public PipeElement {
@@ -25,6 +28,18 @@ public record PipeElement(
         }
         if (click == null) {
             click = new ClickNone();
+        }
+        if (arrows == null) {
+            arrows = "NONE";
+        }
+        if (orientation == null || orientation.isBlank()) {
+            orientation = "HORIZONTAL";
+        }
+        if (strokeWidth == null) {
+            strokeWidth = 2;
+        }
+        if (rotationDeg == null) {
+            rotationDeg = 0;
         }
     }
 }
