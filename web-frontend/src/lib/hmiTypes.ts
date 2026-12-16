@@ -42,6 +42,8 @@ export type HmiBox = {
   z: number;
   click: HmiClick;
   rules: HmiAnimRule[];
+  /** When set, studio treats members as one draggable unit. */
+  groupId?: string | null;
 };
 
 export type HmiElement =
@@ -82,7 +84,7 @@ export type HmiElement =
     })
   | (HmiBox & { type: "ACTION_BUTTON"; label: string })
   | (HmiBox & { type: "MINI_SPARKLINE"; tagCode: string; windowSec: number })
-  | (HmiBox & { type: "STATIC_TEXT_BOX"; text: string })
+  | (HmiBox & { type: "STATIC_TEXT_BOX"; text: string; fontSizePx?: number | null })
   | (HmiBox & {
       type: "WRITE_FIELD";
       tagCode: string;
@@ -171,6 +173,7 @@ export type HmiBackgroundResponse = {
   byteSize: number;
   revision: number;
 };
+export type HmiBackgroundRemoveResponse = { revision: number };
 export type HmiFieldError = { field: string; message: string };
 export type HmiErrorResponse = {
   code: string;

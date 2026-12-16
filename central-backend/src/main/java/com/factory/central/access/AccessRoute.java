@@ -124,13 +124,21 @@ public final class AccessRoute {
             return Optional.empty();
         }
         final String versionsPrefix = "/api/hmi/screens/";
-        if ("POST".equals(method) && path.startsWith(versionsPrefix) && path.endsWith("/publish")) {
-            String middle = path.substring(versionsPrefix.length(), path.length() - "/publish".length());
-            int slash = middle.indexOf('/');
-            if (slash > 0 && middle.substring(slash).startsWith("/versions/")) {
-                String afterVersions = middle.substring(slash + "/versions/".length());
-                if (!afterVersions.isEmpty() && !afterVersions.contains("/")) {
-                    return Optional.of(AccessAction.HMI_PUBLISH);
+        if ("POST".equals(method) && path.startsWith(versionsPrefix)) {
+            String publishSuffix = null;
+            if (path.endsWith("/publish")) {
+                publishSuffix = "/publish";
+            } else if (path.endsWith("/republish")) {
+                publishSuffix = "/republish";
+            }
+            if (publishSuffix != null) {
+                String middle = path.substring(versionsPrefix.length(), path.length() - publishSuffix.length());
+                int slash = middle.indexOf('/');
+                if (slash > 0 && middle.substring(slash).startsWith("/versions/")) {
+                    String afterVersions = middle.substring(slash + "/versions/".length());
+                    if (!afterVersions.isEmpty() && !afterVersions.contains("/")) {
+                        return Optional.of(AccessAction.HMI_PUBLISH);
+                    }
                 }
             }
         }

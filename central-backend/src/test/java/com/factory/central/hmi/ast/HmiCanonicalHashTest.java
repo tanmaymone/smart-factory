@@ -37,10 +37,10 @@ class HmiCanonicalHashTest {
                 now,
                 null,
                 null);
-        StaticTextBoxElement a =
-                new StaticTextBoxElement("STATIC_TEXT_BOX", "b", 0, 0, 10, 10, 0, new ClickNone(), List.of(), "B");
-        StaticTextBoxElement b =
-                new StaticTextBoxElement("STATIC_TEXT_BOX", "a", 0, 0, 10, 10, 0, new ClickNone(), List.of(), "A");
+        StaticTextBoxElement a = new StaticTextBoxElement(
+                "STATIC_TEXT_BOX", "b", 0, 0, 10, 10, 0, new ClickNone(), List.of(), null, "B", null);
+        StaticTextBoxElement b = new StaticTextBoxElement(
+                "STATIC_TEXT_BOX", "a", 0, 0, 10, 10, 0, new ClickNone(), List.of(), null, "A", null);
         HmiCanonicalHash hash = new HmiCanonicalHash();
         String h1 = hash.compute(screen, version, List.of(a, b));
         String h2 = hash.compute(screen, version, List.of(b, a));

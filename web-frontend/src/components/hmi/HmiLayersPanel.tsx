@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { HmiCollapsibleSection } from "@/components/hmi/HmiCollapsibleSection";
 import { elementLayerLabel } from "@/lib/hmi/paletteDefaults";
 import type { HmiElement } from "@/lib/hmiTypes";
 import { cn } from "@/lib/utils";
@@ -9,15 +10,25 @@ export function HmiLayersPanel({
   elements,
   selectedIds,
   onSelect,
+  compact,
 }: {
   elements: HmiElement[];
   selectedIds: string[];
   onSelect: (ids: string[], anchorId: string) => void;
+  /** Tighter max height when stacked above the inspector in design focus. */
+  compact?: boolean;
 }) {
   const sorted = [...elements].sort((a, b) => b.z - a.z || a.id.localeCompare(b.id));
   return (
-    <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto border-t border-border pt-2">
-      <p className="text-xs font-medium uppercase text-muted-foreground">Layers</p>
+    <HmiCollapsibleSection
+      title="Layers"
+      sectionId="hmi-layers"
+      defaultExpanded={false}
+      bodyClassName={cn(
+        "gap-0.5 overflow-y-auto",
+        compact ? "max-h-36" : "max-h-[50vh]",
+      )}
+    >
       {sorted.map((el) => (
         <Button
           key={el.id}
@@ -37,6 +48,6 @@ export function HmiLayersPanel({
           <span className="truncate text-foreground">{elementLayerLabel(el)}</span>
         </Button>
       ))}
-    </div>
+    </HmiCollapsibleSection>
   );
 }

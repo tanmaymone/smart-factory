@@ -13,6 +13,7 @@ public record PipeElement(
         @JsonProperty(value = "z", required = false) Integer z,
         @JsonProperty(value = "click", required = false) HmiClick click,
         @JsonProperty(value = "rules", required = false) List<HmiAnimRule> rules,
+        @JsonProperty(value = "groupId", required = false) String groupId,
         @JsonProperty("orientation") String orientation,
         @JsonProperty(value = "arrows", required = false) String arrows,
         @JsonProperty(value = "strokeWidth", required = false) Integer strokeWidth,

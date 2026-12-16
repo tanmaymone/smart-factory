@@ -259,11 +259,7 @@ public class HmiScreenService {
         if (row.status() == HmiVersionStatus.PUBLISHED) {
             throw new HmiException(HmiErrorCode.VERSION_IMMUTABLE, "Version is immutable", HttpStatus.CONFLICT);
         }
-        String bgKey = row.backgroundObjectKey();
-        repository.deleteVersion(screenId, versionId);
-        if (bgKey != null && repository.countVersionsWithBackgroundKey(screenId, bgKey) == 0) {
-            scheduleBackgroundDeleteAfterCommit(bgKey);
-        }
+        removeVersionAndOrphanBackground(screenId, row);
     }
 
     @Transactional
@@ -272,15 +268,48 @@ public class HmiScreenService {
         repository.acquireLineAdvisoryLock(screen.siteId(), screen.lineId());
         repository.lockScreenForUpdate(screenId).orElseThrow(() -> notFoundScreen());
         HmiVersionRow draft = lockDraft(screenId, versionId, request.expectedRevision());
-        var publishedOpt = repository.lockPublishedForUpdate(screenId);
+        return promoteDraftToPublished(screen, draft, actorId);
+    }
+
+    @Transactional
+    public HmiDtos.HmiVersionResponse republishArchived(UUID screenId, UUID sourceVersionId, String actorId) {
+        HmiScreenRow screen = requireScreen(screenId);
+        repository.acquireLineAdvisoryLock(screen.siteId(), screen.lineId());
+        repository.lockScreenForUpdate(screenId).orElseThrow(() -> notFoundScreen());
+        if (repository.findDraft(screenId).isPresent()) {
+            throw new HmiException(HmiErrorCode.DRAFT_EXISTS, "Draft already exists", HttpStatus.CONFLICT);
+        }
+        HmiVersionRow source = repository
+                .lockVersionForUpdate(screenId, sourceVersionId)
+                .orElseThrow(() -> notFoundVersion());
+        if (source.status() != HmiVersionStatus.ARCHIVED) {
+            throw new HmiException(
+                    HmiErrorCode.VERSION_IMMUTABLE, "Only archived versions can be republished", HttpStatus.CONFLICT);
+        }
+        HmiVersionRow draft = insertDraftCopiedFrom(screen, source, actorId);
+        HmiDtos.HmiVersionResponse published = promoteDraftToPublished(screen, draft, actorId);
+        removeVersionAndOrphanBackground(screen.id(), source);
+        return published;
+    }
+
+    private HmiDtos.HmiVersionResponse promoteDraftToPublished(HmiScreenRow screen, HmiVersionRow draft, String actorId) {
+        var publishedOpt = repository.lockPublishedForUpdate(screen.id());
         List<HmiElement> elements = jsonCodec.readElements(draft.elementsJson());
         astValidator.validateDraft(draft.canvasWidth(), draft.canvasHeight(), elements);
         publishValidator.validateForPublish(screen, elements, draft.referencedTagCodes());
         publishedOpt.ifPresent(p -> repository.archivePublished(p.id()));
         String hash = canonicalHash.compute(screen, draft, elements);
         Instant now = clock.instant();
-        repository.promoteToPublished(screenId, versionId, hash, actorId, now);
-        return marshaller.toVersionResponse(requireVersion(screenId, versionId));
+        repository.promoteToPublished(screen.id(), draft.id(), hash, actorId, now);
+        return marshaller.toVersionResponse(requireVersion(screen.id(), draft.id()));
+    }
+
+    private void removeVersionAndOrphanBackground(UUID screenId, HmiVersionRow row) {
+        String bgKey = row.backgroundObjectKey();
+        repository.deleteVersion(screenId, row.id());
+        if (bgKey != null && repository.countVersionsWithBackgroundKey(screenId, bgKey) == 0) {
+            scheduleBackgroundDeleteAfterCommit(bgKey);
+        }
     }
 
     @Transactional(readOnly = true)

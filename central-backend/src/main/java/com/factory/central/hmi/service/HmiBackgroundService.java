@@ -104,6 +104,39 @@ public class HmiBackgroundService {
         }
     }
 
+    public HmiDtos.HmiBackgroundRemoveResponse remove(
+            UUID screenId, UUID versionId, Integer expectedRevision) {
+        HmiScreenRow screen = screenService.requireScreenForBackground(screenId);
+        String removedKey = transactionTemplate.execute(status -> {
+            repository.acquireLineAdvisoryLock(screen.siteId(), screen.lineId());
+            HmiVersionRow row = repository
+                    .lockVersionForUpdate(screenId, versionId)
+                    .orElseThrow(() -> new HmiException(
+                            HmiErrorCode.VERSION_NOT_FOUND, "Version not found", HttpStatus.NOT_FOUND));
+            if (row.status() != HmiVersionStatus.DRAFT) {
+                throw new HmiException(HmiErrorCode.VERSION_NOT_DRAFT, "Version is not draft", HttpStatus.CONFLICT);
+            }
+            if (expectedRevision != null && row.revision() != expectedRevision) {
+                throw new HmiException(HmiErrorCode.VERSION_CONFLICT, "Revision conflict", HttpStatus.CONFLICT);
+            }
+            String previousKey = row.backgroundObjectKey();
+            if (previousKey == null) {
+                throw new HmiException(HmiErrorCode.BACKGROUND_NOT_FOUND, "No background", HttpStatus.NOT_FOUND);
+            }
+            int newRevision = row.revision() + 1;
+            repository.clearDraftBackground(screenId, versionId, newRevision);
+            return previousKey;
+        });
+        if (removedKey != null) {
+            objectStorage.deleteQuietly(removedKey);
+        }
+        HmiVersionRow updated = repository
+                .findVersion(screenId, versionId)
+                .orElseThrow(() -> new HmiException(
+                        HmiErrorCode.VERSION_NOT_FOUND, "Version not found", HttpStatus.NOT_FOUND));
+        return new HmiDtos.HmiBackgroundRemoveResponse(updated.revision());
+    }
+
     public HmiObjectStorage.StoredObject openBackground(UUID screenId, UUID versionId) {
         HmiVersionRow row = repository
                 .findVersion(screenId, versionId)

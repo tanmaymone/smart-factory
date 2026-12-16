@@ -6,6 +6,7 @@ import {
   forkHmiVersion,
   publishHmiVersion,
   updateHmiDraft,
+  removeHmiBackground,
   uploadHmiBackground,
 } from "@/lib/hmiApi";
 
@@ -84,5 +85,12 @@ describe("SF-M72 hmiApi wire", () => {
     expect(init.method).toBe("POST");
     expect(init.body).toBeInstanceOf(FormData);
     expect(init.headers).toBeUndefined();
+  });
+
+  it("removeHmiBackground sends DELETE with expectedRevision", async () => {
+    await removeHmiBackground("scr-1", "ver-1", 9);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("expectedRevision=9");
+    expect(init.method).toBe("DELETE");
   });
 });

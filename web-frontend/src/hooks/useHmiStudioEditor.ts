@@ -12,7 +12,9 @@ import {
   listHmiVersions,
   patchHmiScreen,
   publishHmiVersion,
+  republishHmiArchivedVersion,
   updateHmiDraft,
+  removeHmiBackground,
   uploadHmiBackground,
 } from "@/lib/hmiApi";
 import {
@@ -36,7 +38,9 @@ import { useHmiStudioHistory } from "@/hooks/useHmiStudioHistory";
 
 export type StudioLocalDoc = HmiDraftEditable & {
   revision: number;
+  screenId: string;
   versionId: string;
+  versionNumber: number;
   status: HmiVersionStatus;
   hasBackground: boolean;
   backgroundContentType: string | null;
@@ -48,7 +52,9 @@ function versionToDoc(v: HmiVersionResponse): StudioLocalDoc {
     canvasHeight: v.canvasHeight,
     elements: coerceElementsFromApi(v.elements),
     revision: v.revision,
+    screenId: v.screenId,
     versionId: v.id,
+    versionNumber: v.versionNumber,
     status: v.status,
     hasBackground: v.hasBackground,
     backgroundContentType: v.backgroundContentType,
@@ -242,15 +248,25 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     return () => controller.abort();
   }, [siteId, lineId, loadScreens, resetHistory]);
 
+  const mergeVersionIntoList = useCallback((v: HmiVersionResponse) => {
+    setVersions((prev) => {
+      const idx = prev.findIndex((row) => row.id === v.id);
+      if (idx === -1) return [...prev, v];
+      const next = [...prev];
+      next[idx] = v;
+      return next;
+    });
+  }, []);
+
   const syncLoadedVersion = useCallback(
     (v: HmiVersionResponse) => {
       const doc = versionToDoc(v);
       setLocalDoc(doc);
       setSavedSnapshot(editableSnapshot(doc));
       resetHistory(editableSnapshot(doc));
-      setVersions((prev) => prev.map((row) => (row.id === v.id ? v : row)));
+      mergeVersionIntoList(v);
     },
-    [resetHistory],
+    [resetHistory, mergeVersionIntoList],
   );
 
   const openScreen = useCallback(
@@ -293,6 +309,17 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     [bumpRequestGen, syncLoadedVersion],
   );
 
+  const recoverVersionNotFound = useCallback(
+    async (screenId: string | null) => {
+      if (!screenId) return;
+      mutatingRef.current = null;
+      setIsMutating(false);
+      setBanner("Version not found — reloading screen.");
+      await openScreen(screenId);
+    },
+    [openScreen],
+  );
+
   const selectVersion = useCallback(
     async (screenId: string, versionId: string) => {
       if (mutatingRef.current != null) return;
@@ -312,7 +339,7 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
       } catch (err) {
         if (gen !== versionGenRef.current) return;
         if (err instanceof HmiApiError && err.body.code === "HMI_VERSION_NOT_FOUND") {
-          await openScreen(screenId);
+          await recoverVersionNotFound(screenId);
           return;
         }
         setBanner(err instanceof HmiApiError ? err.body.message : "Failed to load version");
@@ -320,7 +347,7 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
         if (gen === versionGenRef.current) setIsLoadingVersions(false);
       }
     },
-    [bumpRequestGen, openScreen, syncLoadedVersion],
+    [bumpRequestGen, recoverVersionNotFound, syncLoadedVersion],
   );
 
   const pickScreen = useCallback(
@@ -382,11 +409,15 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     [canEdit, commitHistory],
   );
 
-  const saveDraft = useCallback(async () => {
-    if (!selectedScreenId || !localDoc || !canEdit || hasConflict) return;
-    if (isLoadingVersions) return;
+  const saveDraft = useCallback(async (): Promise<boolean> => {
+    if (!selectedScreenId || !localDoc || !canEdit || hasConflict) return false;
+    if (isLoadingVersions) return false;
+    if (localDoc.screenId !== selectedScreenId) {
+      await recoverVersionNotFound(selectedScreenId);
+      return false;
+    }
     const token = `save-${Date.now()}`;
-    if (!tryClaimMutation(token)) return;
+    if (!tryClaimMutation(token)) return false;
     const gen = versionGenRef.current;
     try {
       const body = stripUndefinedDeep({
@@ -396,7 +427,7 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
         elements: localDoc.elements,
       });
       const updated = await updateHmiDraft(selectedScreenId, localDoc.versionId, body);
-      if (gen !== versionGenRef.current) return;
+      if (gen !== versionGenRef.current) return false;
       setLocalDoc((prev) => (prev ? { ...prev, revision: updated.revision } : prev));
       const snap = {
         canvasWidth: updated.canvasWidth,
@@ -408,9 +439,18 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
       setVersions((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
       setHasConflict(false);
       setBanner(null);
+      return true;
     } catch (err) {
-      if (gen !== versionGenRef.current) return;
+      if (gen !== versionGenRef.current) return false;
+      if (
+        err instanceof HmiApiError &&
+        err.body.code === "HMI_VERSION_NOT_FOUND"
+      ) {
+        await recoverVersionNotFound(selectedScreenId);
+        return false;
+      }
       handleWriteError(err, "write");
+      return false;
     } finally {
       releaseMutation(token, gen, gen);
     }
@@ -420,6 +460,7 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     canEdit,
     hasConflict,
     isLoadingVersions,
+    recoverVersionNotFound,
     tryClaimMutation,
     releaseMutation,
     handleWriteError,
@@ -477,6 +518,62 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     ],
   );
 
+  const removeBackground = useCallback(
+    async () => {
+      if (!selectedScreenId || !localDoc || !canEdit || hasConflict) return;
+      if (!localDoc.hasBackground) return;
+      if (isLoadingVersions) return;
+      const token = `bg-rm-${Date.now()}`;
+      if (!tryClaimMutation(token)) return;
+      const gen = versionGenRef.current;
+      try {
+        const res = await removeHmiBackground(
+          selectedScreenId,
+          localDoc.versionId,
+          localDoc.revision,
+        );
+        if (gen !== versionGenRef.current) return;
+        setLocalDoc((prev) =>
+          prev
+            ? {
+                ...prev,
+                revision: res.revision,
+                hasBackground: false,
+                backgroundContentType: null,
+              }
+            : prev,
+        );
+        setVersions((prev) =>
+          prev.map((v) =>
+            v.id === localDoc.versionId
+              ? {
+                  ...v,
+                  revision: res.revision,
+                  hasBackground: false,
+                  backgroundContentType: null,
+                }
+              : v,
+          ),
+        );
+      } catch (err) {
+        if (gen !== versionGenRef.current) return;
+        handleWriteError(err, "write");
+      } finally {
+        releaseMutation(token, gen, gen);
+      }
+    },
+    [
+      selectedScreenId,
+      localDoc,
+      canEdit,
+      hasConflict,
+      isLoadingVersions,
+      tryClaimMutation,
+      releaseMutation,
+      handleWriteError,
+    ],
+  );
+
   const canPublishDraft = useMemo(() => {
     return (
       !publishForbidden &&
@@ -488,11 +585,30 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     );
   }, [publishForbidden, dirty, hasConflict, resolvingConflict, versionImmutable, localDoc?.status]);
 
-  const publishDraft = useCallback(async () => {
-    if (!selectedScreenId || !localDoc || !canPublishDraft) return;
-    if (isLoadingVersions) return;
+  const canRepublishArchived = useMemo(() => {
+    const hasDraft = versions.some((v) => v.status === "DRAFT");
+    return (
+      !publishForbidden &&
+      localDoc?.status === "ARCHIVED" &&
+      !hasDraft &&
+      !hasConflict &&
+      !resolvingConflict &&
+      !isLoadingVersions
+    );
+  }, [
+    publishForbidden,
+    localDoc?.status,
+    versions,
+    hasConflict,
+    resolvingConflict,
+    isLoadingVersions,
+  ]);
+
+  const publishDraft = useCallback(async (): Promise<boolean> => {
+    if (!selectedScreenId || !localDoc || !canPublishDraft) return false;
+    if (isLoadingVersions) return false;
     const token = `pub-${Date.now()}`;
-    if (!tryClaimMutation(token)) return;
+    if (!tryClaimMutation(token)) return false;
     const gen = versionGenRef.current;
     setPublishErrors([]);
     setPublishErrorElementIndex(null);
@@ -500,10 +616,10 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
       const updated = await publishHmiVersion(selectedScreenId, localDoc.versionId, {
         expectedRevision: localDoc.revision,
       });
-      if (gen !== versionGenRef.current) return;
+      if (gen !== versionGenRef.current) return false;
       syncLoadedVersion(updated);
       const vers = await listHmiVersions(selectedScreenId);
-      if (gen !== versionGenRef.current) return;
+      if (gen !== versionGenRef.current) return false;
       setVersions(vers);
       const scopeGen = scopeGenRef.current;
       try {
@@ -513,8 +629,9 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
           setBanner("Published; screen list refresh failed — reload the page if counts look stale.");
         }
       }
+      return true;
     } catch (err) {
-      if (gen !== versionGenRef.current) return;
+      if (gen !== versionGenRef.current) return false;
       if (err instanceof HmiApiError) {
         if (err.status === 403 && err.body.code === "FORBIDDEN") {
           handleWriteError(err, "publish");
@@ -526,6 +643,7 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
           setPublishErrorElementIndex(elementIndex);
         }
       }
+      return false;
     } finally {
       releaseMutation(token, gen, gen);
     }
@@ -539,6 +657,62 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     handleWriteError,
     refreshScreenList,
     syncLoadedVersion,
+  ]);
+
+  const republishArchivedVersion = useCallback(async (): Promise<boolean> => {
+    if (!selectedScreenId || !localDoc || !canRepublishArchived) return false;
+    if (localDoc.status !== "ARCHIVED") return false;
+    if (isLoadingVersions) return false;
+    const token = `repub-${Date.now()}`;
+    if (!tryClaimMutation(token)) return false;
+    const gen = versionGenRef.current;
+    setPublishErrors([]);
+    setPublishErrorElementIndex(null);
+    try {
+      const updated = await republishHmiArchivedVersion(selectedScreenId, localDoc.versionId);
+      if (gen !== versionGenRef.current) return false;
+      syncLoadedVersion(updated);
+      const vers = await listHmiVersions(selectedScreenId);
+      if (gen !== versionGenRef.current) return false;
+      setVersions(vers);
+      const scopeGen = scopeGenRef.current;
+      try {
+        await refreshScreenList();
+      } catch {
+        if (scopeGenRef.current === scopeGen) {
+          setBanner("Published; screen list refresh failed — reload the page if counts look stale.");
+        }
+      }
+      return true;
+    } catch (err) {
+      if (gen !== versionGenRef.current) return false;
+      if (err instanceof HmiApiError) {
+        if (err.status === 403 && err.body.code === "FORBIDDEN") {
+          handleWriteError(err, "publish");
+        } else if (err.body.code === "HMI_VERSION_CONFLICT" || err.body.code === "HMI_DRAFT_EXISTS") {
+          handleWriteError(err, "write");
+          await openScreen(selectedScreenId);
+        } else {
+          const { messages, elementIndex } = formatPublishErrors(err);
+          setPublishErrors(messages);
+          setPublishErrorElementIndex(elementIndex);
+        }
+      }
+      return false;
+    } finally {
+      releaseMutation(token, gen, gen);
+    }
+  }, [
+    selectedScreenId,
+    localDoc,
+    canRepublishArchived,
+    isLoadingVersions,
+    tryClaimMutation,
+    releaseMutation,
+    handleWriteError,
+    refreshScreenList,
+    syncLoadedVersion,
+    openScreen,
   ]);
 
   const conflictScope = useCallback(() => {
@@ -684,6 +858,16 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     }
   }, [selectedScreenId, localDoc, tryClaimMutation, releaseMutation, syncLoadedVersion]);
 
+  const replaceVersionsFromServer = useCallback(
+    async (screenId: string, screenGen: number) => {
+      const vers = await listHmiVersions(screenId);
+      if (screenGen !== screenGenRef.current) return vers;
+      setVersions(vers);
+      return vers;
+    },
+    [],
+  );
+
   const createBlankDraft = useCallback(async () => {
     if (!selectedScreenId || isMutating || !canManageHmi) return;
     const token = `draft-${Date.now()}`;
@@ -696,7 +880,8 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
         elements: [],
       });
       if (gen !== screenGenRef.current) return;
-      setVersions((prev) => [...prev, v]);
+      await replaceVersionsFromServer(selectedScreenId, gen);
+      if (gen !== screenGenRef.current) return;
       syncLoadedVersion(v);
     } catch (err) {
       if (isHmiWriteForbidden(err)) handleWriteError(err, "write");
@@ -716,6 +901,7 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     releaseMutation,
     openScreen,
     handleWriteError,
+    replaceVersionsFromServer,
     syncLoadedVersion,
   ]);
 
@@ -727,7 +913,8 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     try {
       const v = await createHmiDraft(selectedScreenId, null);
       if (gen !== screenGenRef.current) return;
-      setVersions((prev) => [...prev, v]);
+      await replaceVersionsFromServer(selectedScreenId, gen);
+      if (gen !== screenGenRef.current) return;
       syncLoadedVersion(v);
     } catch (err) {
       if (isHmiWriteForbidden(err)) handleWriteError(err, "write");
@@ -742,6 +929,7 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     tryClaimMutation,
     releaseMutation,
     handleWriteError,
+    replaceVersionsFromServer,
     syncLoadedVersion,
   ]);
 
@@ -754,7 +942,8 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     try {
       const v = await forkHmiVersion(selectedScreenId, localDoc.versionId);
       if (gen !== screenGenRef.current) return;
-      setVersions((prev) => [...prev, v]);
+      await replaceVersionsFromServer(selectedScreenId, gen);
+      if (gen !== screenGenRef.current) return;
       syncLoadedVersion(v);
     } catch (err) {
       if (isHmiWriteForbidden(err)) handleWriteError(err, "write");
@@ -774,6 +963,7 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     tryClaimMutation,
     releaseMutation,
     handleWriteError,
+    replaceVersionsFromServer,
     syncLoadedVersion,
     openScreen,
   ]);
@@ -857,6 +1047,7 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     resolvingConflict,
     canEdit,
     canPublishDraft,
+    canRepublishArchived,
     canManageHmi,
     readOnlyInspect,
     banner,
@@ -873,7 +1064,9 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     setLocalDoc,
     saveDraft,
     uploadBackground,
+    removeBackground,
     publishDraft,
+    republishArchivedVersion,
     reloadVersion,
     resolveConflictDiscard,
     resolveConflictOverwrite,
@@ -927,6 +1120,13 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     },
     deleteDraft: async () => {
       if (!selectedScreenId || !localDoc || !canEdit || hasConflict) return;
+      if (
+        !window.confirm(
+          `Delete draft v${localDoc.versionNumber}? This cannot be undone.`,
+        )
+      ) {
+        return;
+      }
       const token = `del-${Date.now()}`;
       if (!tryClaimMutation(token)) return;
       const gen = versionGenRef.current;
@@ -985,6 +1185,13 @@ export function useHmiStudioEditor(siteId: string, lineId: string) {
     },
     deleteScreen: async (screenId: string) => {
       if (!canManageHmi) return;
+      const screen = screens.find((s) => s.id === screenId);
+      if (!screen) return;
+      const published = screen.publishedVersionNumber != null;
+      const message = published
+        ? `Delete ${screen.name}? Its published version will leave the runtime.`
+        : `Delete ${screen.name}?`;
+      if (!window.confirm(message)) return;
       const token = `dels-${Date.now()}`;
       if (!tryClaimMutation(token)) return;
       const gen = scopeGenRef.current;

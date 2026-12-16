@@ -30,6 +30,7 @@ import {
 import { resolveGroupMoveDelta, type GuideLine } from "@/lib/hmi/snap";
 import { hasCanvasLabel } from "@/lib/hmi/canvasLabel";
 import { clientToCanvas, roundCanvasPoint, type CanvasRect } from "@/lib/hmi/viewport";
+import { expandSelectionIds } from "@/lib/hmi/groups";
 import { clamp } from "@/lib/hmiScale";
 import type { HmiElement } from "@/lib/hmiTypes";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,7 @@ type DragMode =
       orig: { x: number; y: number; w: number; h: number };
       aspect: number;
     }
-  | { kind: "marquee"; x0: number; y0: number; x1: number; y1: number }
+  | { kind: "marquee"; x0: number; y0: number; x1: number; y1: number; additive: boolean }
   | { kind: "pan"; startX: number; startY: number; panX: number; panY: number }
   | { kind: "vertex"; id: string; index: number };
 
@@ -130,6 +131,7 @@ export function HmiEditorViewport(props: HmiEditorViewportProps) {
   const [liveTick, setLiveTick] = useState(0);
   const stageWrapRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const suppressCanvasClickRef = useRef(false);
 
   const displayElements = liveRef.current?.elements ?? elements;
 
@@ -287,20 +289,30 @@ export function HmiEditorViewport(props: HmiEditorViewportProps) {
       const xMax = Math.max(m.x0, m.x1);
       const yMin = Math.min(m.y0, m.y1);
       const yMax = Math.max(m.y0, m.y1);
-      const hit = elements.filter(
-        (el) =>
-          el.x < xMax && el.x + el.width > xMin && el.y < yMax && el.y + el.height > yMin,
-      );
-      onSelect(
-        hit.map((h) => h.id),
-        hit[0]?.id ?? null,
-      );
+      const dragW = Math.abs(m.x1 - m.x0);
+      const dragH = Math.abs(m.y1 - m.y0);
+      if (dragW < 4 && dragH < 4) {
+        if (!m.additive) onSelect([], null);
+      } else {
+        const hit = elements.filter(
+          (el) =>
+            el.x < xMax && el.x + el.width > xMin && el.y < yMax && el.y + el.height > yMin,
+        );
+        let hitIds = hit.map((h) => h.id);
+        hitIds = expandSelectionIds(elements, hitIds);
+        if (m.additive) {
+          const merged = new Set([...selectedIds, ...hitIds]);
+          hitIds = expandSelectionIds(elements, [...merged]);
+        }
+        onSelect(hitIds, hitIds[0] ?? null);
+        suppressCanvasClickRef.current = true;
+      }
     } else if (dragRef.current && dragRef.current.kind !== "pan") {
       commitLive(true);
     }
     dragRef.current = null;
     setGuides([]);
-  }, [commitLive, elements, onSelect]);
+  }, [commitLive, elements, onSelect, selectedIds]);
 
   useEffect(() => {
     const up = () => endDrag();
@@ -357,12 +369,24 @@ export function HmiEditorViewport(props: HmiEditorViewportProps) {
               showGrid={gridEnabled}
               gridSpacing={gridSpacing}
               elements={displayElements}
-              onCanvasClick={() => onSelect([], null)}
+              onCanvasClick={() => {
+                if (suppressCanvasClickRef.current) {
+                  suppressCanvasClickRef.current = false;
+                  return;
+                }
+                onSelect([], null);
+              }}
               onCanvasPointerDown={(e) => {
                 if (!canEdit) return;
-                if (e.button !== 0) return;
                 const pt = pointerToCanvas(e);
-                dragRef.current = { kind: "marquee", x0: pt.x, y0: pt.y, x1: pt.x, y1: pt.y };
+                dragRef.current = {
+                  kind: "marquee",
+                  x0: pt.x,
+                  y0: pt.y,
+                  x1: pt.x,
+                  y1: pt.y,
+                  additive: e.shiftKey || e.metaKey || e.ctrlKey,
+                };
                 (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
               }}
               renderElement={(el) => {
@@ -406,11 +430,22 @@ export function HmiEditorViewport(props: HmiEditorViewportProps) {
                       }
                       labelClickRef.current = { id: el.id, at: now };
                       const toggle = e.shiftKey || e.metaKey || e.ctrlKey;
-                      const nextIds = toggle
-                        ? selectedIds.includes(el.id)
-                          ? selectedIds.filter((id) => id !== el.id)
-                          : [...selectedIds, el.id]
-                        : [el.id];
+                      let nextIds: string[];
+                      if (toggle) {
+                        if (selectedIds.includes(el.id)) {
+                          nextIds = selectedIds.filter((id) => id !== el.id);
+                          if (el.groupId) {
+                            nextIds = nextIds.filter(
+                              (id) =>
+                                displayElements.find((x) => x.id === id)?.groupId !== el.groupId,
+                            );
+                          }
+                        } else {
+                          nextIds = expandSelectionIds(displayElements, [...selectedIds, el.id]);
+                        }
+                      } else {
+                        nextIds = expandSelectionIds(displayElements, [el.id]);
+                      }
                       onSelect(nextIds, el.id);
                       if (!canEdit || nextIds.length === 0) return;
                       const origin = new Map<string, { x: number; y: number }>();

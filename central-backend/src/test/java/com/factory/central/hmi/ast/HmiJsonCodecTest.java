@@ -137,4 +137,69 @@ class HmiJsonCodecTest {
                 .isInstanceOf(HmiException.class)
                 .satisfies(ex -> assertThat(((HmiException) ex).getCode()).isEqualTo(HmiErrorCode.AST_INVALID));
     }
+
+    @Test
+    void parsesPipeAndSymbolWithoutGroupId() throws Exception {
+        HmiJsonCodec codec = new HmiJsonCodec();
+        HmiAstValidator validator = new HmiAstValidator(new com.factory.central.hmi.HmiProperties());
+        var elements = codec.parseElements(new ObjectMapper().readTree(
+                """
+                [
+                  {"type":"PIPE","id":"c","x":40,"y":40,"width":160,"height":16,"z":1,
+                    "click":{"type":"NONE"},"rules":[],"orientation":"HORIZONTAL",
+                    "arrows":"NONE","strokeWidth":2,"rotationDeg":0},
+                  {"type":"SYMBOL","id":"b","x":40,"y":40,"width":64,"height":64,"z":1,
+                    "click":{"type":"NONE"},"rules":[],"symbolKey":"TRIANGLE",
+                    "tagCode":null,"strokeWidth":2,"rotationDeg":0,"triangleVerts":null}
+                ]
+                """));
+        validator.validateDraft(1280, 720, elements);
+        assertThat(elements).hasSize(2);
+    }
+
+    @Test
+    void parsesStudioPaletteFixture() throws Exception {
+        String json =
+                """
+                [
+                  {
+                    "type": "STATIC_TEXT_BOX",
+                    "id": "el_abc12345",
+                    "x": 40, "y": 40, "width": 160, "height": 28, "z": 1,
+                    "click": {"type": "NONE"},
+                    "rules": [],
+                    "text": "Label"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "id": "el_def67890",
+                    "x": 40, "y": 40, "width": 64, "height": 64, "z": 1,
+                    "click": {"type": "NONE"},
+                    "rules": [],
+                    "symbolKey": "TRIANGLE",
+                    "tagCode": null,
+                    "strokeWidth": 2,
+                    "rotationDeg": 0,
+                    "triangleVerts": null
+                  },
+                  {
+                    "type": "PIPE",
+                    "id": "el_pipe1234",
+                    "x": 40, "y": 40, "width": 160, "height": 16, "z": 1,
+                    "click": {"type": "NONE"},
+                    "rules": [],
+                    "orientation": "HORIZONTAL",
+                    "arrows": "NONE",
+                    "flowTagCode": null,
+                    "strokeWidth": 2,
+                    "rotationDeg": 0
+                  }
+                ]
+                """;
+        HmiJsonCodec codec = new HmiJsonCodec();
+        HmiAstValidator validator = new HmiAstValidator(new com.factory.central.hmi.HmiProperties());
+        var elements = codec.parseElements(new ObjectMapper().readTree(json));
+        validator.validateDraft(1280, 720, elements);
+        assertThat(elements).hasSize(3);
+    }
 }

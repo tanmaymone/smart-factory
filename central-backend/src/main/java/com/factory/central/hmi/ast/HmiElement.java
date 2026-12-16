@@ -45,6 +45,8 @@ public sealed interface HmiElement
 
     List<HmiAnimRule> rules();
 
+    String groupId();
+
     default HmiGeometry geometry() {
         return new HmiGeometry(id(), x(), y(), width(), height(), z());
     }

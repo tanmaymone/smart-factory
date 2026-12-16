@@ -16,6 +16,7 @@ public record IoFieldElement(
         Integer z,
         HmiClick click,
         List<HmiAnimRule> rules,
+        String groupId,
         String tagCode,
         Integer fractionDigits,
         Boolean showUnit)
@@ -32,6 +33,7 @@ public record IoFieldElement(
             @JsonProperty(value = "z", required = false) Integer z,
             @JsonProperty(value = "click", required = false) HmiClick click,
             @JsonProperty(value = "rules", required = false) List<HmiAnimRule> rules,
+            @JsonProperty(value = "groupId", required = false) String groupId,
             @JsonProperty("tagCode") String tagCode,
             @JsonProperty(value = "fractionDigits", required = false) Integer fractionDigits,
             @JsonProperty(value = "showUnit", required = false) Boolean showUnit) {
@@ -45,6 +47,7 @@ public record IoFieldElement(
                 z,
                 click == null ? new ClickNone() : click,
                 rules == null ? List.of() : rules,
+                groupId,
                 tagCode,
                 fractionDigits,
                 showUnit);

@@ -4,6 +4,7 @@ import {
   isValidTriangleVerts,
   triangleVertsOrDefault,
 } from "@/lib/hmi/shapeStyle";
+import { clampStaticTextFontSizePx } from "@/lib/hmi/staticTextStyle";
 import type { HmiAnimEffect, HmiAnimRule, HmiClick, HmiElement } from "@/lib/hmiTypes";
 
 export type HmiDraftEditable = {
@@ -61,6 +62,7 @@ function normElement(el: HmiElement): HmiElement {
     z: el.z,
     click: normClick(el.click),
     rules: (el.rules ?? []).map(normRule),
+    groupId: normNullable(el.groupId),
   };
   switch (el.type) {
     case "IO_FIELD":
@@ -110,7 +112,13 @@ function normElement(el: HmiElement): HmiElement {
     case "MINI_SPARKLINE":
       return { ...base, type: "MINI_SPARKLINE", tagCode: el.tagCode, windowSec: el.windowSec };
     case "STATIC_TEXT_BOX":
-      return { ...base, type: "STATIC_TEXT_BOX", text: el.text };
+      return {
+        ...base,
+        type: "STATIC_TEXT_BOX",
+        text: el.text,
+        fontSizePx:
+          el.fontSizePx == null ? null : clampStaticTextFontSizePx(el.fontSizePx),
+      };
     case "WRITE_FIELD":
       return {
         ...base,

@@ -13,6 +13,10 @@ export function HmiContextMenu({
   onCopy,
   onPaste,
   onDelete,
+  onGroup,
+  onUngroup,
+  canGroup,
+  canUngroup,
 }: {
   open: boolean;
   x: number;
@@ -24,30 +28,37 @@ export function HmiContextMenu({
   onCopy: () => void;
   onPaste: () => void;
   onDelete: () => void;
+  onGroup: () => void;
+  onUngroup: () => void;
+  canGroup: boolean;
+  canUngroup: boolean;
 }) {
   if (!open || disabled) return null;
   return (
     <div
-      className="fixed z-50 min-w-36 rounded-md border border-border bg-card p-1 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
+      className="fixed z-[100] min-w-36 rounded-md border border-border bg-card p-1 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
       style={{ left: x, top: y }}
       role="menu"
       onMouseLeave={onClose}
     >
       {(
         [
-          ["Duplicate", onDuplicate],
-          ["Cut", onCut],
-          ["Copy", onCopy],
-          ["Paste", onPaste],
-          ["Delete", onDelete],
+          ["Group", onGroup, !disabled && canGroup],
+          ["Ungroup", onUngroup, !disabled && canUngroup],
+          ["Duplicate", onDuplicate, !disabled],
+          ["Cut", onCut, !disabled],
+          ["Copy", onCopy, !disabled],
+          ["Paste", onPaste, !disabled],
+          ["Delete", onDelete, !disabled],
         ] as const
-      ).map(([label, action]) => (
+      ).map(([label, action, enabled]) => (
         <Button
           key={label}
           type="button"
           variant="ghost"
           size="sm"
           className="w-full justify-start"
+          disabled={!enabled}
           onClick={() => {
             action();
             onClose();

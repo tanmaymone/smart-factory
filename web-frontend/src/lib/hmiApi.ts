@@ -1,5 +1,6 @@
 import {
   HmiApiError,
+  type HmiBackgroundRemoveResponse,
   type HmiBackgroundResponse,
   type HmiDraftCreateRequest,
   type HmiDraftUpdateRequest,
@@ -140,6 +141,17 @@ export function forkHmiVersion(screenId: string, versionId: string, signal?: Abo
   );
 }
 
+export function republishHmiArchivedVersion(
+  screenId: string,
+  versionId: string,
+  signal?: AbortSignal,
+) {
+  return hmiRequest<HmiVersionResponse>(
+    `/api/hmi/screens/${screenId}/versions/${versionId}/republish`,
+    { method: "POST", signal },
+  );
+}
+
 export function deleteHmiVersion(screenId: string, versionId: string, signal?: AbortSignal) {
   return hmiRequest<void>(`/api/hmi/screens/${screenId}/versions/${versionId}`, {
     method: "DELETE",
@@ -177,6 +189,19 @@ export function uploadHmiBackground(
   return hmiRequest<HmiBackgroundResponse>(
     `/api/hmi/screens/${screenId}/versions/${versionId}/background?${params}`,
     { method: "POST", body: form, signal },
+  );
+}
+
+export function removeHmiBackground(
+  screenId: string,
+  versionId: string,
+  expectedRevision: number,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ expectedRevision: String(expectedRevision) });
+  return hmiRequest<HmiBackgroundRemoveResponse>(
+    `/api/hmi/screens/${screenId}/versions/${versionId}/background?${params}`,
+    { method: "DELETE", signal },
   );
 }
 

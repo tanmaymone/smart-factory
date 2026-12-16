@@ -1,6 +1,7 @@
 package com.factory.central.hmi;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -158,6 +159,31 @@ class HmiBackgroundAndScopeIT extends HmiM71TestSupport {
                 .getResponse()
                 .getContentAsByteArray();
         assertThat(downloaded).isEqualTo(maxPng);
+
+        viewerMvc.perform(delete("/api/hmi/screens/" + screenId + "/versions/" + versionId + "/background")
+                        .param("expectedRevision", "2"))
+                .andExpect(status().isForbidden());
+
+        adminMvc.perform(delete("/api/hmi/screens/" + screenId + "/versions/" + versionId + "/background")
+                        .param("expectedRevision", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.revision").value(3));
+
+        adminMvc.perform(get("/api/hmi/screens/" + screenId + "/versions/" + versionId + "/background"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("HMI_BACKGROUND_NOT_FOUND"));
+
+        adminMvc.perform(delete("/api/hmi/screens/" + screenId + "/versions/" + versionId + "/background")
+                        .param("expectedRevision", "3"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("HMI_BACKGROUND_NOT_FOUND"));
+
+        assertThat(bucketObjectCount()).isZero();
+
+        adminMvc.perform(multipart("/api/hmi/screens/" + screenId + "/versions/" + versionId + "/background")
+                        .file(jpegFile("photo.jpg", smallJpeg())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.revision").value(4));
 
         adminMvc.perform(multipart("/api/hmi/screens/" + screenId + "/versions/" + versionId + "/background")
                         .file(jpegFile("photo.jpg", smallJpeg()))

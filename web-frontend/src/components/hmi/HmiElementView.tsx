@@ -7,6 +7,7 @@ import {
   filterSparklineWindow,
   sparklinePolylinePoints,
 } from "@/lib/hmi/sparklineSamples";
+import { resolveStaticTextFontSizePx } from "@/lib/hmi/staticTextStyle";
 import type { HmiAnimEffect, HmiElement, HmiTagMeta } from "@/lib/hmiTypes";
 import type { SparklineSample } from "@/lib/telemetryHistoryApi";
 import type { EdgeHealthState, TelemetryRow } from "@/lib/types";
@@ -362,18 +363,26 @@ export function HmiElementView({
             samples={sparklineSamples?.get(el.tagCode) ?? []}
           />
         );
-      case "STATIC_TEXT_BOX":
+      case "STATIC_TEXT_BOX": {
+        const fontSizePx = resolveStaticTextFontSizePx(el.fontSizePx);
+        const textStyle = { fontSize: fontSizePx, lineHeight: 1.25 } satisfies CSSProperties;
         if (labelEditing && onCommitLabel && onCancelLabelEdit) {
           return (
             <HmiCanvasLabelInput
               value={el.text}
-              className="text-sm"
+              className="text-foreground"
+              style={textStyle}
               onCommit={onCommitLabel}
               onCancel={onCancelLabelEdit}
             />
           );
         }
-        return <span className="px-1 text-sm text-foreground">{el.text}</span>;
+        return (
+          <span className="px-1 text-foreground" style={textStyle}>
+            {el.text}
+          </span>
+        );
+      }
     }
   };
 

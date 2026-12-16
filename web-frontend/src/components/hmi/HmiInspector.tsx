@@ -5,6 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { clampRotationDeg, clampStrokeWidth } from "@/lib/hmi/shapeStyle";
+import {
+  clampStaticTextFontSizePx,
+  resolveStaticTextFontSizePx,
+  STATIC_TEXT_FONT_SIZE_MAX,
+  STATIC_TEXT_FONT_SIZE_MIN,
+  stepStaticTextFontSizePx,
+} from "@/lib/hmi/staticTextStyle";
 import type {
   HmiAnimEffect,
   HmiAnimRule,
@@ -17,6 +24,7 @@ import type {
   HmiPipeArrows,
   HmiSymbolKey,
 } from "@/lib/hmiTypes";
+import { cn } from "@/lib/utils";
 
 const SYMBOL_KEYS: HmiSymbolKey[] = ["TRIANGLE", "RECTANGLE", "CIRCLE"];
 const PIPE_ARROWS: HmiPipeArrows[] = ["NONE", "ONE", "BOTH"];
@@ -35,15 +43,18 @@ export function HmiInspector({
   screens,
   tags,
   onChange,
+  className,
 }: {
   element: HmiElement | null;
   readOnly: boolean;
   screens: HmiScreenResponse[];
   tags: HmiTagOption[];
   onChange: (next: HmiElement) => void;
+  /** e.g. `min-h-0 flex-1` when the inspector should fill a flex column (design focus). */
+  className?: string;
 }) {
   if (!element) {
-    return <p className="text-sm text-muted-foreground">Select a widget</p>;
+    return null;
   }
 
   const patch = (partial: Partial<HmiElement>) =>
@@ -72,8 +83,18 @@ export function HmiInspector({
     patch({ rules } as Partial<HmiElement>);
   };
 
+  const removeRule = (index: number) => {
+    const rules = (element.rules ?? []).filter((_, i) => i !== index);
+    patch({ rules } as Partial<HmiElement>);
+  };
+
   return (
-    <div className="flex max-h-[70vh] flex-col gap-2 overflow-y-auto text-sm">
+    <div
+      className={cn(
+        "flex flex-col gap-2 overflow-y-auto text-sm",
+        className ?? "max-h-[70vh]",
+      )}
+    >
       <p className="font-mono text-compact text-muted-foreground">{element.type}</p>
       <div className="grid grid-cols-2 gap-2">
         {(["x", "y", "width", "height", "z"] as const).map((field) => (
@@ -103,6 +124,20 @@ export function HmiInspector({
         <p className="text-xs font-medium uppercase text-muted-foreground">Dynamization</p>
         {(element.rules ?? []).map((rule, i) => (
           <div key={i} className="mt-2 space-y-1 rounded border border-border p-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">Rule {i + 1}</span>
+              {!readOnly ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="danger"
+                  aria-label={`Remove dynamization rule ${i + 1}`}
+                  onClick={() => removeRule(i)}
+                >
+                  Remove
+                </Button>
+              ) : null}
+            </div>
             <select
               disabled={readOnly}
               className="w-full rounded border border-border bg-card px-2 py-1 text-compact"
@@ -178,25 +213,39 @@ export function HmiInspector({
                 }
               />
             )}
+            {(rule.effect.kind === "FILL_COLOR" || rule.effect.kind === "STROKE_COLOR") && (
+              <p className="text-xs text-muted-foreground">
+                {rule.effect.kind === "FILL_COLOR"
+                  ? "Applies to widget background, or symbol/pipe fill when matched."
+                  : "Applies to widget border, or symbol/pipe outline when matched."}
+              </p>
+            )}
             {(rule.effect.kind === "VISIBLE" || rule.effect.kind === "BLINK") && (
-              <label className="flex items-center gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  disabled={readOnly}
-                  checked={rule.effect.visible ?? false}
-                  onChange={(e) =>
-                    updateRule(i, {
-                      ...rule,
-                      effect: {
-                        kind: rule.effect.kind,
-                        visible: e.target.checked,
-                        color: null,
-                      } as HmiAnimEffect,
-                    })
-                  }
-                />
-                visible
-              </label>
+              <>
+                <label className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    disabled={readOnly}
+                    checked={rule.effect.visible ?? false}
+                    onChange={(e) =>
+                      updateRule(i, {
+                        ...rule,
+                        effect: {
+                          kind: rule.effect.kind,
+                          visible: e.target.checked,
+                          color: null,
+                        } as HmiAnimEffect,
+                      })
+                    }
+                  />
+                  {rule.effect.kind === "VISIBLE" ? "Show (full opacity)" : "Pulse when matched"}
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  {rule.effect.kind === "VISIBLE"
+                    ? "Unchecked fades the widget to 15% opacity while the condition is true."
+                    : "Unchecked disables blink while the condition is true."}
+                </p>
+              </>
             )}
           </div>
         ))}
@@ -313,7 +362,14 @@ function TypeFields({
   return (
     <div className="space-y-2 border-t border-border pt-2">
       {element.type === "STATIC_TEXT_BOX" && (
-        <Field label="text" disabled={readOnly} value={element.text} onChange={(v) => onPatch({ text: v })} />
+        <>
+          <Field label="text" disabled={readOnly} value={element.text} onChange={(v) => onPatch({ text: v })} />
+          <FontSizeStepper
+            disabled={readOnly}
+            valuePx={resolveStaticTextFontSizePx(element.fontSizePx)}
+            onChange={(fontSizePx) => onPatch({ fontSizePx })}
+          />
+        </>
       )}
       {element.type === "ACTION_BUTTON" && (
         <Field label="label" disabled={readOnly} value={element.label} onChange={(v) => onPatch({ label: v })} />
@@ -425,6 +481,57 @@ function TypeFields({
           <NumField label="windowSec" disabled={readOnly} value={element.windowSec} onChange={(n) => onPatch({ windowSec: n })} />
         </>
       )}
+    </div>
+  );
+}
+
+function FontSizeStepper({
+  valuePx,
+  disabled,
+  onChange,
+}: {
+  valuePx: number;
+  disabled: boolean;
+  onChange: (fontSizePx: number) => void;
+}) {
+  const atMin = valuePx <= STATIC_TEXT_FONT_SIZE_MIN;
+  const atMax = valuePx >= STATIC_TEXT_FONT_SIZE_MAX;
+  return (
+    <div>
+      <Label className="text-xs">fontSizePx</Label>
+      <div className="mt-1 flex items-center gap-1">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="h-8 w-8 shrink-0 px-0 font-mono"
+          disabled={disabled || atMin}
+          title="Decrease font size"
+          onClick={() => onChange(stepStaticTextFontSizePx(valuePx, -1))}
+        >
+          −
+        </Button>
+        <Input
+          type="number"
+          disabled={disabled}
+          className="h-8 text-center font-mono tabular-nums"
+          min={STATIC_TEXT_FONT_SIZE_MIN}
+          max={STATIC_TEXT_FONT_SIZE_MAX}
+          value={valuePx}
+          onChange={(e) => onChange(clampStaticTextFontSizePx(Number(e.target.value)))}
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="h-8 w-8 shrink-0 px-0 font-mono"
+          disabled={disabled || atMax}
+          title="Increase font size"
+          onClick={() => onChange(stepStaticTextFontSizePx(valuePx, 1))}
+        >
+          +
+        </Button>
+      </div>
     </div>
   );
 }

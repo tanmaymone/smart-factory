@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { HmiCollapsibleSection } from "@/components/hmi/HmiCollapsibleSection";
 import {
   createPaletteElement,
   HMI_PALETTE_TYPES,
@@ -52,16 +53,22 @@ export function HmiPalette({
   canvasWidth,
   canvasHeight,
   onAdd,
+  pinSectionsOpen = false,
 }: {
   disabled: boolean;
   canvasWidth: number;
   canvasHeight: number;
   onAdd: (el: HmiElement) => void;
+  /** Design focus: keep Palette and Symbols visible and non-collapsible. */
+  pinSectionsOpen?: boolean;
 }) {
+  const sectionProps = pinSectionsOpen
+    ? ({ expanded: true, collapsible: false } as const)
+    : ({ defaultExpanded: false } as const);
+
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-1">
-        <p className="text-xs font-medium uppercase text-muted-foreground">Palette</p>
+      <HmiCollapsibleSection title="Palette" sectionId="hmi-palette-widgets" {...sectionProps}>
         {HMI_PALETTE_TYPES.map((key) => (
           <PaletteButton
             key={key}
@@ -73,9 +80,8 @@ export function HmiPalette({
             onAdd={onAdd}
           />
         ))}
-      </div>
-      <div className="flex flex-col gap-1">
-        <p className="text-xs font-medium uppercase text-muted-foreground">Symbols</p>
+      </HmiCollapsibleSection>
+      <HmiCollapsibleSection title="Symbols" sectionId="hmi-palette-symbols" {...sectionProps}>
         {HMI_SHAPE_PALETTE_TYPES.map((key) => (
           <PaletteButton
             key={key}
@@ -87,7 +93,7 @@ export function HmiPalette({
             onAdd={onAdd}
           />
         ))}
-      </div>
+      </HmiCollapsibleSection>
     </div>
   );
 }

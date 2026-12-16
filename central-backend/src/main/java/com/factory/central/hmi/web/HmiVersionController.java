@@ -73,4 +73,11 @@ public class HmiVersionController {
         return screenService.forkDraftFromVersion(
                 screenId, versionId, ActorContextHolder.current().actorId());
     }
+
+    @PostMapping("/{versionId}/republish")
+    public HmiDtos.HmiVersionResponse republishArchived(
+            @PathVariable UUID screenId, @PathVariable UUID versionId) {
+        return screenService.republishArchived(
+                screenId, versionId, ActorContextHolder.current().actorId());
+    }
 }

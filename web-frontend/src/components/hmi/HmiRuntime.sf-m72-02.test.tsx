@@ -340,6 +340,25 @@ describe("SF-M72-02 studio governance", () => {
     getHmiVersionStudio.mockResolvedValue(studioDraft);
   });
 
+  it("reloads the screen when save returns HMI_VERSION_NOT_FOUND", async () => {
+    updateHmiDraft.mockRejectedValueOnce(
+      new HmiApiError(404, {
+        code: "HMI_VERSION_NOT_FOUND",
+        message: "Version not found",
+        fieldErrors: [],
+      }),
+    );
+    const { result } = renderHook(() => useHmiStudioEditor("INDORE", "LINE-01"));
+    await act(async () => {
+      await result.current.pickScreen("scr-1", () => true);
+    });
+    await act(async () => {
+      await result.current.saveDraft();
+    });
+    await waitFor(() => expect(listHmiVersionsStudio).toHaveBeenCalledTimes(2));
+    expect(result.current.banner).toMatch(/reloading/i);
+  });
+
   it("keeps local SYMBOL widget after HMI_AST_INVALID on save", async () => {
     updateHmiDraft.mockRejectedValue(
       new HmiApiError(400, {

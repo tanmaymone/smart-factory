@@ -80,4 +80,6 @@ public final class HmiDtos {
             HmiRuntimeScreen screen, HmiVersionResponse version, List<HmiTagMeta> tags) {}
 
     public record HmiBackgroundResponse(String contentType, long byteSize, int revision) {}
+
+    public record HmiBackgroundRemoveResponse(int revision) {}
 }

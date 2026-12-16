@@ -26,6 +26,8 @@ public final class StaticTextBoxElementJsonDeserializer extends JsonDeserializer
                 json.integer("z"),
                 IoFieldElementJsonDeserializer.readClick(parser, node.get("click")),
                 json.rules(),
-                json.text("text"));
+                json.text("groupId"),
+                json.text("text"),
+                json.integer("fontSizePx"));
     }
 }

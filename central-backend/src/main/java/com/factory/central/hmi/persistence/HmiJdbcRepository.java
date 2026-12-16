@@ -255,6 +255,18 @@ public class HmiJdbcRepository {
                         "contentType", contentType));
     }
 
+    public void clearDraftBackground(UUID screenId, UUID versionId, int revision) {
+        jdbc.update(
+                """
+                UPDATE hmi_screen_version SET
+                    revision = :revision,
+                    background_object_key = NULL,
+                    background_content_type = NULL
+                 WHERE id = :versionId AND screen_id = :screenId AND status = 'DRAFT'
+                """,
+                Map.of("screenId", screenId, "versionId", versionId, "revision", revision));
+    }
+
     public void archivePublished(UUID versionId) {
         jdbc.update(
                 "UPDATE hmi_screen_version SET status = 'ARCHIVED' WHERE id = :id AND status = 'PUBLISHED'",

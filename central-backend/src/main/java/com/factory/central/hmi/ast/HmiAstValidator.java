@@ -25,6 +25,8 @@ public class HmiAstValidator {
     private static final int SHAPE_STROKE_MAX = 24;
     private static final int ROTATION_MIN = -180;
     private static final int ROTATION_MAX = 180;
+    private static final int STATIC_TEXT_FONT_MIN = 12;
+    private static final int STATIC_TEXT_FONT_MAX = 48;
 
     private final HmiProperties properties;
 
@@ -74,6 +76,11 @@ public class HmiAstValidator {
             errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".id", "duplicate id"));
         }
         validateGeometry(el, path, errors);
+        if (el.groupId() != null && !el.groupId().isBlank()) {
+            if (!ID_PATTERN.matcher(el.groupId()).matches()) {
+                errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".groupId", "invalid group id"));
+            }
+        }
         validateClick(el.click(), path + ".click", errors);
         List<HmiAnimRule> rules = el.rules() == null ? List.of() : el.rules();
         if (rules.size() > properties.getMaxRulesPerElement()) {
@@ -254,7 +261,20 @@ public class HmiAstValidator {
                     errors.add(new HmiErrorResponse.FieldErrorDetail(path + ".windowSec", "out of range"));
                 }
             }
-            case StaticTextBoxElement e -> validateLabel(e.text(), path + ".text", errors);
+            case StaticTextBoxElement e -> {
+                validateLabel(e.text(), path + ".text", errors);
+                validateStaticTextFontSize(e.fontSizePx(), path + ".fontSizePx", errors);
+            }
+        }
+    }
+
+    private static void validateStaticTextFontSize(
+            Integer fontSizePx, String path, List<HmiErrorResponse.FieldErrorDetail> errors) {
+        if (fontSizePx == null) {
+            return;
+        }
+        if (fontSizePx < STATIC_TEXT_FONT_MIN || fontSizePx > STATIC_TEXT_FONT_MAX) {
+            errors.add(new HmiErrorResponse.FieldErrorDetail(path, "out of range"));
         }
     }
 

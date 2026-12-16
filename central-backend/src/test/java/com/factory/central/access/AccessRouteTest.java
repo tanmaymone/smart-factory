@@ -90,6 +90,10 @@ class AccessRouteTest {
                         "POST",
                         "/api/hmi/screens/550e8400-e29b-41d4-a716-446655440000/versions/660e8400-e29b-41d4-a716-446655440001/publish"))
                 .contains(AccessAction.HMI_PUBLISH);
+        assertThat(AccessRoute.classify(
+                        "POST",
+                        "/api/hmi/screens/550e8400-e29b-41d4-a716-446655440000/versions/660e8400-e29b-41d4-a716-446655440001/republish"))
+                .contains(AccessAction.HMI_PUBLISH);
         assertThat(AccessRoute.classify("GET", "/api/batch-ai/golden-profiles")).contains(AccessAction.BATCH_AI_READ);
         assertThat(AccessRoute.classify(
                         "POST",

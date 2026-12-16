@@ -26,6 +26,7 @@ public final class WriteFieldElementJsonDeserializer extends JsonDeserializer<Wr
                 json.integer("z"),
                 IoFieldElementJsonDeserializer.readClick(parser, node.get("click")),
                 json.rules(),
+                json.text("groupId"),
                 json.text("tagCode"),
                 json.integer("fractionDigits"),
                 json.bool("showUnit"));

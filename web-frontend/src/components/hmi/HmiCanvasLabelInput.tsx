@@ -1,5 +1,6 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -8,11 +9,13 @@ const MAX_LABEL = 128;
 export function HmiCanvasLabelInput({
   value,
   className,
+  style,
   onCommit,
   onCancel,
 }: {
   value: string;
   className?: string;
+  style?: CSSProperties;
   onCommit: (next: string) => void;
   onCancel: () => void;
 }) {
@@ -49,6 +52,7 @@ export function HmiCanvasLabelInput({
         "h-full w-full border border-border-emphasis bg-card px-1 text-center text-foreground outline-none",
         className,
       )}
+      style={style}
       onChange={(e) => setDraft(e.target.value)}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HmiStudio } from "@/components/hmi/HmiStudio";
@@ -89,6 +89,16 @@ const draft = {
   publishedAt: null,
 };
 
+async function expandHmiSection(
+  user: ReturnType<typeof userEvent.setup>,
+  title: string,
+) {
+  const toggle = await screen.findByRole("button", { name: title });
+  if (toggle.getAttribute("aria-expanded") === "false") {
+    await user.click(toggle);
+  }
+}
+
 describe("SF-M72-03", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", fetchMock);
@@ -150,6 +160,7 @@ describe("SF-M72-03", () => {
   it("surfaces revision conflict on save", async () => {
     const user = userEvent.setup();
     render(<HmiStudio />);
+    await expandHmiSection(user, "Screens");
     await user.click(await screen.findByRole("button", { name: "Main" }));
     await waitFor(() => expect(screen.getAllByText("Hello").length).toBeGreaterThan(0));
     await user.click(screen.getByRole("button", { name: "Save draft" }));
@@ -201,9 +212,10 @@ describe("SF-M72-03", () => {
     window.addEventListener("unhandledrejection", onUnhandled);
     try {
       render(<HmiStudio />);
+      await expandHmiSection(user, "Screens");
       await user.type(await screen.findByPlaceholderText("screen_code"), "MAIN");
       await user.type(screen.getByPlaceholderText("Name"), "Main again");
-      await user.click(screen.getByRole("button", { name: "Create screen" }));
+      await user.click(screen.getByRole("button", { name: "Create new screen" }));
       await waitFor(() => expect(screen.getByText("Screen code already exists")).toBeInTheDocument());
       expect(screen.getByPlaceholderText("screen_code")).toHaveValue("MAIN");
       expect(screen.getByPlaceholderText("Name")).toHaveValue("Main again");
@@ -257,10 +269,11 @@ describe("SF-M72-03", () => {
     });
 
     render(<HmiStudio />);
+    await expandHmiSection(user, "Screens");
     await screen.findByRole("button", { name: "Main" });
     await user.type(screen.getByPlaceholderText("screen_code"), "ALT");
     await user.type(screen.getByPlaceholderText("Name"), "Alt");
-    await user.click(screen.getByRole("button", { name: "Create screen" }));
+    await user.click(screen.getByRole("button", { name: "Create new screen" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Alt" })).toBeInTheDocument());
     expect(screen.getByPlaceholderText("screen_code")).toHaveValue("");
     expect(screen.getByPlaceholderText("Name")).toHaveValue("");
@@ -360,8 +373,9 @@ describe("SF-M72-03", () => {
     });
 
     render(<HmiStudio />);
+    await expandHmiSection(user, "Screens");
     await user.click(await screen.findByRole("button", { name: "Main" }));
-    expect(await screen.findByRole("button", { name: "New draft from published" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Duplicate published" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Blank draft" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Delete draft" })).toBeNull();
@@ -372,7 +386,7 @@ describe("SF-M72-03", () => {
     await user.click(screen.getByRole("button", { name: "Save name" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Main line" })).toBeInTheDocument());
 
-    await user.click(screen.getByRole("button", { name: "New draft from published" }));
+    await user.click(screen.getByRole("button", { name: "Duplicate published" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled());
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/hmi/screens/scr-1/versions",
@@ -434,6 +448,13 @@ describe("SF-M72-03", () => {
       publishedBy: null,
       publishedAt: null,
     };
+    const republished = {
+      ...archived,
+      id: "v-pub-again",
+      versionNumber: 4,
+      status: "PUBLISHED",
+      revision: 1,
+    };
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (url.includes("/api/hmi/screens?") && !url.includes("/versions")) {
         return Promise.resolve({
@@ -463,10 +484,13 @@ describe("SF-M72-03", () => {
       if (init?.method === "POST" && url.endsWith("/versions/v-arch/fork")) {
         return Promise.resolve({ ok: true, status: 201, json: async () => forked });
       }
+      if (init?.method === "POST" && url.endsWith("/versions/v-draft-3/publish")) {
+        return Promise.resolve({ ok: true, json: async () => republished });
+      }
       if (url.includes("/versions") && !url.includes("/publish") && init?.method !== "POST") {
         return Promise.resolve({
           ok: true,
-          json: async () => [published, archived],
+          json: async () => [republished, published, archived],
         });
       }
       if (url.endsWith("/versions/v-draft-3")) {
@@ -476,10 +500,13 @@ describe("SF-M72-03", () => {
     });
 
     render(<HmiStudio />);
+    await expandHmiSection(user, "Screens");
     await user.click(await screen.findByRole("button", { name: "Main" }));
     expect(screen.queryByRole("button", { name: "Delete archived" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "v1 ARCHIVED" }));
+    expect(screen.queryByRole("button", { name: "Duplicate published" })).toBeNull();
     expect(await screen.findByRole("button", { name: "Draft from this version" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Delete archived" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Draft from this version" }));
     await waitFor(() =>
@@ -536,6 +563,7 @@ describe("SF-M72-03", () => {
     });
 
     render(<HmiStudio />);
+    await expandHmiSection(user, "Screens");
     expect(await screen.findByText("Default screen")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Draft only" }));
     expect(screen.queryByRole("button", { name: "Set as default" })).toBeNull();
@@ -557,5 +585,43 @@ describe("SF-M72-03", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Set as default" })).toBeNull());
     expect(screen.getByText("Default screen")).toBeInTheDocument();
     expect(screen.getAllByText("Default screen")).toHaveLength(1);
+  });
+
+  it("toggles design focus to hide chrome and screens while keeping widget palette", async () => {
+    const user = userEvent.setup();
+    render(<HmiStudio />);
+    await expandHmiSection(user, "Screens");
+    await user.click(await screen.findByRole("button", { name: "Main" }));
+    await waitFor(() => expect(screen.getAllByText("Hello").length).toBeGreaterThan(0));
+    expect(screen.getByRole("heading", { name: "HMI Studio" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Screens" })).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("hmi-design-focus-toggle"));
+    expect(screen.queryByRole("heading", { name: "HMI Studio" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Screens" })).toBeNull();
+    expect(screen.getByText("Palette")).toBeInTheDocument();
+    expect(screen.getByText("Symbols")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "TEXT" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Triangle" })).toBeInTheDocument();
+    expect(screen.getByText(/Design focus · Main/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Exit design focus" }));
+    expect(screen.getByRole("heading", { name: "HMI Studio" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Screens" })).toBeInTheDocument();
+  });
+
+  it("shows widget context menu above the design focus overlay", async () => {
+    const user = userEvent.setup();
+    render(<HmiStudio />);
+    await expandHmiSection(user, "Screens");
+    await user.click(await screen.findByRole("button", { name: "Main" }));
+    await waitFor(() => expect(screen.getAllByText("Hello").length).toBeGreaterThan(0));
+
+    await user.click(screen.getByTestId("hmi-design-focus-toggle"));
+    const widget = screen.getAllByText("Hello")[0]!;
+    fireEvent.contextMenu(widget, { clientX: 120, clientY: 180 });
+
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Duplicate" })).toBeVisible();
   });
 });

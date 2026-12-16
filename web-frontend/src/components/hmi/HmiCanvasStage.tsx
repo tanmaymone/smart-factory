@@ -57,9 +57,13 @@ export function HmiCanvasStage({
         className,
       )}
       style={{ aspectRatio: `${canvasWidth} / ${canvasHeight}` }}
+      data-hmi-canvas-stage
       onClick={onCanvasClick}
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget) onCanvasPointerDown?.(e);
+        if (e.button !== 0) return;
+        const target = e.target as HTMLElement;
+        if (target.closest("[data-hmi-widget-shell]")) return;
+        onCanvasPointerDown?.(e);
       }}
       role="presentation"
     >
@@ -95,6 +99,7 @@ export function HmiCanvasStage({
         return (
           <div
             key={el.id}
+            data-hmi-widget-shell
             className="absolute overflow-visible"
             style={{ ...pos, ...size, zIndex: el.z, ...shapeRotationStyle(el) }}
           >

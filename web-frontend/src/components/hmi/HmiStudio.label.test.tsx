@@ -176,6 +176,29 @@ describe("SF-M72 canvas label and tag dropdown", () => {
     expect(onBegin).toHaveBeenCalledWith("t1");
   });
 
+  it("removes a dynamization rule in draft edit mode", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const ruleA = {
+      op: "GT" as const,
+      tagCode: "TAG",
+      value: 1,
+      valueTo: null,
+      effect: { kind: "VISIBLE" as const, visible: true, color: null },
+    };
+    const ruleB = {
+      op: "LT" as const,
+      tagCode: "PT-101",
+      value: 0,
+      valueTo: null,
+      effect: { kind: "BLINK" as const, visible: true, color: null },
+    };
+    const el: HmiElement = { ...ioField, rules: [ruleA, ruleB] };
+    render(<HmiInspector element={el} readOnly={false} screens={[]} tags={tags} onChange={onChange} />);
+    await user.click(screen.getByRole("button", { name: "Remove dynamization rule 1" }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ rules: [ruleB] }));
+  });
+
   it("offers registry tags in a dropdown and keeps an unbound code", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

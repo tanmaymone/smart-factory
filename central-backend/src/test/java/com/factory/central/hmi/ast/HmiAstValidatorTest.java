@@ -29,6 +29,7 @@ class HmiAstValidatorTest {
                         1.0,
                         null,
                         new HmiAnimEffect(HmiEffectKind.VISIBLE, null, true))),
+                null,
                 "T",
                 0,
                 false);
@@ -50,6 +51,7 @@ class HmiAstValidatorTest {
                 0,
                 new ClickNone(),
                 List.of(),
+                null,
                 "T",
                 1,
                 true);
@@ -66,6 +68,7 @@ class HmiAstValidatorTest {
                 0,
                 new ClickNone(),
                 List.of(),
+                null,
                 "T",
                 null,
                 true);
@@ -130,6 +133,7 @@ class HmiAstValidatorTest {
                 1,
                 new ClickNone(),
                 List.of(),
+                null,
                 symbolKey,
                 null,
                 strokeWidth,
@@ -148,6 +152,7 @@ class HmiAstValidatorTest {
                 1,
                 new ClickNone(),
                 List.of(),
+                null,
                 "HORIZONTAL",
                 arrows,
                 null,

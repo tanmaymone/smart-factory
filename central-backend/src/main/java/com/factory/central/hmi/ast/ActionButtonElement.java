@@ -13,6 +13,7 @@ public record ActionButtonElement(
         @JsonProperty(value = "z", required = false) Integer z,
         @JsonProperty(value = "click", required = false) HmiClick click,
         @JsonProperty(value = "rules", required = false) List<HmiAnimRule> rules,
+        @JsonProperty(value = "groupId", required = false) String groupId,
         @JsonProperty("label") String label)
         implements HmiElement {
     public ActionButtonElement {

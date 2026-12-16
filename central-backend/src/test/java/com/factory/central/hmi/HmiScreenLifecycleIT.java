@@ -397,6 +397,67 @@ class HmiScreenLifecycleIT extends HmiM71TestSupport {
     }
 
     @Test
+    @Tag("SF-M71-09")
+    void republishArchivedDoesNotRetainSourceArchivedRow() throws Exception {
+        MvcResult screen = adminMvc.perform(post("/api/hmi/screens")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"siteId":"INDORE","lineId":"LINE-01","screenCode":"REP","name":"Rep","isDefault":false}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String screenId = objectMapper.readTree(screen.getResponse().getContentAsString()).get("id").asText();
+
+        MvcResult v1 = adminMvc.perform(post("/api/hmi/screens/" + screenId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validDraft("REACTOR_TEMP_C", "NONE", null)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String v1Id = objectMapper.readTree(v1.getResponse().getContentAsString()).get("id").asText();
+        adminMvc.perform(post("/api/hmi/screens/" + screenId + "/versions/" + v1Id + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedRevision\":1}"))
+                .andExpect(status().isOk());
+
+        adminMvc.perform(post("/api/hmi/screens/" + screenId + "/versions")).andExpect(status().isCreated());
+
+        String v2Id = jdbc.queryForObject(
+                "SELECT id::text FROM hmi_screen_version WHERE screen_id = ?::uuid AND version_number = 2",
+                String.class,
+                screenId);
+        adminMvc.perform(post("/api/hmi/screens/" + screenId + "/versions/" + v2Id + "/publish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedRevision\":1}"))
+                .andExpect(status().isOk());
+
+        String archivedV1Id = jdbc.queryForObject(
+                "SELECT id::text FROM hmi_screen_version WHERE screen_id = ?::uuid AND version_number = 1",
+                String.class,
+                screenId);
+        Integer archivedBefore = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM hmi_screen_version WHERE screen_id = ?::uuid AND status = 'ARCHIVED'",
+                Integer.class,
+                screenId);
+        org.assertj.core.api.Assertions.assertThat(archivedBefore).isEqualTo(1);
+
+        adminMvc.perform(post("/api/hmi/screens/" + screenId + "/versions/" + archivedV1Id + "/republish"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.versionNumber").value(3));
+
+        Integer archivedAfter = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM hmi_screen_version WHERE screen_id = ?::uuid AND status = 'ARCHIVED'",
+                Integer.class,
+                screenId);
+        org.assertj.core.api.Assertions.assertThat(archivedAfter).isEqualTo(1);
+
+        Integer stillExists = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM hmi_screen_version WHERE id = ?::uuid", Integer.class, archivedV1Id);
+        org.assertj.core.api.Assertions.assertThat(stillExists).isZero();
+    }
+
+    @Test
     @Tag("SF-M71-08")
     void deleteRemovesPublishedScreen() throws Exception {
         MvcResult screen = adminMvc.perform(post("/api/hmi/screens")

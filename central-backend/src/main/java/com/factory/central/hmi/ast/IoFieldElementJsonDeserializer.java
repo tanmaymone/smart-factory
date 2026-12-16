@@ -35,6 +35,7 @@ public final class IoFieldElementJsonDeserializer extends JsonDeserializer<IoFie
                 json.integer("z"),
                 readClick(parser, node.get("click")),
                 json.rules(),
+                json.text("groupId"),
                 json.text("tagCode"),
                 json.integer("fractionDigits"),
                 json.bool("showUnit"));

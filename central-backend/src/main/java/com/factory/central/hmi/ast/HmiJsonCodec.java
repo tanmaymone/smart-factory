@@ -25,7 +25,8 @@ public class HmiJsonCodec {
                 .registerModule(new HmiAstJacksonModule())
                 .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true)
                 .configure(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES, true)
-                .configure(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES, true);
+                // Optional record components (e.g. groupId) are omitted from Studio PUT bodies.
+                .configure(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES, false);
     }
 
     public String writeElements(List<HmiElement> elements) {

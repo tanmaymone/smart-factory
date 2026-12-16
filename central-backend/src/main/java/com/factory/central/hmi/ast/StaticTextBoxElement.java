@@ -16,8 +16,22 @@ public record StaticTextBoxElement(
         Integer z,
         HmiClick click,
         List<HmiAnimRule> rules,
-        String text)
+        String groupId,
+        String text,
+        Integer fontSizePx)
         implements HmiElement {
+
+    public StaticTextBoxElement {
+        if (type == null) {
+            type = "STATIC_TEXT_BOX";
+        }
+        if (click == null) {
+            click = new ClickNone();
+        }
+        if (rules == null) {
+            rules = List.of();
+        }
+    }
 
     @JsonCreator
     public static StaticTextBoxElement fromJson(
@@ -30,17 +44,21 @@ public record StaticTextBoxElement(
             @JsonProperty(value = "z", required = false) Integer z,
             @JsonProperty(value = "click", required = false) HmiClick click,
             @JsonProperty(value = "rules", required = false) List<HmiAnimRule> rules,
-            @JsonProperty("text") String text) {
+            @JsonProperty(value = "groupId", required = false) String groupId,
+            @JsonProperty("text") String text,
+            @JsonProperty(value = "fontSizePx", required = false) Integer fontSizePx) {
         return new StaticTextBoxElement(
-                type == null ? "STATIC_TEXT_BOX" : type,
+                type,
                 id,
                 x,
                 y,
                 width,
                 height,
                 z,
-                click == null ? new ClickNone() : click,
-                rules == null ? List.of() : rules,
-                text);
+                click,
+                rules,
+                groupId,
+                text,
+                fontSizePx);
     }
 }

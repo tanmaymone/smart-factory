@@ -13,6 +13,7 @@ public record SymbolElement(
         @JsonProperty(value = "z", required = false) Integer z,
         @JsonProperty(value = "click", required = false) HmiClick click,
         @JsonProperty(value = "rules", required = false) List<HmiAnimRule> rules,
+        @JsonProperty(value = "groupId", required = false) String groupId,
         @JsonProperty("symbolKey") String symbolKey,
         @JsonProperty(value = "tagCode", required = false) String tagCode,
         @JsonProperty(value = "strokeWidth", required = false) Integer strokeWidth,
