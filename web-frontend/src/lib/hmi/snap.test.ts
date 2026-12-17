@@ -9,12 +9,12 @@ describe("hmi snap", () => {
   });
 
   it("keeps move delta stable at the east edge across pointer motion", () => {
-    const origin = [{ x: 1260, y: 100, width: 20, height: 16 }];
+    const origin = [{ x: 1250, y: 100, width: 20, height: 16 }];
     const first = resolveGroupMoveDelta(origin, 12, 0, 1280, 720, 8, true, origin[0]!, []);
     const second = resolveGroupMoveDelta(origin, 24, 0, 1280, 720, 8, true, origin[0]!, []);
     expect(first.dx).toBe(10);
     expect(second.dx).toBe(10);
-    expect(1260 + first.dx).toBe(1270);
-    expect(1260 + second.dx).toBe(1270);
+    expect(1250 + first.dx).toBe(1260);
+    expect(1250 + second.dx).toBe(1260);
   });
 });

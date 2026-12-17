@@ -100,3 +100,11 @@ export function canWriteHmi(role: ActorRole | null | undefined): boolean {
 export function canPublishHmi(role: ActorRole | null | undefined): boolean {
   return role === "ONBOARDING_ADMIN";
 }
+
+export function canReadShiftReports(role: ActorRole | null | undefined): boolean {
+  return canReadConsole(role);
+}
+
+export function canAdminShiftReports(role: ActorRole | null | undefined): boolean {
+  return role === "ONBOARDING_ADMIN";
+}

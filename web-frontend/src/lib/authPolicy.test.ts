@@ -17,7 +17,9 @@ import {
   canWriteLogbook,
   canWriteRecipes,
   canRequestLogbookCorrection,
+  canAdminShiftReports,
   canReadHmi,
+  canReadShiftReports,
   canWriteHmi,
   canPublishHmi,
 } from "@/lib/authPolicy";
@@ -71,5 +73,12 @@ describe("SF-M42 auth policy", () => {
     expect(canRequestLogbookCorrection("OPERATOR")).toBe(true);
     expect(canRequestLogbookCorrection("SUPERVISOR")).toBe(true);
     expect(canRequestLogbookCorrection("VIEWER")).toBe(false);
+  });
+
+  it("SF-SR gates shift report read and admin", () => {
+    expect(canReadShiftReports("VIEWER")).toBe(true);
+    expect(canReadShiftReports(null)).toBe(false);
+    expect(canAdminShiftReports("SUPERVISOR")).toBe(false);
+    expect(canAdminShiftReports("ONBOARDING_ADMIN")).toBe(true);
   });
 });

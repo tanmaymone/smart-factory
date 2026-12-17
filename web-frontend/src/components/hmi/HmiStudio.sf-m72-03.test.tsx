@@ -601,7 +601,7 @@ describe("SF-M72-03", () => {
     expect(screen.queryByRole("button", { name: "Screens" })).toBeNull();
     expect(screen.getByText("Palette")).toBeInTheDocument();
     expect(screen.getByText("Symbols")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "TEXT" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "STATIC_TEXT_BOX" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Triangle" })).toBeInTheDocument();
     expect(screen.getByText(/Design focus · Main/i)).toBeInTheDocument();
 
