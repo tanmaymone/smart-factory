@@ -274,8 +274,41 @@ app:
       incremental-interval-ms: ${BATCHAI_INCREMENTAL_INTERVAL_MS:30000}
     golden:
       max-source-batches: ${BATCHAI_MAX_SOURCE_BATCHES:50}
+  shiftreport:
+    enabled: ${SHIFTREPORT_ENABLED:false}
+    sweep-ms: ${SHIFTREPORT_SWEEP_MS:60000}
+    lease-ms: ${SHIFTREPORT_LEASE_MS:120000}
+    max-lookback-hours: ${SHIFTREPORT_MAX_LOOKBACK_HOURS:36}
+    max-auto-retries: ${SHIFTREPORT_MAX_AUTO_RETRIES:5}
+    max-tags: ${SHIFTREPORT_MAX_TAGS:64}
+    max-readings: ${SHIFTREPORT_MAX_READINGS:200}
+    max-batches: ${SHIFTREPORT_MAX_BATCHES:20}
+    discrepancy-lookback-hours: ${SHIFTREPORT_DISCREPANCY_LOOKBACK_HOURS:24}
+    llm:
+      enabled: ${SHIFTREPORT_LLM_ENABLED:false}
+      provider: ${SHIFTREPORT_LLM_PROVIDER:LOCAL_OPENAI}
+      base-url: ${SHIFTREPORT_LLM_BASE_URL:http://127.0.0.1:11434/v1}
+      api-key: ${SHIFTREPORT_LLM_API_KEY:}
+      model-id: ${SHIFTREPORT_LLM_MODEL_ID:}
+      prompt-version: ${SHIFTREPORT_PROMPT_VERSION:shiftreport-v1}
+      connect-timeout-ms: 3000
+      timeout-ms: ${SHIFTREPORT_LLM_TIMEOUT_MS:15000}
+    mail:
+      from: ${SHIFTREPORT_SMTP_FROM:}
+      host: ${SHIFTREPORT_SMTP_HOST:}
+      port: ${SHIFTREPORT_SMTP_PORT:587}
+      username: ${SHIFTREPORT_SMTP_USERNAME:}
+      password: ${SHIFTREPORT_SMTP_PASSWORD:}
+      starttls-enabled: ${SHIFTREPORT_SMTP_STARTTLS:true}
+      ssl-enabled: ${SHIFTREPORT_SMTP_SSL:false}
+      connect-timeout-ms: ${SHIFTREPORT_SMTP_CONNECT_TIMEOUT_MS:5000}
+      read-timeout-ms: ${SHIFTREPORT_SMTP_READ_TIMEOUT_MS:10000}
+      write-timeout-ms: ${SHIFTREPORT_SMTP_WRITE_TIMEOUT_MS:10000}
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

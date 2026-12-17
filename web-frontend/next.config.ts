@@ -80,6 +80,10 @@ const nextConfig: NextConfig = {
         source: "/api/hmi/:path*",
         destination: `${backendOrigin}/api/hmi/:path*`,
       },
+      {
+        source: "/api/shift-reports/:path*",
+        destination: `${backendOrigin}/api/shift-reports/:path*`,
+      },
     ];
   },
 };

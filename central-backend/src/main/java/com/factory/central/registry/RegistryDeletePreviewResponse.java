@@ -12,4 +12,5 @@ public record RegistryDeletePreviewResponse(
         boolean edgeOnline,
         long logbookReadingCount,
         long hmiScreenCount,
+        long shiftReportScheduleCount,
         List<String> blockers) {}

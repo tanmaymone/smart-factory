@@ -96,6 +96,10 @@ public final class AccessRoute {
         if (isActuatorRead(normalizedPath, normalizedMethod)) {
             return Optional.of(new AccessRouteMatch(AccessAction.OPEN, Optional.empty()));
         }
+        Optional<AccessAction> shiftReport = classifyShiftReport(normalizedPath, normalizedMethod);
+        if (shiftReport.isPresent()) {
+            return Optional.of(new AccessRouteMatch(shiftReport.get(), Optional.empty()));
+        }
         Optional<AccessAction> batchAi = classifyBatchAi(normalizedPath, normalizedMethod);
         if (batchAi.isPresent()) {
             return Optional.of(new AccessRouteMatch(batchAi.get(), Optional.empty()));
@@ -199,6 +203,16 @@ public final class AccessRoute {
             return Optional.of(AccessAction.RECIPE_READ);
         }
         return Optional.of(AccessAction.RECIPE_WRITE);
+    }
+
+    static Optional<AccessAction> classifyShiftReport(String path, String method) {
+        if (!startsWith(path, "/api/shift-reports") && !"/api/shift-reports".equals(path)) {
+            return Optional.empty();
+        }
+        if ("GET".equals(method) || "HEAD".equals(method)) {
+            return Optional.of(AccessAction.SHIFT_REPORT_READ);
+        }
+        return Optional.of(AccessAction.SHIFT_REPORT_ADMIN);
     }
 
     static Optional<AccessAction> classifyBatchAi(String path, String method) {

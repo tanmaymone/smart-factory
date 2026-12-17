@@ -122,6 +122,8 @@ public final class AccessPolicy {
                     case HMI_PUBLISH -> role == ActorRole.ONBOARDING_ADMIN;
                     case REPORT_READ -> role != null;
                     case REPORT_ADMIN -> role == ActorRole.ONBOARDING_ADMIN;
+                    case SHIFT_REPORT_READ -> role != null;
+                    case SHIFT_REPORT_ADMIN -> role == ActorRole.ONBOARDING_ADMIN;
                 };
         if (allowed) {
             return new Allow(actor);

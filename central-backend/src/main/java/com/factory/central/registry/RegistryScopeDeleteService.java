@@ -35,6 +35,7 @@ public class RegistryScopeDeleteService {
     private final BatchRunRetentionGuard batchRunRetentionGuard;
     private final HmiScopeCleanup hmiScopeCleanup;
     private final ReportScopeCleanup reportScopeCleanup;
+    private final ShiftReportScopeCleanup shiftReportScopeCleanup;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
@@ -63,6 +64,7 @@ public class RegistryScopeDeleteService {
                 (BatchRunRetentionGuard) null,
                 null,
                 null,
+                null,
                 transactionTemplate,
                 clock);
     }
@@ -81,6 +83,7 @@ public class RegistryScopeDeleteService {
             ObjectProvider<BatchRunRetentionGuard> batchRunRetentionGuardProvider,
             ObjectProvider<HmiScopeCleanup> hmiScopeCleanupProvider,
             ObjectProvider<ReportScopeCleanup> reportScopeCleanupProvider,
+            ObjectProvider<ShiftReportScopeCleanup> shiftReportScopeCleanupProvider,
             TransactionTemplate transactionTemplate,
             Clock clock) {
         this(
@@ -96,6 +99,7 @@ public class RegistryScopeDeleteService {
                 batchRunRetentionGuardProvider.getIfAvailable(),
                 hmiScopeCleanupProvider.getIfAvailable(),
                 reportScopeCleanupProvider.getIfAvailable(),
+                shiftReportScopeCleanupProvider.getIfAvailable(),
                 transactionTemplate,
                 clock);
     }
@@ -113,6 +117,7 @@ public class RegistryScopeDeleteService {
             BatchRunRetentionGuard batchRunRetentionGuard,
             HmiScopeCleanup hmiScopeCleanup,
             ReportScopeCleanup reportScopeCleanup,
+            ShiftReportScopeCleanup shiftReportScopeCleanup,
             TransactionTemplate transactionTemplate,
             Clock clock) {
         this.siteRepository = siteRepository;
@@ -127,6 +132,7 @@ public class RegistryScopeDeleteService {
         this.batchRunRetentionGuard = batchRunRetentionGuard;
         this.hmiScopeCleanup = hmiScopeCleanup;
         this.reportScopeCleanup = reportScopeCleanup;
+        this.shiftReportScopeCleanup = shiftReportScopeCleanup;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
     }
@@ -141,6 +147,7 @@ public class RegistryScopeDeleteService {
         long logbook = logbookRetentionGuard.readingCount(site.getId(), null);
         long batches = batchCount(site.getId(), null);
         long hmiScreens = hmiScreenCount(site.getId(), null);
+        long shiftReports = shiftReportScheduleCount(site.getId(), null);
         List<String> blockers = blockers(site.getLifecycle(), allowNonDraft, edgeOnline, logbook, batches);
         return new RegistryDeletePreviewResponse(
                 site.getId(),
@@ -152,6 +159,7 @@ public class RegistryScopeDeleteService {
                 edgeOnline,
                 logbook,
                 hmiScreens,
+                shiftReports,
                 blockers);
     }
 
@@ -164,6 +172,7 @@ public class RegistryScopeDeleteService {
         long logbook = logbookRetentionGuard.readingCount(line.getSiteId(), line.getLineId());
         long batches = batchCount(line.getSiteId(), line.getLineId());
         long hmiScreens = hmiScreenCount(line.getSiteId(), line.getLineId());
+        long shiftReports = shiftReportScheduleCount(line.getSiteId(), line.getLineId());
         List<String> blockers = blockers(line.getLifecycle(), allowNonDraft, edgeOnline, logbook, batches);
         return new RegistryDeletePreviewResponse(
                 line.getSiteId(),
@@ -175,6 +184,7 @@ public class RegistryScopeDeleteService {
                 edgeOnline,
                 logbook,
                 hmiScreens,
+                shiftReports,
                 blockers);
     }
 
@@ -188,6 +198,7 @@ public class RegistryScopeDeleteService {
         assertDeletable(preview);
         List<String> objectKeys = transactionTemplate.execute(status -> {
             purgeReportKeys(line.getSiteId(), line.getLineId());
+            purgeShiftReportSchedules(line.getSiteId(), line.getLineId());
             List<String> keys = purgeHmiKeys(line.getSiteId(), line.getLineId());
             removeLineTags(line);
             livenessService.evictScope(line.getSiteId(), line.getLineId());
@@ -209,6 +220,7 @@ public class RegistryScopeDeleteService {
         assertDeletable(preview);
         List<String> objectKeys = transactionTemplate.execute(status -> {
             purgeReportSite(site.getId());
+            purgeShiftReportSchedules(site.getId(), null);
             List<String> keys = purgeHmiKeys(site.getId(), null);
             revokeActiveCredentials(site.getId());
             List<Line> lines = lineRepository.findBySiteId(site.getId());
@@ -254,6 +266,19 @@ public class RegistryScopeDeleteService {
             return 0L;
         }
         return hmiScopeCleanup.screenCount(siteId, lineId);
+    }
+
+    private long shiftReportScheduleCount(String siteId, String lineId) {
+        if (shiftReportScopeCleanup == null) {
+            return 0L;
+        }
+        return shiftReportScopeCleanup.scheduleCount(siteId, lineId);
+    }
+
+    private void purgeShiftReportSchedules(String siteId, String lineId) {
+        if (shiftReportScopeCleanup != null) {
+            shiftReportScopeCleanup.purgeSchedules(siteId, lineId);
+        }
     }
 
     private void removeLineTags(Line line) {
