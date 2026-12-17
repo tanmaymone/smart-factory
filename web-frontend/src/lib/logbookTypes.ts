@@ -204,9 +204,20 @@ export type FieldAuthVerifyResponse = {
   csrfToken: string;
 };
 
+export type EvidenceReviewView = {
+  verdict: "PENDING" | "OK" | "NOT_OK" | "UNAVAILABLE";
+  issues: string | null;
+};
+
 export type ReadingEntryInput =
-  | { parameterId: string; valueText: string; adhocName?: never; adhocUnit?: never }
-  | { adhocName: string; valueText: string; adhocUnit?: string | null; parameterId?: never };
+  | { parameterId: string; valueText: string; evidenceRef: string; adhocName?: never; adhocUnit?: never }
+  | {
+      adhocName: string;
+      valueText: string;
+      evidenceRef: string;
+      adhocUnit?: string | null;
+      parameterId?: never;
+    };
 
 export type SubmitRoundReadingsRequest = {
   equipmentId: string;
@@ -227,6 +238,7 @@ export type RecordedReadingItem = {
   clientCapturedAt: string | null;
   hasEvidence: boolean;
   evidenceUrl: string | null;
+  evidenceReview: EvidenceReviewView | null;
 };
 
 export type SubmitRoundReadingsResponse = {
@@ -262,6 +274,7 @@ export type ReadingHistoryItem = {
   clientCapturedAt: string | null;
   hasEvidence: boolean;
   evidenceUrl: string | null;
+  evidenceReview: EvidenceReviewView | null;
   updatedBy: string | null;
   correctionRequestStatus: CorrectionRequestStatus;
 };
@@ -345,6 +358,7 @@ export type MonitorParameterLatest = {
   recordedAt: string | null;
   hasEvidence: boolean;
   evidenceUrl: string | null;
+  evidenceReview: EvidenceReviewView | null;
   linkedTagId: string | null;
   linkedTagCode: string | null;
   discrepancyDelta: number | null;
@@ -382,6 +396,7 @@ export type MonitorRecentReadingItem = {
   recordedAt: string;
   hasEvidence: boolean;
   evidenceUrl: string | null;
+  evidenceReview: EvidenceReviewView | null;
 };
 
 export type LogbookMonitorOverviewResponse = {
@@ -448,6 +463,7 @@ export type CorrectionRequestItem = {
   recordedAt: string | null;
   hasEvidence: boolean;
   evidenceUrl: string | null;
+  evidenceReview: EvidenceReviewView | null;
   requestedBy: string;
   requestedAt: string;
   reviewedBy: string | null;
@@ -501,6 +517,8 @@ export type LogbookAuditEventItem = {
   summary: string;
   detailsJson: string | null;
   occurredAt: string;
+  evidenceUrl?: string | null;
+  evidenceReview?: EvidenceReviewView | null;
 };
 
 export type LogbookAuditPageResponse = {
@@ -546,6 +564,7 @@ export type ShiftTimelineReadingDetail = {
   valueNumeric: number | null;
   hasEvidence: boolean;
   evidenceUrl: string | null;
+  evidenceReview: EvidenceReviewView | null;
   updatedBy: string | null;
 };
 

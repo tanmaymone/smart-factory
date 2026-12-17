@@ -40,7 +40,7 @@ final class AdhocReadingEntrySupport {
         rejectIsoControls(raw.adhocUnit(), "entries[" + index + "].adhocUnit");
         String adhocName = blankToNull(stripOrNull(raw.adhocName()));
         String adhocUnit = blankToNull(stripOrNull(raw.adhocUnit()));
-        return new NormalizedEntry(raw.parameterId(), adhocName, adhocUnit, raw.valueText());
+        return new NormalizedEntry(raw.parameterId(), adhocName, adhocUnit, raw.valueText(), raw.evidenceRef());
     }
 
     static List<PreparedReadingEntry> prepareEntries(
@@ -92,7 +92,8 @@ final class AdhocReadingEntrySupport {
                 }
                 String valueField = fieldPrefix + ".valueText";
                 Double numeric = valueParser.requireFiniteNumeric(valueText, valueField);
-                out.add(PreparedReadingEntry.registered(entry.parameterId(), valueText, numeric));
+                out.add(PreparedReadingEntry.registered(
+                        entry.parameterId(), valueText, numeric, entry.evidenceRef(), fieldPrefix));
             } else {
                 adhocCount++;
                 if (adhocCount > maxAdhocPerSubmission) {
@@ -119,7 +120,8 @@ final class AdhocReadingEntrySupport {
                 }
                 String valueField = fieldPrefix + ".valueText";
                 Double numeric = valueParser.requireFiniteNumeric(valueText, valueField);
-                out.add(PreparedReadingEntry.unregistered(entry.adhocName(), entry.adhocUnit(), valueText, numeric));
+                out.add(PreparedReadingEntry.unregistered(
+                        entry.adhocName(), entry.adhocUnit(), valueText, numeric, entry.evidenceRef(), fieldPrefix));
             }
         }
         return out;
@@ -155,7 +157,8 @@ final class AdhocReadingEntrySupport {
                 List.of(new LogbookErrorResponse.FieldErrorDetail(field, message)));
     }
 
-    record NormalizedEntry(UUID parameterId, String adhocName, String adhocUnit, String valueText) {}
+    record NormalizedEntry(
+            UUID parameterId, String adhocName, String adhocUnit, String valueText, String evidenceRef) {}
 
     record PreparedReadingEntry(
             UUID parameterId,
@@ -163,20 +166,30 @@ final class AdhocReadingEntrySupport {
             String adhocUnit,
             String valueText,
             Double valueNumeric,
-            String identityKey) {
+            String identityKey,
+            String evidenceRef,
+            String entryFieldPrefix) {
 
-        static PreparedReadingEntry registered(UUID parameterId, String valueText, Double valueNumeric) {
+        static PreparedReadingEntry registered(
+                UUID parameterId, String valueText, Double valueNumeric, String evidenceRef, String entryFieldPrefix) {
             return new PreparedReadingEntry(
                     parameterId,
                     null,
                     null,
                     valueText,
                     valueNumeric,
-                    AdhocReadingEntrySupport.parameterIdentity(parameterId, null));
+                    AdhocReadingEntrySupport.parameterIdentity(parameterId, null),
+                    evidenceRef,
+                    entryFieldPrefix);
         }
 
         static PreparedReadingEntry unregistered(
-                String adhocName, String adhocUnit, String valueText, Double valueNumeric) {
+                String adhocName,
+                String adhocUnit,
+                String valueText,
+                Double valueNumeric,
+                String evidenceRef,
+                String entryFieldPrefix) {
             return new PreparedReadingEntry(
                     null,
                     adhocName,
@@ -184,7 +197,9 @@ final class AdhocReadingEntrySupport {
                     valueText,
                     valueNumeric,
                     AdhocReadingEntrySupport.parameterIdentity(
-                            null, adhocName.toLowerCase(Locale.ROOT)));
+                            null, adhocName.toLowerCase(Locale.ROOT)),
+                    evidenceRef,
+                    entryFieldPrefix);
         }
 
         boolean isUnregistered() {

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { EvidenceReviewLine } from "@/components/logbook/EvidenceReviewLine";
 import { fetchLogbookAudit } from "@/lib/logbookApi";
 import type { LogbookAuditEventItem, LogbookAuditKind } from "@/lib/logbookTypes";
 
@@ -85,6 +86,17 @@ export function LogbookAuditFeedPanel({ siteId, lineId, enabled = true }: Props)
         {items.map((row) => (
           <li key={row.id} className="rounded-md border border-border bg-card p-3 text-sm">
             <AuditRowHeader row={row} />
+            {row.evidenceUrl ? (
+              <div className="mt-2 flex flex-col gap-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={row.evidenceUrl}
+                  alt=""
+                  className="max-h-24 rounded border border-border object-contain"
+                />
+                <EvidenceReviewLine review={row.evidenceReview} />
+              </div>
+            ) : null}
             <button
               type="button"
               className="mt-2 text-xs text-muted-foreground underline"

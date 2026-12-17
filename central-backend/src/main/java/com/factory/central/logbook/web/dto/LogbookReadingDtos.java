@@ -22,8 +22,11 @@ public final class LogbookReadingDtos {
                 UUID parameterId,
                 @Size(max = 128) String adhocName,
                 @Size(max = 64) String adhocUnit,
-                @Size(max = 255) String valueText) {}
+                @Size(max = 255) String valueText,
+                String evidenceRef) {}
     }
+
+    public record EvidenceReviewView(String verdict, String issues) {}
 
     public record SubmitRoundReadingsResponse(
             String idempotencyKey,
@@ -47,7 +50,8 @@ public final class LogbookReadingDtos {
                 Instant recordedAt,
                 Instant clientCapturedAt,
                 boolean hasEvidence,
-                String evidenceUrl) {}
+                String evidenceUrl,
+                EvidenceReviewView evidenceReview) {}
     }
 
     public record ReadingHistoryPageResponse(
@@ -72,6 +76,7 @@ public final class LogbookReadingDtos {
                 Instant clientCapturedAt,
                 boolean hasEvidence,
                 String evidenceUrl,
+                EvidenceReviewView evidenceReview,
                 String updatedBy,
                 String correctionRequestStatus) {}
     }

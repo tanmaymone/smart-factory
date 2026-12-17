@@ -94,7 +94,9 @@ public class LogbookAuditJdbcRepository {
                                 rs.getString("actor_id"),
                                 rs.getString("summary"),
                                 rs.getString("details_json"),
-                                rs.getTimestamp("occurred_at").toInstant()));
+                                rs.getTimestamp("occurred_at").toInstant(),
+                                null,
+                                null));
     }
 
     private static void appendAuditFilters(

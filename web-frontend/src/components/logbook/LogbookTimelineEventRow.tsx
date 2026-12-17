@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { StatusLedBadge } from "@/components/ui/status-led-badge";
 import { LogbookUnregisteredBadge } from "@/components/logbook/LogbookUnregisteredBadge";
+import { EvidenceReviewLine } from "@/components/logbook/EvidenceReviewLine";
 import type { ShiftTimelineItem } from "@/lib/logbookTypes";
 import { formatTimestamp } from "@/lib/format";
 
@@ -35,9 +35,15 @@ export function LogbookTimelineEventRow({ item }: { item: ShiftTimelineItem }) {
       <p className="text-foreground">{item.summary}</p>
       {detail ? <p className="font-mono text-compact text-cyan-400 tabular-nums slashed-zero">{detail}</p> : null}
       {item.reading?.evidenceUrl ? (
-        <Link href={item.reading.evidenceUrl} className="text-xs underline" target="_blank" rel="noreferrer">
-          Evidence
-        </Link>
+        <div className="flex flex-col gap-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={item.reading.evidenceUrl}
+            alt=""
+            className="max-h-24 max-w-xs border border-border object-contain"
+          />
+          <EvidenceReviewLine review={item.reading.evidenceReview} />
+        </div>
       ) : null}
     </li>
   );

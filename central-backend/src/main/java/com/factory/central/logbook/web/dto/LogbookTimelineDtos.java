@@ -1,5 +1,6 @@
 package com.factory.central.logbook.web.dto;
 
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.EvidenceReviewView;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -55,6 +56,7 @@ public final class LogbookTimelineDtos {
                 Double valueNumeric,
                 boolean hasEvidence,
                 String evidenceUrl,
+                EvidenceReviewView evidenceReview,
                 String updatedBy) {}
 
         public record CorrectionDetail(

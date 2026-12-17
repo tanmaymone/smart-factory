@@ -8,6 +8,7 @@ import { LogbookUnregisteredBadge } from "@/components/logbook/LogbookUnregister
 import { useAuth } from "@/components/AuthProvider";
 import { canRequestLogbookCorrection } from "@/lib/authPolicy";
 import { fetchReadingHistory } from "@/lib/logbookApi";
+import { EvidenceReviewLine } from "@/components/logbook/EvidenceReviewLine";
 import type { CorrectionModalReading, ReadingHistoryItem } from "@/lib/logbookTypes";
 
 function correctionBadge(status: ReadingHistoryItem["correctionRequestStatus"]) {
@@ -66,13 +67,16 @@ export function RoundHistoryTab({ qrToken }: { qrToken: string }) {
               {row.unit ? ` ${row.unit}` : ""}
             </p>
             <p className="text-xs text-zinc-500">{new Date(row.recordedAt).toLocaleString()}</p>
-            {row.hasEvidence ? (
-              <a
-                href={`/api/logbook/readings/${row.id}/evidence`}
-                className="mt-2 inline-block text-xs text-amber-400 underline"
-              >
-                View evidence
-              </a>
+            {row.hasEvidence && row.evidenceUrl ? (
+              <div className="mt-2 flex flex-col gap-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={row.evidenceUrl}
+                  alt=""
+                  className="max-h-28 w-full border border-border object-contain"
+                />
+                <EvidenceReviewLine review={row.evidenceReview} />
+              </div>
             ) : null}
             {canRequestRow(row) ? (
               <Button

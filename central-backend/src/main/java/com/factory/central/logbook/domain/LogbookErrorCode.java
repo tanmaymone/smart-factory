@@ -79,6 +79,8 @@ public final class LogbookErrorCode {
     public static final String AREA_NAME_CONFLICT = "AREA_NAME_CONFLICT";
     public static final String ADHOC_PARAMETER_LIMIT_EXCEEDED = "ADHOC_PARAMETER_LIMIT_EXCEEDED";
     public static final String ADHOC_NAME_MATCHES_CATALOG = "ADHOC_NAME_MATCHES_CATALOG";
+    public static final String EVIDENCE_REQUIRED = "EVIDENCE_REQUIRED";
+    public static final String EVIDENCE_REF_UNKNOWN = "EVIDENCE_REF_UNKNOWN";
 
     private LogbookErrorCode() {}
 }

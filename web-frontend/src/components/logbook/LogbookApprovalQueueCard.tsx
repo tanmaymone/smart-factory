@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { approveCorrectionRequest, rejectCorrectionRequest } from "@/lib/logbookApi";
+import { EvidenceReviewLine } from "@/components/logbook/EvidenceReviewLine";
 import { LogbookUnregisteredBadge } from "@/components/logbook/LogbookUnregisteredBadge";
 import type { CorrectionRequestItem } from "@/lib/logbookTypes";
 
@@ -58,8 +59,11 @@ export function LogbookApprovalQueueCard({ row, currentActorId, onReviewed }: Pr
       <p className="mt-1 text-sm text-muted-foreground">Reason: {row.reason}</p>
       <p className="font-mono text-xs text-muted-foreground">Requested by {row.requestedBy}</p>
       {row.evidenceUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={row.evidenceUrl} alt="Evidence" className="mt-2 max-h-28 rounded border border-border" />
+        <div className="mt-2 flex flex-col gap-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={row.evidenceUrl} alt="Evidence" className="max-h-28 rounded border border-border" />
+          <EvidenceReviewLine review={row.evidenceReview} />
+        </div>
       ) : null}
       {pending ? (
         <>

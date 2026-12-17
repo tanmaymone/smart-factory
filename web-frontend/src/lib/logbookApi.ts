@@ -193,13 +193,15 @@ export async function submitRoundReadingsJson(
 
 export async function submitRoundReadingsMultipart(
   payloadJson: string,
-  evidence: File | null,
+  evidenceFiles: Map<string, File>,
   idempotencyKey: string,
   signal?: AbortSignal,
 ): Promise<{ ok: true; body: SubmitRoundReadingsResponse } | { ok: false; status: number; error: LogbookErrorResponse }> {
   const form = new FormData();
   form.append("payload", payloadJson);
-  if (evidence) form.append("evidence", evidence);
+  for (const [evidenceRef, file] of evidenceFiles) {
+    form.append(`evidence:${evidenceRef}`, file);
+  }
   const response = await fetch("/api/logbook/readings", {
     method: "POST",
     headers: buildLogbookWriteHeaders(idempotencyKey),

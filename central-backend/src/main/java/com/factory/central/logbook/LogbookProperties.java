@@ -18,6 +18,7 @@ public class LogbookProperties {
     private final Export export = new Export();
     private final Timeline timeline = new Timeline();
     private final Readings readings = new Readings();
+    private final EvidenceReview evidenceReview = new EvidenceReview();
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
@@ -65,6 +66,10 @@ public class LogbookProperties {
 
     public Readings getReadings() {
         return readings;
+    }
+
+    public EvidenceReview getEvidenceReview() {
+        return evidenceReview;
     }
 
     public List<String> allowedOriginsList() {
@@ -253,6 +258,66 @@ public class LogbookProperties {
 
         public void setTranscodeAcquireTimeoutMs(long transcodeAcquireTimeoutMs) {
             this.transcodeAcquireTimeoutMs = transcodeAcquireTimeoutMs;
+        }
+    }
+
+    public static class EvidenceReview {
+        private boolean enabled = false;
+        private String apiKey = "";
+        private String modelId = "";
+        private String baseUrl = "https://api.deepinfra.com/v1/openai";
+        private int timeoutSeconds = 20;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getApiKey() {
+            return apiKey == null ? "" : apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getModelId() {
+            return modelId == null ? "" : modelId;
+        }
+
+        public void setModelId(String modelId) {
+            this.modelId = modelId;
+        }
+
+        public String getBaseUrl() {
+            return baseUrl == null || baseUrl.isBlank()
+                    ? "https://api.deepinfra.com/v1/openai"
+                    : baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
+
+        public int getTimeoutSeconds() {
+            if (timeoutSeconds < 1) {
+                return 20;
+            }
+            if (timeoutSeconds > 120) {
+                return 120;
+            }
+            return timeoutSeconds;
+        }
+
+        public void setTimeoutSeconds(int timeoutSeconds) {
+            this.timeoutSeconds = timeoutSeconds;
+        }
+
+        public boolean isConfigured() {
+            return enabled && !getApiKey().isBlank() && !getModelId().isBlank();
         }
     }
 

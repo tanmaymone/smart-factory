@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { StatusLedBadge, type StatusLedTone } from "@/components/ui/status-led-badge";
+import { EvidenceReviewLine } from "@/components/logbook/EvidenceReviewLine";
 import { LogbookUnregisteredBadge } from "@/components/logbook/LogbookUnregisteredBadge";
 import type { MonitorEquipmentItem, MonitorParameterLatest } from "@/lib/logbookTypes";
 import { formatStaleReasonLabel } from "@/lib/logbookDiscrepancy";
@@ -53,6 +54,7 @@ export function LogbookMonitorEquipmentCard({
                 {param.latestValueText ?? "—"}
                 {param.unit && param.latestValueText ? ` ${param.unit}` : ""}
               </p>
+              <EvidenceReviewLine review={param.evidenceReview} />
               {param.unregistered ? null : param.liveTelemetry ? (
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span className="font-mono">{param.liveTelemetry.tagCode}</span>

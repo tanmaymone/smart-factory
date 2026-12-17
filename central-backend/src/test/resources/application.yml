@@ -3,6 +3,11 @@
 app:
   registry:
     seed-enabled: true
+  logbook:
+    evidence-review:
+      enabled: false
+      api-key:
+      model-id:
 
 # Prod sets open-in-view false (see main application.yml). Keep parity so SF-M65 Hikari IT
 # proves LLM calls do not pin pool connections via OSIV.

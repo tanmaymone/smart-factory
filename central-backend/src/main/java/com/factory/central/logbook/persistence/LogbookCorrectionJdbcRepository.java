@@ -1,6 +1,7 @@
 package com.factory.central.logbook.persistence;
 
 import com.factory.central.logbook.web.dto.LogbookCorrectionDtos.CorrectionRequestItem;
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.EvidenceReviewView;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -264,12 +265,14 @@ public class LogbookCorrectionJdbcRepository {
                        COALESCE(r.recorded_by, c.recorded_by) AS recorded_by,
                        COALESCE(r.recorded_at, c.recorded_at) AS recorded_at,
                        COALESCE(r.evidence_object_key, c.evidence_object_key) AS evidence_object_key,
-                       c.id AS correction_record_id
+                       c.id AS correction_record_id,
+                       rev.verdict AS review_verdict, rev.issues AS review_issues
                   FROM logbook_correction_request req
                   LEFT JOIN logbook_reading r ON r.id = req.reading_id
                   LEFT JOIN logbook_reading_correction c ON c.request_id = req.id
                   LEFT JOIN logbook_equipment e ON e.id = COALESCE(r.equipment_id, c.equipment_id)
                   LEFT JOIN logbook_parameter p ON p.id = COALESCE(r.parameter_id, c.parameter_id)
+                  LEFT JOIN logbook_evidence_review rev ON rev.reading_id = req.reading_id
                  WHERE req.id = :requestId
                 """;
         List<CorrectionRequestItem> rows =
@@ -297,12 +300,14 @@ public class LogbookCorrectionJdbcRepository {
                        COALESCE(r.recorded_by, c.recorded_by) AS recorded_by,
                        COALESCE(r.recorded_at, c.recorded_at) AS recorded_at,
                        COALESCE(r.evidence_object_key, c.evidence_object_key) AS evidence_object_key,
-                       c.id AS correction_record_id
+                       c.id AS correction_record_id,
+                       rev.verdict AS review_verdict, rev.issues AS review_issues
                   FROM logbook_correction_request req
                   LEFT JOIN logbook_reading r ON r.id = req.reading_id
                   LEFT JOIN logbook_reading_correction c ON c.request_id = req.id
                   LEFT JOIN logbook_equipment e ON e.id = COALESCE(r.equipment_id, c.equipment_id)
                   LEFT JOIN logbook_parameter p ON p.id = COALESCE(r.parameter_id, c.parameter_id)
+                  LEFT JOIN logbook_evidence_review rev ON rev.reading_id = req.reading_id
                  WHERE req.status = :status
                 """);
         MapSqlParameterSource params = new MapSqlParameterSource().addValue("status", status);
@@ -367,6 +372,10 @@ public class LogbookCorrectionJdbcRepository {
         String evidenceUrl = hasEvidence ? "/api/logbook/readings/" + readingId + "/evidence" : null;
         Timestamp recordedAt = rs.getTimestamp("recorded_at");
         Timestamp reviewedAt = rs.getTimestamp("reviewed_at");
+        String reviewVerdict = rs.getString("review_verdict");
+        EvidenceReviewView evidenceReview = reviewVerdict == null
+                ? null
+                : new EvidenceReviewView(reviewVerdict, rs.getString("review_issues"));
         return new CorrectionRequestItem(
                 rs.getObject("id", UUID.class),
                 readingId,
@@ -393,6 +402,7 @@ public class LogbookCorrectionJdbcRepository {
                 recordedAt == null ? null : recordedAt.toInstant(),
                 hasEvidence,
                 evidenceUrl,
+                evidenceReview,
                 rs.getString("requested_by"),
                 rs.getTimestamp("requested_at").toInstant(),
                 rs.getString("reviewed_by"),

@@ -3,8 +3,6 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { ReadingEntryInput } from "@/lib/logbookTypes";
-
 export type AdhocRow = {
   clientKey: string;
   adhocName: string;
@@ -14,16 +12,6 @@ export type AdhocRow = {
 
 export function emptyAdhocRow(clientKey: string): AdhocRow {
   return { clientKey, adhocName: "", adhocUnit: "", valueText: "" };
-}
-
-export function adhocRowsToEntries(rows: AdhocRow[]): ReadingEntryInput[] {
-  return rows
-    .filter((r) => r.adhocName.trim().length > 0 && r.valueText.trim().length > 0)
-    .map((r) => ({
-      adhocName: r.adhocName.trim(),
-      adhocUnit: r.adhocUnit.trim() === "" ? undefined : r.adhocUnit.trim(),
-      valueText: r.valueText.trim(),
-    }));
 }
 
 export function RoundAdhocEntries({

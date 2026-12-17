@@ -1,5 +1,6 @@
 package com.factory.central.logbook.web.dto;
 
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.EvidenceReviewView;
 import com.factory.central.logbook.web.dto.LinkedTelemetryView;
 import java.time.Instant;
 import java.util.List;
@@ -53,6 +54,7 @@ public final class LogbookMonitorDtos {
                 Instant recordedAt,
                 boolean hasEvidence,
                 String evidenceUrl,
+                EvidenceReviewView evidenceReview,
                 UUID linkedTagId,
                 String linkedTagCode,
                 Double discrepancyDelta,
@@ -78,7 +80,8 @@ public final class LogbookMonitorDtos {
                 String recordedBy,
                 Instant recordedAt,
                 boolean hasEvidence,
-                String evidenceUrl) {}
+                String evidenceUrl,
+                EvidenceReviewView evidenceReview) {}
     }
 
     public record LogbookExportCountResponse(
@@ -100,7 +103,9 @@ public final class LogbookMonitorDtos {
             String recordedBy,
             Instant recordedAt,
             Instant clientCapturedAt,
-            boolean hasEvidence) {}
+            boolean hasEvidence,
+            String evidenceReviewVerdict,
+            String evidenceReviewIssues) {}
 
     public record LatestReadingRow(
             UUID id,

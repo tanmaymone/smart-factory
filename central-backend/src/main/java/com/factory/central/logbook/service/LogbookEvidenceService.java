@@ -8,8 +8,10 @@ import com.factory.central.logbook.storage.LogbookObjectStorage;
 import com.factory.central.logbook.storage.LogbookObjectStorage.ObjectMetadata;
 import com.factory.central.logbook.storage.LogbookObjectStorage.StoredObject;
 import jakarta.annotation.PostConstruct;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -60,22 +62,23 @@ public class LogbookEvidenceService {
                     "Evidence file exceeds maximum upload size",
                     HttpStatus.PAYLOAD_TOO_LARGE);
         }
-        byte[] header;
-        try (InputStream sniffStream = evidence.getInputStream()) {
-            header = sniffStream.readNBytes(12);
+        byte[] raw;
+        try (InputStream in = evidence.getInputStream()) {
+            raw = in.readAllBytes();
         } catch (IOException ex) {
             throw new LogbookException(
                     LogbookErrorCode.EVIDENCE_IMAGE_CORRUPT,
                     "Failed to read evidence upload",
                     HttpStatus.BAD_REQUEST);
         }
-        if (header.length < 3 || LogbookEvidenceImageProcessor.sniffMagicBytes(header) == null) {
-            throw new LogbookException(
-                    LogbookErrorCode.EVIDENCE_UNSUPPORTED_MEDIA_TYPE,
-                    "Evidence must be JPEG, PNG, or WebP",
-                    HttpStatus.UNSUPPORTED_MEDIA_TYPE);
-        }
+        byte[] jpeg = transcodeBytes(raw, "evidence", maxBytes);
+        return storeJpeg(siteId, lineId, equipmentId, jpeg);
+    }
+
+    public byte[] transcodeBytes(byte[] raw, String partName, long maxBytes) {
+        validateMagic(raw, partName);
         boolean acquired = false;
+        LogbookProperties.Evidence cfg = logbookProperties.getEvidence();
         try {
             acquired = transcodeSemaphore.tryAcquire(cfg.getTranscodeAcquireTimeoutMs(), TimeUnit.MILLISECONDS);
             if (!acquired) {
@@ -84,20 +87,17 @@ public class LogbookEvidenceService {
                         "Evidence processor is busy; retry later",
                         HttpStatus.SERVICE_UNAVAILABLE);
             }
-            byte[] raw;
-            try (InputStream in = evidence.getInputStream()) {
-                raw = imageProcessor.readBounded(in, maxBytes);
-            } catch (IOException io) {
-                throw new LogbookException(
-                        LogbookErrorCode.EVIDENCE_IMAGE_CORRUPT,
-                        "Failed to read evidence upload",
-                        HttpStatus.BAD_REQUEST);
+            byte[] bounded;
+            try (InputStream in = new ByteArrayInputStream(raw)) {
+                bounded = imageProcessor.readBounded(in, maxBytes);
+            } catch (IOException ex) {
+                throw corrupt(partName);
             }
-            byte[] jpeg = imageProcessor.transcodeToJpeg(raw);
-            raw = null;
-            String key = evidenceKey(siteId, lineId, equipmentId, idGenerator.newId());
-            objectStorage.putObject(key, jpeg, MediaType.IMAGE_JPEG_VALUE);
-            return key;
+            try {
+                return imageProcessor.transcodeToJpeg(bounded);
+            } catch (RuntimeException ex) {
+                throw corrupt(partName);
+            }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new LogbookException(
@@ -111,7 +111,45 @@ public class LogbookEvidenceService {
         }
     }
 
+    public String storeJpeg(String siteId, String lineId, UUID equipmentId, byte[] jpeg) {
+        String key = evidenceKey(siteId, lineId, equipmentId, idGenerator.newId());
+        objectStorage.putObject(key, jpeg, MediaType.IMAGE_JPEG_VALUE);
+        return key;
+    }
+
+    private static void validateMagic(byte[] raw, String partName) {
+        if (raw == null || raw.length < 3) {
+            throw fieldUnsupported(partName);
+        }
+        byte[] header = java.util.Arrays.copyOf(raw, Math.min(12, raw.length));
+        if (LogbookEvidenceImageProcessor.sniffMagicBytes(header) == null) {
+            throw fieldUnsupported(partName);
+        }
+    }
+
+    private static LogbookException corrupt(String partName) {
+        return new LogbookException(
+                LogbookErrorCode.EVIDENCE_IMAGE_CORRUPT,
+                "Evidence image is corrupt or truncated",
+                HttpStatus.BAD_REQUEST,
+                List.of(new com.factory.central.logbook.domain.LogbookErrorResponse.FieldErrorDetail(
+                        partName, "corrupt image")));
+    }
+
+    private static LogbookException fieldUnsupported(String partName) {
+        return new LogbookException(
+                LogbookErrorCode.EVIDENCE_UNSUPPORTED_MEDIA_TYPE,
+                "Evidence must be JPEG, PNG, or WebP",
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                List.of(new com.factory.central.logbook.domain.LogbookErrorResponse.FieldErrorDetail(
+                        partName, "unsupported media type")));
+    }
+
     public StoredObject openEvidence(String objectKey) {
+        return openObjectByKey(objectKey);
+    }
+
+    public StoredObject openObjectByKey(String objectKey) {
         if (objectKey == null || objectKey.isBlank()) {
             throw new LogbookException(
                     LogbookErrorCode.EVIDENCE_NOT_FOUND, "No evidence for this reading", HttpStatus.NOT_FOUND);

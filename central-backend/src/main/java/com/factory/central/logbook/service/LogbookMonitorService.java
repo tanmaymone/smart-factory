@@ -3,7 +3,9 @@ package com.factory.central.logbook.service;
 import com.factory.central.ingestion.LatestTelemetryReader.LiveTagSnapshot;
 import com.factory.central.ingestion.LatestTelemetryReader.TagScopeKey;
 import com.factory.central.logbook.LogbookProperties;
+import com.factory.central.logbook.persistence.LogbookEvidenceReviewJdbcRepository;
 import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository;
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.EvidenceReviewView;
 import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository.AdhocLatestRow;
 import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository.RecentFeedRow;
 import com.factory.central.logbook.persistence.LogbookMonitorJdbcRepository.WindowSummaryRow;
@@ -31,14 +33,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class LogbookMonitorService {
 
     private final LogbookMonitorJdbcRepository monitorRepository;
+    private final LogbookEvidenceReviewJdbcRepository evidenceReviewRepository;
     private final LogbookProperties properties;
     private final LogbookLinkedTelemetryService linkedTelemetryService;
 
     public LogbookMonitorService(
             LogbookMonitorJdbcRepository monitorRepository,
+            LogbookEvidenceReviewJdbcRepository evidenceReviewRepository,
             LogbookProperties properties,
             LogbookLinkedTelemetryService linkedTelemetryService) {
         this.monitorRepository = monitorRepository;
+        this.evidenceReviewRepository = evidenceReviewRepository;
         this.properties = properties;
         this.linkedTelemetryService = linkedTelemetryService;
     }
@@ -142,10 +147,24 @@ public class LogbookMonitorService {
         WindowSummaryRow summaryRow =
                 monitorRepository.countWindowSummary(scope.siteId(), scope.lineId(), scope.from(), scope.to());
         int feedLimit = properties.getMonitor().getRecentFeedLimit();
-        List<MonitorRecentReadingItem> recent = monitorRepository
-                .findRecentFeed(scope.siteId(), scope.lineId(), scope.from(), scope.to(), feedLimit)
-                .stream()
-                .map(this::toRecentItem)
+        List<LogbookMonitorJdbcRepository.RecentFeedRow> recentRows = monitorRepository.findRecentFeed(
+                scope.siteId(), scope.lineId(), scope.from(), scope.to(), feedLimit);
+        java.util.Set<UUID> readingIds = new java.util.HashSet<>();
+        for (EquipmentBuilder builder : equipmentBuilders.values()) {
+            for (ParameterBuilder param : builder.parameters()) {
+                UUID latestId = param.latestReadingId();
+                if (latestId != null) {
+                    readingIds.add(latestId);
+                }
+            }
+        }
+        for (LogbookMonitorJdbcRepository.RecentFeedRow row : recentRows) {
+            readingIds.add(row.id());
+        }
+        Map<UUID, EvidenceReviewView> reviewsByReading =
+                readingIds.isEmpty() ? Map.of() : evidenceReviewRepository.findByReadingIds(readingIds);
+        List<MonitorRecentReadingItem> recent = recentRows.stream()
+                .map(row -> toRecentItem(row, reviewsByReading))
                 .toList();
         int totalParameters = equipmentBuilders.values().stream()
                 .mapToInt(b -> b.parameters().size())
@@ -159,7 +178,7 @@ public class LogbookMonitorService {
                 noReadingCount,
                 discrepancyCount);
         List<MonitorEquipmentItem> equipment = equipmentBuilders.values().stream()
-                .map(EquipmentBuilder::build)
+                .map(builder -> builder.build(reviewsByReading))
                 .filter(item -> !item.parameters().isEmpty())
                 .toList();
         return new LogbookMonitorOverviewResponse(
@@ -182,7 +201,8 @@ public class LogbookMonitorService {
         return "ok";
     }
 
-    private MonitorRecentReadingItem toRecentItem(RecentFeedRow row) {
+    private MonitorRecentReadingItem toRecentItem(
+            RecentFeedRow row, Map<UUID, EvidenceReviewView> reviewsByReading) {
         String status = row.unregistered()
                 ? "ok"
                 : classifyStatus(row.minValue(), row.maxValue(), new LatestReadingRow(
@@ -216,7 +236,8 @@ public class LogbookMonitorService {
                 row.recordedBy(),
                 row.recordedAt(),
                 hasEvidence,
-                evidenceUrl);
+                evidenceUrl,
+                reviewsByReading.get(row.id()));
     }
 
     private static Map<UUID, EquipmentBuilder> assembleEquipment(List<CatalogRow> rows) {
@@ -282,7 +303,7 @@ public class LogbookMonitorService {
             return equipmentId;
         }
 
-        MonitorEquipmentItem build() {
+        MonitorEquipmentItem build(Map<UUID, EvidenceReviewView> reviewsByReading) {
             return new MonitorEquipmentItem(
                     equipmentId,
                     siteId,
@@ -290,7 +311,9 @@ public class LogbookMonitorService {
                     areaName,
                     businessId,
                     qrToken,
-                    parameters.stream().map(ParameterBuilder::build).toList());
+                    parameters.stream()
+                            .map(p -> p.build(reviewsByReading))
+                            .toList());
         }
     }
 
@@ -370,7 +393,11 @@ public class LogbookMonitorService {
             this.liveTelemetry = liveTelemetry;
         }
 
-        MonitorParameterLatest build() {
+        UUID latestReadingId() {
+            return latest == null ? null : latest.id();
+        }
+
+        MonitorParameterLatest build(Map<UUID, EvidenceReviewView> reviewsByReading) {
             if (latest == null) {
                 return new MonitorParameterLatest(
                         parameterId,
@@ -387,6 +414,7 @@ public class LogbookMonitorService {
                         null,
                         false,
                         null,
+                        null,
                         unregistered ? null : linkedTagId,
                         unregistered || activeTag == null ? null : activeTag.tagCode(),
                         unregistered ? null : discrepancyDelta,
@@ -394,6 +422,7 @@ public class LogbookMonitorService {
             }
             boolean hasEvidence = latest.evidenceObjectKey() != null && !latest.evidenceObjectKey().isBlank();
             String evidenceUrl = hasEvidence ? "/api/logbook/readings/" + latest.id() + "/evidence" : null;
+            EvidenceReviewView review = reviewsByReading.get(latest.id());
             return new MonitorParameterLatest(
                     parameterId,
                     parameterName,
@@ -409,6 +438,7 @@ public class LogbookMonitorService {
                     latest.recordedAt(),
                     hasEvidence,
                     evidenceUrl,
+                    review,
                     unregistered ? null : linkedTagId,
                     unregistered || activeTag == null ? null : activeTag.tagCode(),
                     unregistered ? null : discrepancyDelta,

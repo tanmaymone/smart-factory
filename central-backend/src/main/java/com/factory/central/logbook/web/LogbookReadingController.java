@@ -6,7 +6,9 @@ import com.factory.central.logbook.auth.RoundStepUpTokenService;
 import com.factory.central.logbook.domain.LogbookErrorCode;
 import com.factory.central.logbook.domain.LogbookException;
 import com.factory.central.logbook.domain.LogbookErrorResponse;
+import com.factory.central.logbook.service.LogbookReadingMultipartParts;
 import com.factory.central.logbook.service.LogbookReadingService;
+import com.factory.central.logbook.service.RoundReadingEvidenceSupport;
 import com.factory.central.logbook.storage.LogbookObjectStorage.StoredObject;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingHistoryPageResponse;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesResponse;
@@ -14,7 +16,6 @@ import com.factory.central.logbook.web.dto.LogbookReadingDtos.SubmitRoundReading
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.SubmitRoundReadingsResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.Valid;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import java.time.Instant;
@@ -30,13 +31,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
+import org.springframework.web.multipart.MultipartResolver;
 
 @RestController
 @RequestMapping("/api/logbook/readings")
@@ -46,49 +46,57 @@ public class LogbookReadingController {
     private final RoundStepUpTokenService stepUpTokenService;
     private final ObjectMapper objectMapper;
     private final Validator validator;
+    private final MultipartResolver multipartResolver;
 
     public LogbookReadingController(
             LogbookReadingService readingService,
             RoundStepUpTokenService stepUpTokenService,
             ObjectMapper objectMapper,
-            Validator validator) {
+            Validator validator,
+            MultipartResolver multipartResolver) {
         this.readingService = readingService;
         this.stepUpTokenService = stepUpTokenService;
         this.objectMapper = objectMapper;
         this.validator = validator;
+        this.multipartResolver = multipartResolver;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<SubmitRoundReadingsResponse> submitJson(
-            @Valid @RequestBody SubmitRoundReadingsRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest httpRequest) {
         ActorContext actor = requireActor(httpRequest);
         stepUpTokenService.requireValidStepUp(actor.actorId(), httpRequest);
-        SubmitRoundReadingsResponse body = readingService.submit(actor, request, idempotencyKey, null);
-        HttpStatus status = body.insertedCount() > 0 ? HttpStatus.CREATED : HttpStatus.OK;
-        return ResponseEntity.status(status).body(body);
+        RoundReadingEvidenceSupport.rejectJsonSubmit();
+        throw new AssertionError("unreachable");
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<SubmitRoundReadingsResponse> submitMultipart(
-            @RequestPart("payload") String payloadJson,
-            @RequestPart(value = "evidence", required = false) MultipartFile evidence,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest httpRequest) throws Exception {
         ActorContext actor = requireActor(httpRequest);
         stepUpTokenService.requireValidStepUp(actor.actorId(), httpRequest);
-        SubmitRoundReadingsRequest request;
+        HttpServletRequest resolved = resolveMultipart(httpRequest);
         try {
-            request = objectMapper.readValue(payloadJson, SubmitRoundReadingsRequest.class);
-        } catch (Exception ex) {
-            throw new LogbookException(
-                    LogbookErrorCode.VALIDATION_FAILED, "Malformed or unreadable request body", HttpStatus.BAD_REQUEST);
+            LogbookReadingMultipartParts.ParsedMultipart multipart = LogbookReadingMultipartParts.parse(resolved);
+            SubmitRoundReadingsRequest request;
+            try {
+                request = objectMapper.readValue(multipart.payloadJson(), SubmitRoundReadingsRequest.class);
+            } catch (Exception ex) {
+                throw new LogbookException(
+                        LogbookErrorCode.VALIDATION_FAILED,
+                        "Malformed or unreadable request body",
+                        HttpStatus.BAD_REQUEST);
+            }
+            validateSubmitRequest(request);
+            SubmitRoundReadingsResponse body =
+                    readingService.submitMultipart(actor, request, idempotencyKey, multipart);
+            HttpStatus status = body.insertedCount() > 0 ? HttpStatus.CREATED : HttpStatus.OK;
+            return ResponseEntity.status(status).body(body);
+        } finally {
+            cleanupMultipart(httpRequest, resolved);
         }
-        validateSubmitRequest(request);
-        SubmitRoundReadingsResponse body = readingService.submit(actor, request, idempotencyKey, evidence);
-        HttpStatus status = body.insertedCount() > 0 ? HttpStatus.CREATED : HttpStatus.OK;
-        return ResponseEntity.status(status).body(body);
     }
 
     @GetMapping("/history")
@@ -161,6 +169,23 @@ public class LogbookReadingController {
                     "Request validation failed",
                     HttpStatus.BAD_REQUEST,
                     fields);
+        }
+    }
+
+    private HttpServletRequest resolveMultipart(HttpServletRequest request) {
+        if (request instanceof MultipartHttpServletRequest) {
+            return request;
+        }
+        String contentType = request.getContentType();
+        if (contentType != null && contentType.toLowerCase().startsWith("multipart/")) {
+            return multipartResolver.resolveMultipart(request);
+        }
+        return request;
+    }
+
+    private void cleanupMultipart(HttpServletRequest original, HttpServletRequest resolved) {
+        if (resolved != original && resolved instanceof MultipartHttpServletRequest multipartRequest) {
+            multipartResolver.cleanupMultipart(multipartRequest);
         }
     }
 

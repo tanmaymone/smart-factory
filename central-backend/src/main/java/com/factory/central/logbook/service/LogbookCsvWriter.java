@@ -14,7 +14,7 @@ public class LogbookCsvWriter {
 
     private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
     private static final String HEADER =
-            "reading_id,site_id,line_id,area,equipment_id,parameter,unit,min_value,max_value,value_text,value_numeric,status,recorded_by,recorded_at,client_captured_at,has_evidence,parameter_source";
+            "reading_id,site_id,line_id,area,equipment_id,parameter,unit,min_value,max_value,value_text,value_numeric,status,recorded_by,recorded_at,client_captured_at,has_evidence,evidence_review_verdict,evidence_review_issues,parameter_source";
     private static final Pattern NUMERIC_VALUE_TEXT =
             Pattern.compile("^[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?$");
 
@@ -44,6 +44,14 @@ public class LogbookCsvWriter {
                 cell(row.recordedAt().toString(), false, false),
                 cell(row.clientCapturedAt() == null ? "" : row.clientCapturedAt().toString(), false, false),
                 cell(row.hasEvidence() ? "true" : "false", false, false),
+                cell(nullToEmpty(row.evidenceReviewVerdict()), true, false),
+                cell(
+                        row.evidenceReviewIssues() == null
+                                ? ""
+                                : neutralizeFormula(
+                                        row.evidenceReviewIssues().replace("\r", " ").replace("\n", " ")),
+                        true,
+                        false),
                 cell(row.unregistered() ? "unregistered" : "registered", true, false)));
         writer.write("\r\n");
     }

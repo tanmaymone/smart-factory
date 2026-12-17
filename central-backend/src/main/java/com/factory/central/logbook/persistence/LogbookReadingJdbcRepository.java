@@ -1,5 +1,6 @@
 package com.factory.central.logbook.persistence;
 
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.EvidenceReviewView;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingHistoryPageResponse.ReadingHistoryItem;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesStatsBucket;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesStatsSummary;
@@ -104,9 +105,11 @@ public class LogbookReadingJdbcRepository {
                        (r.parameter_id IS NULL) AS unregistered,
                        r.value_text, r.value_numeric, r.recorded_by, r.recorded_at,
                        r.client_captured_at, r.evidence_object_key, r.updated_by,
-                       latest_cr.status AS correction_request_status
+                       latest_cr.status AS correction_request_status,
+                       rev.verdict AS review_verdict, rev.issues AS review_issues
                   FROM logbook_reading r
                   LEFT JOIN logbook_parameter p ON p.id = r.parameter_id
+                  LEFT JOIN logbook_evidence_review rev ON rev.reading_id = r.id
                   LEFT JOIN LATERAL (
                       SELECT cr.status
                         FROM logbook_correction_request cr
@@ -252,6 +255,10 @@ public class LogbookReadingJdbcRepository {
         UUID readingId = rs.getObject("id", UUID.class);
         String evidenceUrl = hasEvidence ? "/api/logbook/readings/" + readingId + "/evidence" : null;
         Timestamp clientCaptured = rs.getTimestamp("client_captured_at");
+        String reviewVerdict = rs.getString("review_verdict");
+        EvidenceReviewView review = reviewVerdict == null
+                ? null
+                : new EvidenceReviewView(reviewVerdict, rs.getString("review_issues"));
         return new ReadingHistoryItem(
                 rs.getObject("id", UUID.class),
                 rs.getString("site_id"),
@@ -271,6 +278,7 @@ public class LogbookReadingJdbcRepository {
                 clientCaptured == null ? null : clientCaptured.toInstant(),
                 hasEvidence,
                 evidenceUrl,
+                review,
                 rs.getString("updated_by"),
                 rs.getString("correction_request_status"));
     }

@@ -2,7 +2,9 @@ package com.factory.central.logbook.service;
 
 import com.factory.central.command.CommandAuditReadPort;
 import com.factory.central.command.CommandAuditReadPort.CommandAuditTimelineEntry;
+import com.factory.central.logbook.persistence.LogbookEvidenceReviewJdbcRepository;
 import com.factory.central.logbook.persistence.LogbookShiftTimelineJdbcRepository;
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.EvidenceReviewView;
 import com.factory.central.logbook.persistence.LogbookShiftTimelineJdbcRepository.LogbookTimelineRow;
 import com.factory.central.logbook.web.dto.LogbookMonitorDtos.ValidatedScope;
 import com.factory.central.logbook.web.dto.LogbookTimelineDtos.ShiftTimelineItem;
@@ -12,7 +14,10 @@ import com.factory.central.logbook.web.dto.LogbookTimelineDtos.ShiftTimelineItem
 import com.factory.central.logbook.web.dto.LogbookTimelineDtos.ShiftTimelinePageResponse;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -29,11 +34,15 @@ public class LogbookShiftTimelineService {
             .thenComparing(MergedItem::eventId, UnsignedUuidOrder.descending());
 
     private final LogbookShiftTimelineJdbcRepository logbookRepository;
+    private final LogbookEvidenceReviewJdbcRepository evidenceReviewRepository;
     private final CommandAuditReadPort commandAuditReadPort;
 
     public LogbookShiftTimelineService(
-            LogbookShiftTimelineJdbcRepository logbookRepository, CommandAuditReadPort commandAuditReadPort) {
+            LogbookShiftTimelineJdbcRepository logbookRepository,
+            LogbookEvidenceReviewJdbcRepository evidenceReviewRepository,
+            CommandAuditReadPort commandAuditReadPort) {
         this.logbookRepository = logbookRepository;
+        this.evidenceReviewRepository = evidenceReviewRepository;
         this.commandAuditReadPort = commandAuditReadPort;
     }
 
@@ -78,11 +87,17 @@ public class LogbookShiftTimelineService {
     }
 
     private List<MergedItem> loadLogbook(ValidatedScope scope, int limit) {
-        return logbookRepository
-                .findReadingsAndCorrections(scope.siteId(), scope.lineId(), scope.from(), scope.to(), limit)
-                .stream()
-                .map(LogbookShiftTimelineService::fromLogbookRow)
-                .toList();
+        List<LogbookTimelineRow> rows = logbookRepository.findReadingsAndCorrections(
+                scope.siteId(), scope.lineId(), scope.from(), scope.to(), limit);
+        Set<UUID> readingIds = new HashSet<>();
+        for (LogbookTimelineRow row : rows) {
+            if (row.eventTypeRank() == READING_RANK && row.readingId() != null) {
+                readingIds.add(row.readingId());
+            }
+        }
+        Map<UUID, EvidenceReviewView> reviews =
+                readingIds.isEmpty() ? Map.of() : evidenceReviewRepository.findByReadingIds(readingIds);
+        return rows.stream().map(row -> fromLogbookRow(row, reviews)).toList();
     }
 
     private static MergedItem fromCommand(CommandAuditTimelineEntry e) {
@@ -111,7 +126,7 @@ public class LogbookShiftTimelineService {
                 null);
     }
 
-    private static MergedItem fromLogbookRow(LogbookTimelineRow row) {
+    private static MergedItem fromLogbookRow(LogbookTimelineRow row, Map<UUID, EvidenceReviewView> reviews) {
         if (row.eventTypeRank() == READING_RANK) {
             boolean hasEvidence = row.evidenceObjectKey() != null && !row.evidenceObjectKey().isBlank();
             String evidenceUrl = hasEvidence ? "/api/logbook/readings/" + row.readingId() + "/evidence" : null;
@@ -132,6 +147,7 @@ public class LogbookShiftTimelineService {
                     row.valueNumeric(),
                     hasEvidence,
                     evidenceUrl,
+                    reviews.get(row.readingId()),
                     row.updatedBy());
             return new MergedItem(
                     row.eventId(),

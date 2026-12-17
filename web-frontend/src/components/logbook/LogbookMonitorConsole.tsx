@@ -9,6 +9,7 @@ import { ConsolePageTitle } from "@/components/ConsolePageTitle";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
 import { LogbookCorrectionRequestModal } from "@/components/logbook/LogbookCorrectionRequestModal";
+import { EvidenceReviewLine } from "@/components/logbook/EvidenceReviewLine";
 import { LogbookMonitorEquipmentCard } from "@/components/logbook/LogbookMonitorEquipmentCard";
 import {
   LogbookMonitorToolbar,
@@ -57,6 +58,7 @@ function paramToReading(
     recordedAt: param.recordedAt ?? "",
     hasEvidence: param.hasEvidence,
     evidenceUrl: param.evidenceUrl,
+    evidenceReview: param.evidenceReview,
     unregistered: param.unregistered,
   };
 }
@@ -263,6 +265,17 @@ export function LogbookMonitorConsole() {
                   <p className="text-xs text-muted-foreground">
                     {formatTimestamp(row.recordedAt)} · {row.recordedBy}
                   </p>
+                  {row.hasEvidence && row.evidenceUrl ? (
+                    <div className="mt-1 flex flex-col gap-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={row.evidenceUrl}
+                        alt=""
+                        className="max-h-20 border border-border object-contain"
+                      />
+                      <EvidenceReviewLine review={row.evidenceReview} />
+                    </div>
+                  ) : null}
                 </div>
                 <StatusLedBadge tone={row.status === "out_of_range" ? "warn" : "good"}>
                   {row.status.replaceAll("_", " ")}

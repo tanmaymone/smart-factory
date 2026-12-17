@@ -205,12 +205,14 @@ class LogbookReadingsIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
+                        .cookie(cookies.session(), cookies.stepUp())
                         .content(
                                 """
                                 {"equipmentId":"%s","submissionId":"no-step-up","entries":[{"parameterId":"%s","valueText":"1"}]}
                                 """
                                         .formatted(equipmentId, paramNumericId)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EVIDENCE_REQUIRED"));
 
         MockMvc noStepUpMvc = AuthTestSupport.secureMvc(webApplicationContext, cookies.session());
         noStepUpMvc.perform(post("/api/logbook/readings")
@@ -242,30 +244,33 @@ class LogbookReadingsIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"));
 
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+        byte[] png = smallPng();
+        String payloadMultipart =
+                """
+                {"equipmentId":"%s","submissionId":"sub-json-1","entries":[
+                  {"parameterId":"%s","valueText":"42.5","evidenceRef":"p1"},
+                  {"parameterId":"%s","valueText":"Normal","evidenceRef":"p1"}
+                ]}
+                """
+                        .formatted(equipmentId, paramNumericId, paramTextId);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payloadMultipart),
+                        LogbookEvidenceTestSupport.evidencePart("p1", png))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "sub-json-1")
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"sub-json-1","entries":[{"parameterId":"%s","valueText":"42.5"},{"parameterId":"%s","valueText":"Normal"}]}
-                                """
-                                        .formatted(equipmentId, paramNumericId, paramTextId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.insertedCount").value(2))
                 .andExpect(jsonPath("$.deduplicatedCount").value(0));
 
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payloadMultipart),
+                        LogbookEvidenceTestSupport.evidencePart("p1", png))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "sub-json-1")
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"sub-json-1","entries":[{"parameterId":"%s","valueText":"42.5"},{"parameterId":"%s","valueText":"Normal"}]}
-                                """
-                                        .formatted(equipmentId, paramNumericId, paramTextId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.insertedCount").value(0))
                 .andExpect(jsonPath("$.deduplicatedCount").value(2));
@@ -369,15 +374,14 @@ class LogbookReadingsIntegrationTest {
         String payloadMultipart =
                 """
                 {"equipmentId":"%s","submissionId":"key-1","entries":[
-                  {"parameterId":"%s","valueText":"10"},
-                  {"adhocName":"Bearing Temp","adhocUnit":"C","valueText":"42"}
+                  {"parameterId":"%s","valueText":"10","evidenceRef":"batch"},
+                  {"adhocName":"Bearing Temp","adhocUnit":"C","valueText":"42","evidenceRef":"batch"}
                 ]}
                 """
                         .formatted(equipmentId, paramNumericId);
-        opMvc.perform(multipart("/api/logbook/readings")
-                        .file(new MockMultipartFile(
-                                "payload", "", MediaType.APPLICATION_JSON_VALUE, payloadMultipart.getBytes(StandardCharsets.UTF_8)))
-                        .file(new MockMultipartFile("evidence", "photo.png", "image/png", png))
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payloadMultipart),
+                        LogbookEvidenceTestSupport.evidencePart("batch", png))
                         .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "key-1"))
@@ -389,10 +393,9 @@ class LogbookReadingsIntegrationTest {
                 "SELECT evidence_object_key FROM logbook_reading WHERE idempotency_key = 'key-1' LIMIT 1",
                 String.class);
         assertThat(evidenceKey).isNotBlank();
-        opMvc.perform(multipart("/api/logbook/readings")
-                        .file(new MockMultipartFile(
-                                "payload", "", MediaType.APPLICATION_JSON_VALUE, payloadMultipart.getBytes(StandardCharsets.UTF_8)))
-                        .file(new MockMultipartFile("evidence", "photo.png", "image/png", png))
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payloadMultipart),
+                        LogbookEvidenceTestSupport.evidencePart("batch", png))
                         .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "key-1"))
@@ -424,22 +427,20 @@ class LogbookReadingsIntegrationTest {
                         .cookie(cookies.session(), cookies.stepUp())
                         .header("Idempotency-Key", "key-2")
                         .content(payloadJson))
-                .andExpect(status().isCreated());
-        Long nullEvidence = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM logbook_reading WHERE idempotency_key = 'key-2' AND evidence_object_key IS NULL",
-                Long.class);
-        assertThat(nullEvidence).isEqualTo(2);
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EVIDENCE_REQUIRED"));
+        String wsPayload =
+                """
+                {"equipmentId":"%s","submissionId":"key-ws-unit","entries":[{"adhocName":"Bearing Temp","adhocUnit":"   ","valueText":"1","evidenceRef":"ws"}]}
+                """
+                        .formatted(equipmentId);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(wsPayload),
+                        LogbookEvidenceTestSupport.evidencePart("ws", png))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .cookie(cookies.session(), cookies.stepUp())
-                        .header("Idempotency-Key", "key-ws-unit")
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"key-ws-unit","entries":[{"adhocName":"Bearing Temp","adhocUnit":"   ","valueText":"1"}]}
-                                """
-                                        .formatted(equipmentId)))
+                        .header("Idempotency-Key", "key-ws-unit"))
                 .andExpect(status().isCreated());
         Long whitespaceUnit = jdbcTemplate.queryForObject(
                 """
@@ -448,51 +449,55 @@ class LogbookReadingsIntegrationTest {
                 """,
                 Long.class);
         assertThat(whitespaceUnit).isEqualTo(1);
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+        String nanPayload =
+                """
+                {"equipmentId":"%s","submissionId":"bad-nan","entries":[{"adhocName":"X","valueText":"NaN","evidenceRef":"e1"}]}
+                """
+                        .formatted(equipmentId);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(nanPayload),
+                        LogbookEvidenceTestSupport.evidencePart("e1", png))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
-                        .cookie(cookies.session(), cookies.stepUp())
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"bad-nan","entries":[{"adhocName":"X","valueText":"NaN"}]}
-                                """
-                                        .formatted(equipmentId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("INVALID_NUMERIC_VALUE"));
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+        String infPayload =
+                """
+                {"equipmentId":"%s","submissionId":"bad-inf","entries":[{"adhocName":"Y","valueText":"Infinity","evidenceRef":"e1"}]}
+                """
+                        .formatted(equipmentId);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(infPayload),
+                        LogbookEvidenceTestSupport.evidencePart("e1", png))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
-                        .cookie(cookies.session(), cookies.stepUp())
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"bad-inf","entries":[{"adhocName":"Y","valueText":"Infinity"}]}
-                                """
-                                        .formatted(equipmentId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("INVALID_NUMERIC_VALUE"));
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+        String mixPayload =
+                """
+                {"equipmentId":"%s","submissionId":"bad-mix","entries":[{"parameterId":"%s","adhocUnit":"u","valueText":"1","evidenceRef":"e1"}]}
+                """
+                        .formatted(equipmentId, paramNumericId);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(mixPayload),
+                        LogbookEvidenceTestSupport.evidencePart("e1", png))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
-                        .cookie(cookies.session(), cookies.stepUp())
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"bad-mix","entries":[{"parameterId":"%s","adhocUnit":"u","valueText":"1"}]}
-                                """
-                                        .formatted(equipmentId, paramNumericId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isBadRequest());
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+        String wsNamePayload =
+                """
+                {"equipmentId":"%s","submissionId":"bad-ws-name","entries":[{"adhocName":"   ","valueText":"1","evidenceRef":"e1"}]}
+                """
+                        .formatted(equipmentId);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(wsNamePayload),
+                        LogbookEvidenceTestSupport.evidencePart("e1", png))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
-                        .cookie(cookies.session(), cookies.stepUp())
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"bad-ws-name","entries":[{"adhocName":"   ","valueText":"1"}]}
-                                """
-                                        .formatted(equipmentId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isBadRequest());
         Long telemetryAfter =
                 jdbcTemplate.queryForObject("SELECT COUNT(*) FROM telemetry_history", Long.class);
@@ -500,16 +505,19 @@ class LogbookReadingsIntegrationTest {
     }
 
     private void insertOneReading(MockMvc opMvc, FieldCookies cookies, String submissionId) throws Exception {
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+        byte[] png = smallPng();
+        String payload =
+                """
+                {"equipmentId":"%s","submissionId":"%s","entries":[{"parameterId":"%s","valueText":"9.1","evidenceRef":"%s"}]}
+                """
+                        .formatted(equipmentId, submissionId, paramNumericId, LogbookEvidenceTestSupport.DEFAULT_REF);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payload),
+                        LogbookEvidenceTestSupport.evidencePart(LogbookEvidenceTestSupport.DEFAULT_REF, png))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", submissionId)
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"%s","entries":[{"parameterId":"%s","valueText":"9.1"}]}
-                                """
-                                        .formatted(equipmentId, submissionId, paramNumericId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isCreated());
     }
 

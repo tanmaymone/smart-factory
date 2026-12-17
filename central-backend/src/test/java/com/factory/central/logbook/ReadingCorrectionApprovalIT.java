@@ -217,6 +217,39 @@ class ReadingCorrectionApprovalIT {
     }
 
     @Test
+    void sfM5601bApprovedUpdateOnReadingWithEvidenceObjectKey() throws Exception {
+        UUID equipId = equipmentId("CORR-EQ");
+        UUID paramId = parameterId(equipId, "P1");
+        UUID readingId = UuidCreator.getTimeOrderedEpoch();
+        String objectKey = "evidence/m56-update-" + readingId + ".jpg";
+        uploadEvidenceObject(objectKey, smallJpeg());
+        insertReading(
+                readingId,
+                "INDORE",
+                "LINE-01",
+                equipId,
+                paramId,
+                "50.0",
+                50.0d,
+                OPERATOR_ID,
+                Instant.now(),
+                objectKey);
+
+        String reqId = createCorrection(readingId, "UPDATE", "51.0", "Gauge misread");
+        adminMvc.perform(post("/api/logbook/admin/correction-requests/" + reqId + "/approve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT value_text FROM logbook_reading WHERE id = ?", String.class, readingId))
+                .isEqualTo("51.0");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT evidence_object_key FROM logbook_reading WHERE id = ?", String.class, readingId))
+                .isEqualTo(objectKey);
+    }
+
+    @Test
     @Tag("SF-M59-02")
     void sfM5902AdhocCorrectionSnapshotAndImmutability() throws Exception {
         UUID equipId = equipmentId("CORR-EQ");

@@ -1,5 +1,6 @@
 package com.factory.central.logbook.web.dto;
 
+import com.factory.central.logbook.web.dto.LogbookReadingDtos.EvidenceReviewView;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -46,6 +47,7 @@ public final class LogbookCorrectionDtos {
             Instant recordedAt,
             boolean hasEvidence,
             String evidenceUrl,
+            EvidenceReviewView evidenceReview,
             String requestedBy,
             Instant requestedAt,
             String reviewedBy,
@@ -80,7 +82,9 @@ public final class LogbookCorrectionDtos {
             String actorId,
             String summary,
             String detailsJson,
-            Instant occurredAt) {}
+            Instant occurredAt,
+            String evidenceUrl,
+            EvidenceReviewView evidenceReview) {}
 
     public record LogbookAuditPageResponse(
             List<LogbookAuditEventItem> items, int page, int size, long totalElements, int totalPages) {}

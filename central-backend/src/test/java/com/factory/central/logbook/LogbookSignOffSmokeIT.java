@@ -199,29 +199,29 @@ class LogbookSignOffSmokeIT {
         MockMvc opMvc = fieldMvc(cookies);
         String key = "m58-smoke-key";
 
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+        byte[] png = LogbookEvidenceTestSupport.smallPng();
+        String payload =
+                """
+                {"equipmentId":"%s","submissionId":"%s","entries":[{"parameterId":"%s","valueText":"12.0","evidenceRef":"%s"}]}
+                """
+                        .formatted(equipmentId, key, paramNumericId, LogbookEvidenceTestSupport.DEFAULT_REF);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payload),
+                        LogbookEvidenceTestSupport.evidencePart(LogbookEvidenceTestSupport.DEFAULT_REF, png))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", key)
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"%s","entries":[{"parameterId":"%s","valueText":"12.0"}]}
-                                """
-                                        .formatted(equipmentId, key, paramNumericId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.insertedCount").value(1));
 
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payload),
+                        LogbookEvidenceTestSupport.evidencePart(LogbookEvidenceTestSupport.DEFAULT_REF, png))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", key)
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"%s","entries":[{"parameterId":"%s","valueText":"12.0"}]}
-                                """
-                                        .formatted(equipmentId, key, paramNumericId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deduplicatedCount").value(1));
 
@@ -235,16 +235,19 @@ class LogbookSignOffSmokeIT {
     void sfM5802PendingCorrectionLeavesReadingUnchanged() throws Exception {
         FieldCookies cookies = fieldSignIn(1L);
         MockMvc opMvc = fieldMvc(cookies);
-        opMvc.perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+        String pendingPayload =
+                """
+                {"equipmentId":"%s","submissionId":"m58-pending","entries":[{"parameterId":"%s","valueText":"12.0","evidenceRef":"%s"}]}
+                """
+                        .formatted(equipmentId, paramNumericId, LogbookEvidenceTestSupport.DEFAULT_REF);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(pendingPayload),
+                        LogbookEvidenceTestSupport.evidencePart(
+                                LogbookEvidenceTestSupport.DEFAULT_REF, LogbookEvidenceTestSupport.smallPng()))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "m58-pending")
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"m58-pending","entries":[{"parameterId":"%s","valueText":"12.0"}]}
-                                """
-                                        .formatted(equipmentId, paramNumericId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isCreated());
 
         UUID readingId = jdbcTemplate.queryForObject(
@@ -272,17 +275,21 @@ class LogbookSignOffSmokeIT {
     @Test
     void sfM5803SupervisorMonitorOkExportForbidden() throws Exception {
         FieldCookies cookies = fieldSignIn(2L);
+        String monitorPayload =
+                """
+                {"equipmentId":"%s","submissionId":"m58-monitor","entries":[{"parameterId":"%s","valueText":"8","evidenceRef":"%s"}]}
+                """
+                        .formatted(equipmentId, paramNumericId, LogbookEvidenceTestSupport.DEFAULT_REF);
         fieldMvc(cookies)
-                .perform(post("/api/logbook/readings")
-                        .contentType(MediaType.APPLICATION_JSON)
+                .perform(LogbookEvidenceTestSupport.readingsMultipart(
+                                LogbookEvidenceTestSupport.payloadPart(monitorPayload),
+                                LogbookEvidenceTestSupport.evidencePart(
+                                        LogbookEvidenceTestSupport.DEFAULT_REF,
+                                        LogbookEvidenceTestSupport.smallPng()))
                         .cookie(csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "m58-monitor")
-                        .content(
-                                """
-                                {"equipmentId":"%s","submissionId":"m58-monitor","entries":[{"parameterId":"%s","valueText":"8"}]}
-                                """
-                                        .formatted(equipmentId, paramNumericId)))
+                        .cookie(cookies.session(), cookies.stepUp()))
                 .andExpect(status().isCreated());
 
         supervisorMvc

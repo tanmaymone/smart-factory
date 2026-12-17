@@ -44,11 +44,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import com.factory.central.logbook.service.evidence.LogbookEvidenceVisionClient;
+import org.mockito.Mockito;
 import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -83,6 +87,8 @@ class LogbookEvidenceIntegrationTest {
 
     private static final String OPERATOR_ID = "operator-m53@factory.com";
     private static final String VIEWER_ID = "viewer-m53@factory.com";
+    private static final String SUPERVISOR_ID = "supervisor-m53@factory.com";
+    private static final String SUPERVISOR_PASSWORD = "supervisor-m53";
     private static final String OPERATOR_PASSWORD = "operator-m53";
     private static final String VIEWER_PASSWORD = "viewer-m53";
     private static final String WEBAUTHN_ORIGIN = "http://localhost:3000";
@@ -162,11 +168,16 @@ class LogbookEvidenceIntegrationTest {
     @SpyBean
     private LogbookReadingJdbcRepository readingJdbcRepository;
 
+    @MockitoBean
+    private LogbookEvidenceVisionClient visionClient;
+
     private MockMvc adminMvc;
     private MockMvc anonymousMvc;
+    private MockMvc operatorConsoleMvc;
     private RegistrationPayload operatorCredential;
     private UUID equipmentId;
     private UUID paramNumericId;
+    private UUID paramNumericId2;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -200,6 +211,8 @@ class LogbookEvidenceIntegrationTest {
         });
         jdbcTemplate.update("DELETE FROM logbook_parameter");
         jdbcTemplate.update("DELETE FROM logbook_equipment");
+        jdbcTemplate.update("DELETE FROM logbook_operator_supervisor");
+        jdbcTemplate.update("DELETE FROM logbook_correction_request");
         jdbcTemplate.update("DELETE FROM logbook_area");
         jdbcTemplate.update("DELETE FROM actor_webauthn_credentials");
         jdbcTemplate.update("DELETE FROM logbook_credential_enrollment_tokens");
@@ -207,12 +220,46 @@ class LogbookEvidenceIntegrationTest {
                 actorRepository, passwordEncoder, OPERATOR_ID, "Operator", ActorRole.OPERATOR, OPERATOR_PASSWORD);
         AuthTestSupport.seedActor(
                 actorRepository, passwordEncoder, VIEWER_ID, "Viewer", ActorRole.VIEWER, VIEWER_PASSWORD);
+        AuthTestSupport.seedActor(
+                actorRepository,
+                passwordEncoder,
+                SUPERVISOR_ID,
+                "Supervisor",
+                ActorRole.SUPERVISOR,
+                SUPERVISOR_PASSWORD);
+        jdbcTemplate.update(
+                """
+                INSERT INTO logbook_operator_supervisor (operator_actor_id, supervisor_actor_id, site_id, assigned_by, assigned_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
+                """,
+                OPERATOR_ID,
+                SUPERVISOR_ID,
+                "INDORE",
+                AuthTestSupport.ADMIN_ID,
+                java.sql.Timestamp.from(java.time.Instant.now()));
         adminMvc = AuthTestSupport.secureMvc(
                 webApplicationContext, AuthTestSupport.adminSession(springMvc));
         anonymousMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
+        operatorConsoleMvc = AuthTestSupport.secureMvc(
+                webApplicationContext, AuthTestSupport.login(springMvc, OPERATOR_ID, OPERATOR_PASSWORD));
         operatorCredential = enrollOperatorCredential();
         importCatalog();
         purgeBucket();
+    }
+
+    @Test
+    void sfM5307PasswordLoginDisabledAfterFieldWebAuthnEnroll() throws Exception {
+        anonymousMvc.perform(
+                        post("/api/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"actorId":"%s","password":"%s"}
+                                        """
+                                                .formatted(OPERATOR_ID, OPERATOR_PASSWORD)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PASSWORD_LOGIN_DISABLED"));
     }
 
     @Test
@@ -222,19 +269,19 @@ class LogbookEvidenceIntegrationTest {
         byte[] png = smallPng();
         String payload =
                 """
-                {"equipmentId":"%s","submissionId":"ev-m53-1","entries":[{"parameterId":"%s","valueText":"7.2"}]}
+                {"equipmentId":"%s","submissionId":"ev-m53-1","entries":[{"parameterId":"%s","valueText":"7.2","evidenceRef":"%s"}]}
                 """
-                        .formatted(equipmentId, paramNumericId);
-        MvcResult created = opMvc.perform(multipart("/api/logbook/readings")
-                        .file(new MockMultipartFile(
-                                "payload", "", MediaType.APPLICATION_JSON_VALUE, payload.getBytes(StandardCharsets.UTF_8)))
-                        .file(new MockMultipartFile("evidence", "photo.png", "image/png", png))
+                        .formatted(equipmentId, paramNumericId, LogbookEvidenceTestSupport.DEFAULT_REF);
+        MvcResult created = opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payload),
+                        LogbookEvidenceTestSupport.evidencePart(LogbookEvidenceTestSupport.DEFAULT_REF, png))
                         .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "ev-m53-1"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.readings[0].hasEvidence").value(true))
                 .andExpect(jsonPath("$.readings[0].evidenceUrl").isNotEmpty())
+                .andExpect(jsonPath("$.readings[0].evidenceReview.verdict").value("UNAVAILABLE"))
                 .andReturn();
         UUID readingId = UUID.fromString(objectMapper
                 .readTree(created.getResponse().getContentAsString())
@@ -251,16 +298,231 @@ class LogbookEvidenceIntegrationTest {
                 .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("image/jpeg")))
                 .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("private")))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
-        opMvc.perform(multipart("/api/logbook/readings")
-                        .file(new MockMultipartFile(
-                                "payload", "", MediaType.APPLICATION_JSON_VALUE, payload.getBytes(StandardCharsets.UTF_8)))
-                        .file(new MockMultipartFile("evidence", "other.png", "image/png", smallPng()))
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payload),
+                        LogbookEvidenceTestSupport.evidencePart(LogbookEvidenceTestSupport.DEFAULT_REF, smallPng()))
                         .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "ev-m53-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.insertedCount").value(0));
         assertThat(bucketObjectCount()).isEqualTo(1);
+        Mockito.verify(visionClient, Mockito.never()).reviewPhoto(any(), any());
+    }
+
+    @Test
+    void sfM5305RejectsJsonEvidenceRequiredAndUnknownRefAndBareEvidence() throws Exception {
+        FieldCookies cookies = fieldSignIn(6L, UvMode.REQUIRED);
+        MockMvc opMvc = fieldMvc(cookies);
+        String json =
+                """
+                {"equipmentId":"%s","submissionId":"ev-json","entries":[{"parameterId":"%s","valueText":"1"}]}
+                """
+                        .formatted(equipmentId, paramNumericId);
+        opMvc.perform(post("/api/logbook/readings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json)
+                        .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .header("Idempotency-Key", "ev-json"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EVIDENCE_REQUIRED"));
+
+        String unknownRefPayload =
+                """
+                {"equipmentId":"%s","submissionId":"ev-unknown","entries":[{"parameterId":"%s","valueText":"1","evidenceRef":"ghost"}]}
+                """
+                        .formatted(equipmentId, paramNumericId);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(unknownRefPayload),
+                        LogbookEvidenceTestSupport.evidencePart(LogbookEvidenceTestSupport.DEFAULT_REF, smallPng()))
+                        .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .header("Idempotency-Key", "ev-unknown"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EVIDENCE_REF_UNKNOWN"));
+
+        String barePayload =
+                """
+                {"equipmentId":"%s","submissionId":"ev-bare","entries":[{"parameterId":"%s","valueText":"1","evidenceRef":"%s"}]}
+                """
+                        .formatted(equipmentId, paramNumericId, LogbookEvidenceTestSupport.DEFAULT_REF);
+        MockPart bare = new MockPart("evidence", "photo.jpg", smallPng());
+        bare.getHeaders().setContentType(MediaType.IMAGE_JPEG);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(barePayload), bare)
+                        .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .header("Idempotency-Key", "ev-bare"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("EVIDENCE_REF_UNKNOWN"));
+    }
+
+    @Test
+    void sfM5306SharedEvidenceRefDedupesMinioObjects() throws Exception {
+        FieldCookies cookies = fieldSignIn(7L, UvMode.REQUIRED);
+        MockMvc opMvc = fieldMvc(cookies);
+        String payload =
+                """
+                {"equipmentId":"%s","submissionId":"ev-shared","entries":[
+                {"parameterId":"%s","valueText":"1","evidenceRef":"panel"},
+                {"parameterId":"%s","valueText":"2","evidenceRef":"panel"},
+                {"adhocName":"Aux","valueText":"3","evidenceRef":"other"}]}
+                """
+                        .formatted(equipmentId, paramNumericId, paramNumericId2);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payload),
+                        LogbookEvidenceTestSupport.evidencePart("panel", smallPng()),
+                        LogbookEvidenceTestSupport.evidencePart("other", smallPng()))
+                        .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
+                        .header("X-XSRF-TOKEN", cookies.csrf())
+                        .header("Idempotency-Key", "ev-shared"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.insertedCount").value(3));
+        assertThat(bucketObjectCount()).isEqualTo(2);
+    }
+
+    @Test
+    void sfM5306MultiPhotoRollbackOnDbFailureLeavesZeroObjects() throws Exception {
+        AtomicBoolean failInsert = new AtomicBoolean(true);
+        org.mockito.Mockito.doAnswer(invocation -> {
+                    if (failInsert.getAndSet(false)) {
+                        throw new DataRetrievalFailureException("simulated insert failure");
+                    }
+                    return invocation.callRealMethod();
+                })
+                .when(readingJdbcRepository)
+                .insertReading(
+                        any(),
+                        anyString(),
+                        anyString(),
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        anyString(),
+                        any(),
+                        anyString(),
+                        any(),
+                        any(),
+                        any(),
+                        anyString());
+
+        FieldCookies cookies = fieldSignIn(8L, UvMode.REQUIRED);
+        MockMvc opMvc = fieldMvc(cookies);
+        String payload =
+                """
+                {"equipmentId":"%s","submissionId":"ev-multi-orphan","entries":[
+                {"parameterId":"%s","valueText":"1","evidenceRef":"a"},
+                {"parameterId":"%s","valueText":"2","evidenceRef":"b"}]}
+                """
+                        .formatted(equipmentId, paramNumericId, paramNumericId2);
+        try {
+            opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                            LogbookEvidenceTestSupport.payloadPart(payload),
+                            LogbookEvidenceTestSupport.evidencePart("a", smallPng()),
+                            LogbookEvidenceTestSupport.evidencePart("b", smallPng()))
+                            .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
+                            .header("X-XSRF-TOKEN", cookies.csrf())
+                            .header("Idempotency-Key", "ev-multi-orphan"));
+        } catch (Exception ex) {
+            assertThat(ex).hasRootCauseInstanceOf(DataRetrievalFailureException.class);
+        }
+        assertThat(bucketObjectCount()).isZero();
+        org.mockito.Mockito.reset(readingJdbcRepository);
+    }
+
+    @Test
+    void sfM5307LegacyNullEvidenceToleranceAndCorrectionFreezeAndPostDeleteRbac() throws Exception {
+        FieldCookies cookies = fieldSignIn(9L, UvMode.REQUIRED);
+        MockMvc opMvc = fieldMvc(cookies);
+        UUID legacyId = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO logbook_reading (
+                  id, site_id, line_id, equipment_id, parameter_id, value_text, value_numeric,
+                  recorded_by, recorded_at, idempotency_key, evidence_object_key)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                legacyId,
+                "INDORE",
+                "LINE-01",
+                equipmentId,
+                paramNumericId,
+                "5.0",
+                5.0d,
+                OPERATOR_ID,
+                java.sql.Timestamp.from(java.time.Instant.now()),
+                "legacy-key",
+                null);
+
+        opMvc.perform(get("/api/logbook/readings/history")
+                        .param("qrToken", equipmentQrToken())
+                        .param("page", "0")
+                        .param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.id=='" + legacyId + "')].hasEvidence").value(false));
+
+        adminMvc.perform(get("/api/logbook/admin/readings/export")
+                        .param("siteId", "INDORE")
+                        .param("lineId", "LINE-01"))
+                .andExpect(status().isOk());
+
+        UUID readingDelete = UUID.fromString(objectMapper
+                .readTree(opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                                LogbookEvidenceTestSupport.payloadPart(
+                                        """
+                                        {"equipmentId":"%s","submissionId":"ev-del","entries":[{"parameterId":"%s","valueText":"11","evidenceRef":"%s"}]}
+                                        """
+                                                .formatted(
+                                                        equipmentId,
+                                                        paramNumericId2,
+                                                        LogbookEvidenceTestSupport.DEFAULT_REF)),
+                                LogbookEvidenceTestSupport.evidencePart(
+                                        LogbookEvidenceTestSupport.DEFAULT_REF, smallPng()))
+                                .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
+                                .header("X-XSRF-TOKEN", cookies.csrf())
+                                .header("Idempotency-Key", "ev-del"))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString())
+                .get("readings")
+                .get(0)
+                .get("id")
+                .asText());
+
+        String deleteReq = operatorConsoleMvc
+                .perform(post("/api/logbook/correction-requests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"readingId":"%s","action":"DELETE","reason":"bad entry"}
+                                """
+                                        .formatted(readingDelete)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String reqId = objectMapper.readTree(deleteReq).get("id").asText();
+        adminMvc.perform(post("/api/logbook/admin/correction-requests/" + reqId + "/approve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+
+        adminMvc.perform(get("/api/logbook/readings/" + readingDelete + "/evidence"))
+                .andExpect(status().isOk());
+        operatorConsoleMvc.perform(get("/api/logbook/readings/" + readingDelete + "/evidence"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("READING_NOT_FOUND"));
+    }
+
+    private String equipmentQrToken() {
+        return equipmentRepository
+                .findById(equipmentId)
+                .orElseThrow()
+                .getQrToken()
+                .toString();
     }
 
     @Test
@@ -269,15 +531,13 @@ class LogbookEvidenceIntegrationTest {
         MockMvc opMvc = fieldMvc(cookies);
         String payload =
                 """
-                {"equipmentId":"%s","submissionId":"ev-spoof","entries":[{"parameterId":"%s","valueText":"1"}]}
+                {"equipmentId":"%s","submissionId":"ev-spoof","entries":[{"parameterId":"%s","valueText":"1","evidenceRef":"bad"}]}
                 """
                         .formatted(equipmentId, paramNumericId);
-        MockMultipartFile fake = new MockMultipartFile(
-                "evidence", "photo.jpg", "image/jpeg", "not-an-image".getBytes(StandardCharsets.UTF_8));
-        opMvc.perform(multipart("/api/logbook/readings")
-                        .file(new MockMultipartFile(
-                                "payload", "", MediaType.APPLICATION_JSON_VALUE, payload.getBytes(StandardCharsets.UTF_8)))
-                        .file(fake)
+        MockPart fake = new MockPart("evidence:bad", "photo.jpg", "not-an-image".getBytes(StandardCharsets.UTF_8));
+        fake.getHeaders().setContentType(MediaType.IMAGE_JPEG);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payload), fake)
                         .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "ev-spoof"))
@@ -299,13 +559,12 @@ class LogbookEvidenceIntegrationTest {
         MockMvc opMvc = fieldMvc(cookies);
         String payload =
                 """
-                {"equipmentId":"%s","submissionId":"ev-inactive","entries":[{"parameterId":"%s","valueText":"1"}]}
+                {"equipmentId":"%s","submissionId":"ev-inactive","entries":[{"parameterId":"%s","valueText":"1","evidenceRef":"%s"}]}
                 """
-                        .formatted(equipmentId, paramNumericId);
-        opMvc.perform(multipart("/api/logbook/readings")
-                        .file(new MockMultipartFile(
-                                "payload", "", MediaType.APPLICATION_JSON_VALUE, payload.getBytes(StandardCharsets.UTF_8)))
-                        .file(new MockMultipartFile("evidence", "photo.png", "image/png", smallPng()))
+                        .formatted(equipmentId, paramNumericId, LogbookEvidenceTestSupport.DEFAULT_REF);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payload),
+                        LogbookEvidenceTestSupport.evidencePart(LogbookEvidenceTestSupport.DEFAULT_REF, smallPng()))
                         .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "ev-inactive"))
@@ -343,17 +602,13 @@ class LogbookEvidenceIntegrationTest {
         MockMvc opMvc = fieldMvc(cookies);
         String payload =
                 """
-                {"equipmentId":"%s","submissionId":"ev-orphan","entries":[{"parameterId":"%s","valueText":"3"}]}
+                {"equipmentId":"%s","submissionId":"ev-orphan","entries":[{"parameterId":"%s","valueText":"3","evidenceRef":"%s"}]}
                 """
-                        .formatted(equipmentId, paramNumericId);
+                        .formatted(equipmentId, paramNumericId, LogbookEvidenceTestSupport.DEFAULT_REF);
         try {
-            opMvc.perform(multipart("/api/logbook/readings")
-                            .file(new MockMultipartFile(
-                                    "payload",
-                                    "",
-                                    MediaType.APPLICATION_JSON_VALUE,
-                                    payload.getBytes(StandardCharsets.UTF_8)))
-                            .file(new MockMultipartFile("evidence", "photo.png", "image/png", smallPng()))
+            opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                            LogbookEvidenceTestSupport.payloadPart(payload),
+                            LogbookEvidenceTestSupport.evidencePart(LogbookEvidenceTestSupport.DEFAULT_REF, smallPng()))
                             .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
                             .header("X-XSRF-TOKEN", cookies.csrf())
                             .header("Idempotency-Key", "ev-orphan"));
@@ -377,13 +632,13 @@ class LogbookEvidenceIntegrationTest {
         oversize[2] = (byte) 0xFF;
         String payload =
                 """
-                {"equipmentId":"%s","submissionId":"ev-huge","entries":[{"parameterId":"%s","valueText":"1"}]}
+                {"equipmentId":"%s","submissionId":"ev-huge","entries":[{"parameterId":"%s","valueText":"1","evidenceRef":"big"}]}
                 """
                         .formatted(equipmentId, paramNumericId);
-        opMvc.perform(multipart("/api/logbook/readings")
-                        .file(new MockMultipartFile(
-                                "payload", "", MediaType.APPLICATION_JSON_VALUE, payload.getBytes(StandardCharsets.UTF_8)))
-                        .file(new MockMultipartFile("evidence", "big.jpg", "image/jpeg", oversize))
+        MockPart big = new MockPart("evidence:big", "big.jpg", oversize);
+        big.getHeaders().setContentType(MediaType.IMAGE_JPEG);
+        opMvc.perform(LogbookEvidenceTestSupport.readingsMultipart(
+                        LogbookEvidenceTestSupport.payloadPart(payload), big)
                         .cookie(cookies.session(), cookies.stepUp(), csrfCookie(cookies))
                         .header("X-XSRF-TOKEN", cookies.csrf())
                         .header("Idempotency-Key", "ev-huge"))
@@ -453,7 +708,8 @@ class LogbookEvidenceIntegrationTest {
 
     private void importCatalog() throws Exception {
         MockMultipartFile file = CatalogXlsxTestSupport.multipart(List.<String[]>of(
-                new String[] {"EQ-M53", "Boiler", "Steam pressure", "bar", "0", "15"}));
+                new String[] {"EQ-M53", "Boiler", "Steam pressure", "bar", "0", "15"},
+                new String[] {"EQ-M53", "Boiler", "Inlet temp", "C", "10", "40"}));
         adminMvc.perform(multipart("/api/logbook/admin/catalog/import")
                         .file(file)
                         .param("siteId", "INDORE")
@@ -468,6 +724,8 @@ class LogbookEvidenceIntegrationTest {
         equipmentId = UUID.fromString(body.get(0).get("id").asText());
         paramNumericId =
                 UUID.fromString(body.get(0).get("parameters").get(0).get("id").asText());
+        paramNumericId2 =
+                UUID.fromString(body.get(0).get("parameters").get(1).get("id").asText());
     }
 
     private RegistrationPayload enrollOperatorCredential() throws Exception {

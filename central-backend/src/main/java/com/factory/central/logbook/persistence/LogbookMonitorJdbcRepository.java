@@ -164,11 +164,13 @@ public class LogbookMonitorJdbcRepository {
                        p.min_value, p.max_value,
                        (r.parameter_id IS NULL) AS unregistered,
                        r.value_text, r.value_numeric, r.recorded_by, r.recorded_at,
-                       r.client_captured_at, r.evidence_object_key
+                       r.client_captured_at, r.evidence_object_key,
+                       rev.verdict AS review_verdict, rev.issues AS review_issues
                   FROM logbook_reading r
                   JOIN logbook_equipment e ON e.id = r.equipment_id
                   LEFT JOIN logbook_area a ON a.id = e.area_id
                   LEFT JOIN logbook_parameter p ON p.id = r.parameter_id
+                  LEFT JOIN logbook_evidence_review rev ON rev.reading_id = r.id
                  WHERE r.site_id = :siteId
                 """);
         MapSqlParameterSource params = scopeTimeParams(siteId, lineId, from, to);
@@ -293,7 +295,9 @@ public class LogbookMonitorJdbcRepository {
                 rs.getString("recorded_by"),
                 rs.getTimestamp("recorded_at").toInstant(),
                 clientCaptured == null ? null : clientCaptured.toInstant(),
-                evidenceKey != null && !evidenceKey.isBlank());
+                evidenceKey != null && !evidenceKey.isBlank(),
+                rs.getString("review_verdict"),
+                rs.getString("review_issues"));
     }
 
     public record WindowSummaryRow(long readingsCount, long operatorsCount) {}
