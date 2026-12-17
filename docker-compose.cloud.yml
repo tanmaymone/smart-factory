@@ -69,7 +69,7 @@ services:
       APP_REGISTRY_SEED_ENABLED: ${APP_REGISTRY_SEED_ENABLED:-false}
       APP_ONBOARDING_PROBE_ENABLED: ${APP_ONBOARDING_PROBE_ENABLED:-false}
       EDGE_BASE_URL: ${EDGE_BASE_URL:-http://127.0.0.1:8081}
-      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m -XX:MaxMetaspaceSize=128m"
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m -XX:MaxMetaspaceSize=256m"
       LOGBOOK_OBJECT_ENDPOINT: ${LOGBOOK_OBJECT_ENDPOINT:-http://minio:9000}
       LOGBOOK_OBJECT_BUCKET: ${LOGBOOK_OBJECT_BUCKET:-smart-factory-logbook}
       LOGBOOK_OBJECT_ACCESS_KEY: ${LOGBOOK_OBJECT_ACCESS_KEY:?LOGBOOK_OBJECT_ACCESS_KEY must be set}
@@ -87,6 +87,10 @@ services:
       BATCHAI_LLM_API_KEY: ${BATCHAI_LLM_API_KEY:-}
       BATCHAI_LLM_MODEL_ID: ${BATCHAI_LLM_MODEL_ID:-qwen2.5:14b}
       BATCHAI_LLM_TIMEOUT_MS: ${BATCHAI_LLM_TIMEOUT_MS:-15000}
+      AUTH_FACE_VERIFY_URL: ${AUTH_FACE_VERIFY_URL:-}
+      AUTH_FACE_API_KEY: ${AUTH_FACE_API_KEY:-}
+      AUTH_FACE_MATCH_THRESHOLD: ${AUTH_FACE_MATCH_THRESHOLD:-}
+      AUTH_FACE_TIMEOUT_MS: ${AUTH_FACE_TIMEOUT_MS:-}
     volumes:
       - ./infra/certs/ca.crt:/certs/ca.crt:ro
     depends_on:
@@ -104,7 +108,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 768M
+          # Xmx512m + MaxMetaspace256m + ~200m native (threads, NIO, POI/xmlbeans); 768M caused Metaspace/native pressure.
+          memory: 1024M
 
   web-frontend:
     build:

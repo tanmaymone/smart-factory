@@ -22,6 +22,7 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
 import { canManageActors } from "@/lib/authPolicy";
+import { BiometricCredentialPanel } from "@/components/access/BiometricCredentialPanel";
 import { listActors, type AccessErrorResponse } from "@/lib/accessApi";
 import type { AccessActorResponse } from "@/lib/logbookTypes";
 
@@ -37,6 +38,7 @@ export function AccessActorsConsole() {
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
   const [editing, setEditing] = useState<AccessActorResponse | null>(null);
+  const [bioActorId, setBioActorId] = useState("");
 
   const qs =
     selection.siteId && selection.lineId
@@ -198,6 +200,16 @@ export function AccessActorsConsole() {
             ))}
           </TableBody>
         </Table>
+      </div>
+      <div className="mt-6">
+        <h2 className="mb-2 font-display text-lg font-semibold uppercase tracking-wide">Biometric credentials</h2>
+        <BiometricCredentialPanel
+          actors={actors}
+          selectedId={bioActorId}
+          onSelectId={setBioActorId}
+          webAuthnTarget="CONSOLE"
+          faceTarget="CONSOLE"
+        />
       </div>
     </div>
   );

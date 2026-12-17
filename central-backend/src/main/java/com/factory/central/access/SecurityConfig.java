@@ -80,6 +80,7 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(headers -> headers.cacheControl(cache -> {}))
+                // RBAC enforced by AccessInterceptor; OPEN /api/auth biometric routes rely on permitAll here.
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .addFilterBefore(edgeFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(sessionFilter, EdgeTokenAuthenticationFilter.class);

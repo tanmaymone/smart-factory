@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,22 +19,26 @@ public class AuthBootstrapRunner implements CommandLineRunner {
     private final ActorRepository actorRepository;
     private final PasswordEncoder passwordEncoder;
     private final EdgeCredentialService edgeCredentialService;
+    private final JdbcTemplate jdbcTemplate;
 
     public AuthBootstrapRunner(
             AuthProperties authProperties,
             ActorRepository actorRepository,
             PasswordEncoder passwordEncoder,
-            EdgeCredentialService edgeCredentialService) {
+            EdgeCredentialService edgeCredentialService,
+            JdbcTemplate jdbcTemplate) {
         this.authProperties = authProperties;
         this.actorRepository = actorRepository;
         this.passwordEncoder = passwordEncoder;
         this.edgeCredentialService = edgeCredentialService;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
         seedAdmin();
+        markBootstrapAdminIfNeeded();
         seedEdgeTokens();
     }
 
@@ -51,8 +56,23 @@ public class AuthBootstrapRunner implements CommandLineRunner {
         ActorEntity entity = new ActorEntity(admin.getActorId(), admin.getDisplayName(), ActorRole.ONBOARDING_ADMIN);
         entity.setPasswordHash(passwordEncoder.encode(admin.getPassword()));
         entity.setEnabled(true);
+        entity.setBootstrap(true);
         actorRepository.save(entity);
         log.info("Seeded bootstrap ONBOARDING_ADMIN actor {}", admin.getActorId());
+    }
+
+    private void markBootstrapAdminIfNeeded() {
+        AuthProperties.BootstrapAdmin admin = authProperties.getBootstrapAdmin();
+        if (admin.getActorId().isEmpty()) {
+            return;
+        }
+        jdbcTemplate.update(
+                """
+                UPDATE actors SET bootstrap = true
+                WHERE actor_id = ?
+                  AND NOT EXISTS (SELECT 1 FROM actors WHERE bootstrap = true)
+                """,
+                admin.getActorId());
     }
 
     private void seedEdgeTokens() {

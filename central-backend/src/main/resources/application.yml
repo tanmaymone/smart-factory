@@ -55,6 +55,30 @@ app:
       password: ${APP_ADMIN_PASSWORD:}
       display-name: ${APP_ADMIN_DISPLAY_NAME:Bootstrap Admin}
     bootstrap-edge-tokens: ${APP_EDGE_BOOTSTRAP_TOKENS:}
+    public-base-url: ${PUBLIC_BASE_URL:http://localhost:3000}
+    webauthn:
+      rp-id: ${LOGBOOK_WEBAUTHN_RP_ID:localhost}
+      rp-name: ${LOGBOOK_WEBAUTHN_RP_NAME:Smart Factory}
+      allowed-origins: ${LOGBOOK_WEBAUTHN_ALLOWED_ORIGINS:http://localhost:3000}
+      challenge-ttl-seconds: ${LOGBOOK_WEBAUTHN_CHALLENGE_TTL_SECONDS:120}
+      max-pending-challenges: ${LOGBOOK_WEBAUTHN_MAX_PENDING_CHALLENGES:1024}
+    face:
+      verify-url: ${AUTH_FACE_VERIFY_URL:}
+      api-key: ${AUTH_FACE_API_KEY:}
+      match-threshold: ${AUTH_FACE_MATCH_THRESHOLD:0.8}
+      timeout-ms: ${AUTH_FACE_TIMEOUT_MS:8000}
+    enrollment:
+      token-ttl-seconds: ${LOGBOOK_ENROLLMENT_TOKEN_TTL_SECONDS:900}
+    biometric-object:
+      endpoint: ${LOGBOOK_OBJECT_ENDPOINT:http://127.0.0.1:9000}
+      bucket: ${LOGBOOK_OBJECT_BUCKET:smart-factory-logbook}
+      access-key: ${LOGBOOK_OBJECT_ACCESS_KEY:minioadmin}
+      secret-key: ${LOGBOOK_OBJECT_SECRET_KEY:minioadmin-dev}
+      region: ${LOGBOOK_OBJECT_REGION:us-east-1}
+      path-style: ${LOGBOOK_OBJECT_PATH_STYLE:true}
+      connect-timeout-ms: ${LOGBOOK_OBJECT_CONNECT_TIMEOUT_MS:3000}
+      socket-timeout-ms: ${LOGBOOK_OBJECT_SOCKET_TIMEOUT_MS:10000}
+      call-timeout-ms: ${LOGBOOK_OBJECT_CALL_TIMEOUT_MS:15000}
   onboarding:
     # Off in production: the probe is a scanner on the plant LAN. Dev/Prosys profiles opt in.
     probe-enabled: ${APP_ONBOARDING_PROBE_ENABLED:false}

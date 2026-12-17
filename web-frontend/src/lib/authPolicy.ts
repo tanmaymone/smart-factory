@@ -33,12 +33,20 @@ export function canReadLogbook(role: ActorRole | null | undefined): boolean {
   return canReadConsole(role);
 }
 
+export function canReadReports(role: ActorRole | null | undefined): boolean {
+  return canReadConsole(role);
+}
+
 export function canWriteLogbook(role: ActorRole | null | undefined): boolean {
   return role === "OPERATOR" || role === "SUPERVISOR";
 }
 
 export function canAdminLogbook(role: ActorRole | null | undefined): boolean {
   return role === "ONBOARDING_ADMIN";
+}
+
+export function canAdminReports(role: ActorRole | null | undefined): boolean {
+  return canAdminLogbook(role);
 }
 
 export function canApproveLogbookCorrection(role: ActorRole | null | undefined): boolean {

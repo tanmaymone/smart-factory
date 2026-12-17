@@ -13,9 +13,9 @@ import com.factory.central.access.ActorRole;
 import com.factory.central.access.AuthTestSupport;
 import com.factory.central.access.TokenHashing;
 import com.factory.central.logbook.excel.CatalogXlsxTestSupport;
-import com.factory.central.logbook.webauthn.WebAuthnRegistrationTestSupport;
-import com.factory.central.logbook.webauthn.WebAuthnRegistrationTestSupport.RegistrationPayload;
-import com.factory.central.logbook.webauthn.WebAuthnRegistrationTestSupport.UvMode;
+import com.factory.central.access.biometric.webauthn.WebAuthnRegistrationTestSupport;
+import com.factory.central.access.biometric.webauthn.WebAuthnRegistrationTestSupport.RegistrationPayload;
+import com.factory.central.access.biometric.webauthn.WebAuthnRegistrationTestSupport.UvMode;
 import com.webauthn4j.util.Base64UrlUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -84,6 +84,8 @@ class LogbookRbacIT {
                 () -> "tcp://" + mosquitto.getHost() + ":" + mosquitto.getMappedPort(1883));
         registry.add("app.logbook.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
         registry.add("app.logbook.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
+        registry.add("app.auth.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
+        registry.add("app.auth.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
         AuthTestSupport.registerBootstrapAdmin(registry);
     }
 

@@ -26,13 +26,22 @@ public class AuthSessionEntity {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
+    @Column(name = "login_method", nullable = false, length = 16)
+    private String loginMethod = LoginMethod.PASSWORD.name();
+
     protected AuthSessionEntity() {}
 
     public AuthSessionEntity(String tokenHash, String actorId, Instant createdAt, Instant expiresAt) {
+        this(tokenHash, actorId, createdAt, expiresAt, LoginMethod.PASSWORD.name());
+    }
+
+    public AuthSessionEntity(
+            String tokenHash, String actorId, Instant createdAt, Instant expiresAt, String loginMethod) {
         this.tokenHash = tokenHash;
         this.actorId = actorId;
         this.createdAt = createdAt;
         this.expiresAt = expiresAt;
+        this.loginMethod = loginMethod == null ? LoginMethod.PASSWORD.name() : loginMethod;
     }
 
     public String getTokenHash() {
@@ -61,5 +70,13 @@ public class AuthSessionEntity {
 
     public boolean isActive(Instant now) {
         return revokedAt == null && expiresAt.isAfter(now);
+    }
+
+    public String getLoginMethod() {
+        return loginMethod;
+    }
+
+    public void setLoginMethod(String loginMethod) {
+        this.loginMethod = loginMethod;
     }
 }

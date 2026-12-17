@@ -53,6 +53,10 @@ const nextConfig: NextConfig = {
         destination: `${backendOrigin}/api/logbook/:path*`,
       },
       {
+        source: "/api/report/:path*",
+        destination: `${backendOrigin}/api/report/:path*`,
+      },
+      {
         source: "/api/recipes",
         destination: `${backendOrigin}/api/recipes`,
       },

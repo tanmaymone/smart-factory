@@ -8,7 +8,14 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(
-        basePackageClasses = {ActorAdminController.class, AuthController.class, EdgeCredentialController.class})
+        basePackageClasses = {
+            ActorAdminController.class,
+            AuthController.class,
+            EdgeCredentialController.class,
+            com.factory.central.access.biometric.web.AuthBiometricLoginController.class,
+            com.factory.central.access.biometric.web.AuthBiometricEnrollController.class,
+            com.factory.central.access.biometric.web.BiometricAdminController.class
+        })
 public class AccessExceptionHandler {
 
     @ExceptionHandler(AccessException.class)

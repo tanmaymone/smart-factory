@@ -14,11 +14,11 @@ import com.factory.central.access.AuthTestSupport;
 import com.factory.central.logbook.excel.CatalogXlsxTestSupport;
 import com.factory.central.logbook.persistence.LogbookEquipmentRepository;
 import com.factory.central.logbook.persistence.LogbookParameterRepository;
-import com.factory.central.logbook.webauthn.WebAuthnAssertionTestSupport;
-import com.factory.central.logbook.webauthn.WebAuthnAssertionTestSupport.AssertionPayload;
-import com.factory.central.logbook.webauthn.WebAuthnAssertionTestSupport.UvMode;
-import com.factory.central.logbook.webauthn.WebAuthnRegistrationTestSupport;
-import com.factory.central.logbook.webauthn.WebAuthnRegistrationTestSupport.RegistrationPayload;
+import com.factory.central.access.biometric.webauthn.WebAuthnAssertionTestSupport;
+import com.factory.central.access.biometric.webauthn.WebAuthnAssertionTestSupport.AssertionPayload;
+import com.factory.central.access.biometric.webauthn.WebAuthnAssertionTestSupport.UvMode;
+import com.factory.central.access.biometric.webauthn.WebAuthnRegistrationTestSupport;
+import com.factory.central.access.biometric.webauthn.WebAuthnRegistrationTestSupport.RegistrationPayload;
 import com.factory.central.registry.LineId;
 import com.factory.central.registry.LineRepository;
 import com.factory.central.registry.RegistryLifecycle;
@@ -121,6 +121,8 @@ class LogbookReadingsIntegrationTest {
                 () -> "tcp://" + mosquitto.getHost() + ":" + mosquitto.getMappedPort(1883));
         registry.add("app.logbook.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
         registry.add("app.logbook.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
+        registry.add("app.auth.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
+        registry.add("app.auth.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
         registry.add("app.logbook.step-up.secret", () -> "01234567890123456789012345678901");
         registry.add(
                 "app.logbook.object-storage.endpoint",
@@ -268,8 +270,7 @@ class LogbookReadingsIntegrationTest {
                 .andExpect(jsonPath("$.insertedCount").value(0))
                 .andExpect(jsonPath("$.deduplicatedCount").value(2));
 
-        Cookie viewerCookie = AuthTestSupport.login(springMvc, OPERATOR_ID, OPERATOR_PASSWORD);
-        MockMvc viewerMvc = AuthTestSupport.secureMvc(webApplicationContext, viewerCookie);
+        MockMvc viewerMvc = AuthTestSupport.secureMvc(webApplicationContext, cookies.session());
         viewerMvc.perform(get("/api/logbook/readings/history").param("qrToken", qrToken.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].correctionRequestStatus").isEmpty());

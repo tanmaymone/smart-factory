@@ -25,6 +25,7 @@ public class AuthService {
     private final ActorRepository actorRepository;
     private final AuthSessionRepository sessionRepository;
     private final AuthProperties authProperties;
+    private final com.factory.central.access.biometric.service.BiometricLoginPolicy biometricLoginPolicy;
     private final Clock clock;
 
     public AuthService(
@@ -32,17 +33,20 @@ public class AuthService {
             ActorRepository actorRepository,
             AuthSessionRepository sessionRepository,
             AuthProperties authProperties,
+            com.factory.central.access.biometric.service.BiometricLoginPolicy biometricLoginPolicy,
             Clock clock) {
         this.authenticationManager = authenticationManager;
         this.actorRepository = actorRepository;
         this.sessionRepository = sessionRepository;
         this.authProperties = authProperties;
+        this.biometricLoginPolicy = biometricLoginPolicy;
         this.clock = clock;
     }
 
     @Transactional
     public AuthUserResponse login(LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse response) {
         String actorId = request.actorId().trim();
+        biometricLoginPolicy.assertPasswordAllowed(actorId);
         try {
             authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(actorId, request.password()));
@@ -60,12 +64,21 @@ public class AuthService {
                     java.util.List.of());
         }
         ActorEntity actor = actorRepository.findById(actorId).orElseThrow();
-        return mintSessionForVerifiedActor(actorId, httpRequest, response);
+        return mintSessionForVerifiedActor(actorId, httpRequest, response, LoginMethod.PASSWORD);
     }
 
     @Transactional
     public AuthUserResponse mintSessionForVerifiedActor(
             String actorId, HttpServletRequest httpRequest, HttpServletResponse response) {
+        return mintSessionForVerifiedActor(actorId, httpRequest, response, LoginMethod.PASSWORD);
+    }
+
+    @Transactional
+    public AuthUserResponse mintSessionForVerifiedActor(
+            String actorId,
+            HttpServletRequest httpRequest,
+            HttpServletResponse response,
+            LoginMethod loginMethod) {
         String normalizedActorId = actorId == null ? "" : actorId.trim();
         ActorEntity actor = actorRepository
                 .findById(normalizedActorId)
@@ -84,7 +97,9 @@ public class AuthService {
         String rawToken = newSessionToken();
         Instant now = clock.instant();
         Instant expires = now.plus(Duration.ofSeconds(authProperties.getSessionTtlSeconds()));
-        sessionRepository.save(new AuthSessionEntity(TokenHashing.sha256Hex(rawToken), normalizedActorId, now, expires));
+        String method = loginMethod == null ? LoginMethod.PASSWORD.name() : loginMethod.name();
+        sessionRepository.save(new AuthSessionEntity(
+                TokenHashing.sha256Hex(rawToken), normalizedActorId, now, expires, method));
         sessionRepository.deleteExpiredOrRevoked(now.minus(Duration.ofDays(7)));
         writeSessionCookie(httpRequest, response, rawToken, authProperties.getSessionTtlSeconds());
         return AuthUserResponse.from(actor.toContext());

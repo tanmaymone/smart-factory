@@ -11,6 +11,7 @@ import {
   RegistryScopeLabelsForm,
   type SavedEntityLabels,
 } from "@/components/registry/RegistryScopeLabelsForm";
+import { RegistryPlantBrandingForm } from "@/components/registry/RegistryPlantBrandingForm";
 import { scopeSettingsDescription } from "@/lib/entityLabels";
 
 type Props = {
@@ -45,6 +46,7 @@ export function RegistryScopeSettingsDialog({
           lineLabel={lineLabel}
           onSaved={onSaved}
         />
+        <RegistryPlantBrandingForm siteId={siteId} />
       </DialogContent>
     </Dialog>
   );

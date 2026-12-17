@@ -11,11 +11,11 @@ import com.factory.central.access.ActorRepository;
 import com.factory.central.access.ActorRole;
 import com.factory.central.access.AuthTestSupport;
 import com.factory.central.logbook.excel.CatalogXlsxTestSupport;
-import com.factory.central.logbook.webauthn.WebAuthnAssertionTestSupport;
-import com.factory.central.logbook.webauthn.WebAuthnAssertionTestSupport.AssertionPayload;
-import com.factory.central.logbook.webauthn.WebAuthnAssertionTestSupport.UvMode;
-import com.factory.central.logbook.webauthn.WebAuthnRegistrationTestSupport;
-import com.factory.central.logbook.webauthn.WebAuthnRegistrationTestSupport.RegistrationPayload;
+import com.factory.central.access.biometric.webauthn.WebAuthnAssertionTestSupport;
+import com.factory.central.access.biometric.webauthn.WebAuthnAssertionTestSupport.AssertionPayload;
+import com.factory.central.access.biometric.webauthn.WebAuthnAssertionTestSupport.UvMode;
+import com.factory.central.access.biometric.webauthn.WebAuthnRegistrationTestSupport;
+import com.factory.central.access.biometric.webauthn.WebAuthnRegistrationTestSupport.RegistrationPayload;
 import com.factory.central.registry.Line;
 import com.factory.central.registry.LineId;
 import com.factory.central.registry.LineRepository;
@@ -106,7 +106,10 @@ class LogbookSignOffSmokeIT {
                 "app.mqtt.broker-url",
                 () -> "tcp://" + mosquitto.getHost() + ":" + mosquitto.getMappedPort(1883));
         registry.add("app.logbook.public-base-url", () -> WEBAUTHN_ORIGIN);
+        registry.add("app.auth.public-base-url", () -> WEBAUTHN_ORIGIN);
         registry.add("app.logbook.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
+        registry.add("app.auth.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
+        registry.add("app.auth.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
         registry.add("app.logbook.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
         registry.add(
                 "app.logbook.object-storage.endpoint",

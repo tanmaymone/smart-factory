@@ -53,6 +53,9 @@ class LogbookDevHttpsHygieneTest {
         assertThat(envExample).contains("DEV_DOMAIN");
         assertThat(envExample).contains("LOGBOOK_WEBAUTHN_ALLOWED_ORIGINS");
 
+        String applicationYml = readUtf8(root.resolve("central-backend/src/main/resources/application.yml"));
+        assertThat(applicationYml).contains("public-base-url: ${PUBLIC_BASE_URL:");
+
         assertThat(ps1).contains("-days", "365");
         assertThat(ps1).contains("authorityKeyIdentifier = keyid,issuer");
         assertThat(sh).contains("-days 365");

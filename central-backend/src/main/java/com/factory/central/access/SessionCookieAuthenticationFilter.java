@@ -68,10 +68,20 @@ public class SessionCookieAuthenticationFilter extends OncePerRequestFilter {
                 org.springframework.web.util.ServletRequestPathUtils.getParsedRequestPath(request)
                         .pathWithinApplication()
                         .value());
-        if ("/api/auth/login".equals(path) || "/api/auth/logout".equals(path)) {
+        if (isConsoleAuthExempt(path) || "/api/auth/logout".equals(path)) {
             return true;
         }
         return isLogbookFieldAuthExempt(path);
+    }
+
+    static boolean isConsoleAuthExempt(String path) {
+        if ("/api/auth/login".equals(path) || "/api/auth/login/methods".equals(path)) {
+            return true;
+        }
+        if (path.startsWith("/api/auth/webauthn/") || path.startsWith("/api/auth/face/")) {
+            return true;
+        }
+        return path.startsWith("/api/auth/enroll/");
     }
 
     static boolean isLogbookFieldAuthExempt(String path) {

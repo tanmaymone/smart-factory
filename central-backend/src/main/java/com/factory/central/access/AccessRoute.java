@@ -30,7 +30,7 @@ public final class AccessRoute {
         String normalizedMethod = method == null ? "" : method.toUpperCase();
         String normalizedPath = normalize(path);
 
-        if ("/api/auth/login".equals(normalizedPath) && "POST".equals(normalizedMethod)) {
+        if (isAuthOpenRoute(normalizedPath, normalizedMethod)) {
             return Optional.of(new AccessRouteMatch(AccessAction.OPEN, Optional.empty()));
         }
         if ("/api/auth/logout".equals(normalizedPath) && "POST".equals(normalizedMethod)) {
@@ -378,6 +378,19 @@ public final class AccessRoute {
         }
         String siteId = segments.get(2);
         return siteId.isBlank() ? Optional.empty() : Optional.of(siteId);
+    }
+
+    static boolean isAuthOpenRoute(String path, String method) {
+        if (!"POST".equals(method)) {
+            return false;
+        }
+        if ("/api/auth/login".equals(path) || "/api/auth/login/methods".equals(path)) {
+            return true;
+        }
+        if (path.startsWith("/api/auth/webauthn/") || path.startsWith("/api/auth/face/")) {
+            return true;
+        }
+        return path.startsWith("/api/auth/enroll/");
     }
 
     static String normalize(String path) {
