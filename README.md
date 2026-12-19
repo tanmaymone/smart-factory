@@ -90,7 +90,7 @@ docker compose -f docker-compose.dev.yml up -d --build
 On macOS or Linux, one script runs the suites and then that same dev build:
 
 ```bash
-./scripts/dev-test-build-deploy.sh
+./scripts/dev.sh
 ```
 
 Docker Desktop must already be running. **Node.js + `npm`** are required for the `web-frontend` Vitest step (nvm is picked up automatically when `~/.nvm/nvm.sh` exists). The script stops on the first failing suite and does not deploy. Each run writes a full transcript to `logs/dev-test-build-deploy/<timestamp>.log` and keeps the latest five. Order:
@@ -106,8 +106,8 @@ Docker Desktop must already be running. **Node.js + `npm`** are required for the
 Live Prosys groups (`SF-M67-PROSYS` and the edge Prosys probe) assumption-skip when port 53530 is down. That skip is not a failure. A passing Prosys run is still required before production sign-off ([RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md)).
 
 ```bash
-./scripts/dev-test-build-deploy.sh --tests-only    # suites only
-./scripts/dev-test-build-deploy.sh --deploy-only   # TLS if needed, then compose up --build
+./scripts/dev.sh --tests-only    # suites only
+./scripts/dev.sh --deploy-only   # TLS if needed, then compose up --build
 ```
 
 Then open **https://localhost** and sign in — details in [USING_THE_APP.md](USING_THE_APP.md). Edge diagnostics: `http://127.0.0.1:8081/`. `OPC_UA_ENDPOINT` overrides the simulator URL when Prosys advertises a hostname. From inside a container use `host.docker.internal`, not `localhost`.

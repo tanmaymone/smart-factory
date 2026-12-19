@@ -136,7 +136,7 @@ docker compose -f docker-compose.edge.yml up -d --build
 
 **Dev compose UI:** `https://localhost/?siteId=INDORE&lineId=LINE-01` (Caddy TLS; run `.\scripts\Generate-DevTls.ps1` once). Login defaults: `admin@factory.local` / `admin-dev` — see [USING_THE_APP.md](USING_THE_APP.md). Edge diagnostics: `http://127.0.0.1:8081/`. A container cannot use `localhost` for Prosys; use `host.docker.internal` or set `OPC_UA_ENDPOINT`.
 
-Tests plus this laptop build: `./scripts/dev-test-build-deploy.sh` ([README.md](README.md) § Container deploy). `--tests-only` skips compose; `--deploy-only` skips the suites. TLS and the Mosquitto password file are generated only when missing.
+Tests plus this laptop build: `./scripts/dev.sh` ([README.md](README.md) § Container deploy). `--tests-only` skips compose; `--deploy-only` skips the suites. TLS and the Mosquitto password file are generated only when missing.
 
 ### 1.2 Sites, lines, and the shared-node warning
 

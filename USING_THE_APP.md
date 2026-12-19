@@ -10,7 +10,7 @@ Prerequisites: Docker Desktop, one-time TLS assets from `.\scripts\Generate-DevT
 docker compose -f docker-compose.dev.yml up -d --build
 ```
 
-To run every automated suite and then build this stack, use `./scripts/dev-test-build-deploy.sh` from the repo root. See [README.md](README.md) § Container deploy for the suite order and `--tests-only` / `--deploy-only`. The script generates dev TLS only when the certs or Mosquitto password file are missing.
+To run every automated suite and then build this stack, use `./scripts/dev.sh` from the repo root. See [README.md](README.md) § Container deploy for the suite order and `--tests-only` / `--deploy-only`. The script generates dev TLS only when the certs or Mosquitto password file are missing.
 
 ### URLs
 

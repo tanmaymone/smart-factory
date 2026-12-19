@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Run every automated suite, then build and start the laptop dev stack.
 #
-#   ./scripts/dev-test-build-deploy.sh
-#   ./scripts/dev-test-build-deploy.sh --tests-only
-#   ./scripts/dev-test-build-deploy.sh --deploy-only
+#   ./scripts/dev.sh
+#   ./scripts/dev.sh --tests-only
+#   ./scripts/dev.sh --deploy-only
 #
 # Transcript: logs/dev-test-build-deploy/<timestamp>.log (latest 5 kept).
 #
