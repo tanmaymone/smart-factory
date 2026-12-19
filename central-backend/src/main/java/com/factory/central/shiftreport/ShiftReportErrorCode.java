@@ -15,6 +15,8 @@ public final class ShiftReportErrorCode {
     public static final String SHIFT_RECIPIENT_INVALID = "SHIFT_RECIPIENT_INVALID";
     public static final String SHIFT_NO_ENABLED_RECIPIENTS = "SHIFT_NO_ENABLED_RECIPIENTS";
     public static final String SHIFT_REPORTS_DISABLED = "SHIFT_REPORTS_DISABLED";
+    public static final String EXPORT_BUSY = "EXPORT_BUSY";
+    public static final String QUERY_TIMEOUT = "QUERY_TIMEOUT";
 
     private ShiftReportErrorCode() {}
 }

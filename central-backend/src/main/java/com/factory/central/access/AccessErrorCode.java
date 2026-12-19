@@ -48,6 +48,7 @@ public final class AccessErrorCode {
     public static final String ENROLLMENT_TOKEN_CONSUMED = "ENROLLMENT_TOKEN_CONSUMED";
     public static final String ENROLLMENT_TOKEN_EXPIRED = "ENROLLMENT_TOKEN_EXPIRED";
     public static final String ENROLLMENT_TOKEN_PURPOSE_MISMATCH = "ENROLLMENT_TOKEN_PURPOSE_MISMATCH";
+    public static final String QUERY_TIMEOUT = "QUERY_TIMEOUT";
 
     private AccessErrorCode() {}
 }

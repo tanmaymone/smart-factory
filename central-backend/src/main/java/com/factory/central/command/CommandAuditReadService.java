@@ -3,16 +3,15 @@ package com.factory.central.command;
 import com.factory.central.command.CommandAuditReadPort.CommandAuditTimelineEntry;
 import java.time.Instant;
 import java.util.List;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CommandAuditReadService implements CommandAuditReadPort {
 
-    private final CommandAuditLogRepository auditLogRepository;
+    private final CommandAuditJdbcRepository auditLogRepository;
 
-    public CommandAuditReadService(CommandAuditLogRepository auditLogRepository) {
+    public CommandAuditReadService(CommandAuditJdbcRepository auditLogRepository) {
         this.auditLogRepository = auditLogRepository;
     }
 
@@ -31,12 +30,7 @@ public class CommandAuditReadService implements CommandAuditReadPort {
             return List.of();
         }
         return auditLogRepository
-                .findForTimeline(
-                        siteId,
-                        normalizeLine(lineId),
-                        from,
-                        to,
-                        PageRequest.of(0, capped))
+                .findForTimeline(siteId, normalizeLine(lineId), from, to, capped, 0)
                 .stream()
                 .map(CommandAuditReadService::toEntry)
                 .toList();

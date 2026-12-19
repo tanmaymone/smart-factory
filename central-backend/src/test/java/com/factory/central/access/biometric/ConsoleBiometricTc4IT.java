@@ -1,11 +1,15 @@
 package com.factory.central.access.biometric;
 
+import com.factory.central.support.JdbcUrls;
+
+import com.factory.central.support.TimescaleImages;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.factory.central.access.AuthTestSupport;
-import com.factory.central.command.CommandAuditLogRepository;
+import com.factory.central.command.CommandAuditJdbcRepository;
 import com.factory.central.access.biometric.webauthn.WebAuthnAssertionTestSupport;
 import com.factory.central.access.biometric.webauthn.WebAuthnAssertionTestSupport.AssertionPayload;
 import com.factory.central.access.biometric.webauthn.WebAuthnAssertionTestSupport.UvMode;
@@ -50,7 +54,7 @@ class ConsoleBiometricTc4IT {
 
   @Container
   static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-          DockerImageName.parse("timescale/timescaledb:latest-pg16").asCompatibleSubstituteFor("postgres"))
+          TimescaleImages.DOCKER_IMAGE.asCompatibleSubstituteFor("postgres"))
       .withDatabaseName("smart_factory")
       .withUsername("smartfactory")
       .withPassword("smartfactory");
@@ -63,7 +67,7 @@ class ConsoleBiometricTc4IT {
 
   @DynamicPropertySource
   static void registerProperties(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", postgres::getJdbcUrl);
+    registry.add("spring.datasource.url", () -> JdbcUrls.forTestDataSource(postgres.getJdbcUrl()));
     registry.add("spring.datasource.username", postgres::getUsername);
     registry.add("spring.datasource.password", postgres::getPassword);
     registry.add(
@@ -92,7 +96,7 @@ class ConsoleBiometricTc4IT {
   private ObjectMapper objectMapper;
 
   @Autowired
-  private CommandAuditLogRepository auditLogRepository;
+  private CommandAuditJdbcRepository auditLogRepository;
 
   private MockMvc anonymousMvc;
   private MockMvc adminMvc;

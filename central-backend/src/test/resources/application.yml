@@ -1,19 +1,23 @@
+spring:
+  application:
+    name: central-backend
+
 # Integration tests expect the INDORE/PUNE baseline from RegistrySeedRunner on context load.
 # Cold-start tests override with app.registry.seed-enabled=false via @DynamicPropertySource.
 app:
   registry:
     seed-enabled: true
+  export:
+    max-concurrent: 2
+    acquire-timeout-ms: 0
+  history:
+    max-concurrent: 4
+    acquire-timeout-ms: 250
   logbook:
     evidence-review:
       enabled: false
       api-key:
       model-id:
-
-# Prod sets open-in-view false (see main application.yml). Keep parity so SF-M65 Hikari IT
-# proves LLM calls do not pin pool connections via OSIV.
-spring:
-  jpa:
-    open-in-view: false
 
 # Spring Boot's test MetricsExportContextCustomizer disables metric exporters unless defaults
 # are re-enabled. Mirror prod loopback exposure (health,info,prometheus) here only — prod

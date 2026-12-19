@@ -281,7 +281,8 @@ public class BiometricCredentialService {
                     HttpStatus.CONFLICT);
         }
         requireActorEnabled(token.getActorId());
-        int consumed = enrollmentTokenRepository.consumePendingToken(token.getId(), now);
+        int consumed = enrollmentTokenRepository.consumePendingToken(
+                token.getId(), now, EnrollmentPurpose.WEBAUTHN.name());
         if (consumed != 1) {
             throw tokenConsumed();
         }

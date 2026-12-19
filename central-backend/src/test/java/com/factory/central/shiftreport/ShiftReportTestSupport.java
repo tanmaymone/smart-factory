@@ -1,5 +1,9 @@
 package com.factory.central.shiftreport;
 
+import com.factory.central.support.JdbcUrls;
+
+import com.factory.central.support.TimescaleImages;
+
 import com.factory.central.access.AuthTestSupport;
 import com.factory.central.cache.EdgeHealthCache;
 import com.factory.central.cache.EdgeHealthState;
@@ -36,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public abstract class ShiftReportTestSupport {
 
     public static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(
-                    DockerImageName.parse("timescale/timescaledb:latest-pg16")
+                    TimescaleImages.DOCKER_IMAGE
                             .asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("smart_factory")
             .withUsername("smartfactory")
@@ -77,7 +81,7 @@ public abstract class ShiftReportTestSupport {
     }
 
     public static void registerBase(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.url", () -> JdbcUrls.forTestDataSource(POSTGRES.getJdbcUrl()));
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add(

@@ -31,6 +31,8 @@ public final class CommandErrorCode {
     public static final String APPROVAL_ALREADY_PENDING = "APPROVAL_ALREADY_PENDING";
     public static final String APPROVAL_REASON_REQUIRED = "APPROVAL_REASON_REQUIRED";
     public static final String CRITICAL_TAG_AUTO_FORBIDDEN = "CRITICAL_TAG_AUTO_FORBIDDEN";
+    public static final String COMMAND_AUDIT_IMMUTABLE = "COMMAND_AUDIT_IMMUTABLE";
+    public static final String QUERY_TIMEOUT = "QUERY_TIMEOUT";
 
     private CommandErrorCode() {}
 }

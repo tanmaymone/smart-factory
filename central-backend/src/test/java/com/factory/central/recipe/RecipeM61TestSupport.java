@@ -1,5 +1,9 @@
 package com.factory.central.recipe;
 
+import com.factory.central.support.JdbcUrls;
+
+import com.factory.central.support.TimescaleImages;
+
 import com.factory.central.access.ActorRepository;
 import com.factory.central.access.ActorRole;
 import com.factory.central.access.AuthTestSupport;
@@ -24,7 +28,7 @@ import org.testcontainers.utility.MountableFile;
 public abstract class RecipeM61TestSupport {
 
     public static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(
-                    DockerImageName.parse("timescale/timescaledb:latest-pg16")
+                    TimescaleImages.DOCKER_IMAGE
                             .asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("smart_factory")
             .withUsername("smartfactory")
@@ -37,7 +41,7 @@ public abstract class RecipeM61TestSupport {
                     "/mosquitto/config/mosquitto.conf");
 
     public static void registerBaseProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.url", () -> JdbcUrls.forTestDataSource(POSTGRES.getJdbcUrl()));
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add(

@@ -7,7 +7,7 @@ import com.factory.central.logbook.domain.LogbookReading;
 import com.factory.central.logbook.persistence.LogbookAuditJdbcRepository;
 import com.factory.central.logbook.persistence.LogbookCorrectionJdbcRepository;
 import com.factory.central.logbook.persistence.LogbookEvidenceReviewJdbcRepository;
-import com.factory.central.logbook.persistence.LogbookReadingRepository;
+import com.factory.central.logbook.persistence.LogbookReadingJdbcRepository;
 import com.factory.central.logbook.web.dto.LogbookCorrectionDtos.LogbookAuditEventItem;
 import com.factory.central.logbook.web.dto.LogbookCorrectionDtos.LogbookAuditPageResponse;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.EvidenceReviewView;
@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class LogbookAuditService {
 
     private final LogbookAuditJdbcRepository auditRepository;
-    private final LogbookReadingRepository readingRepository;
+    private final LogbookReadingJdbcRepository readingRepository;
     private final LogbookCorrectionJdbcRepository correctionJdbcRepository;
     private final LogbookEvidenceReviewJdbcRepository evidenceReviewRepository;
     private final LogbookIdGenerator idGenerator;
@@ -38,7 +38,7 @@ public class LogbookAuditService {
 
     public LogbookAuditService(
             LogbookAuditJdbcRepository auditRepository,
-            LogbookReadingRepository readingRepository,
+            LogbookReadingJdbcRepository readingRepository,
             LogbookCorrectionJdbcRepository correctionJdbcRepository,
             LogbookEvidenceReviewJdbcRepository evidenceReviewRepository,
             LogbookIdGenerator idGenerator,

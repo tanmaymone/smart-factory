@@ -32,4 +32,6 @@ public final class ReportErrorCode {
     public static final String TAG_NOT_ACTIVE = "REPORT_TAG_NOT_ACTIVE";
     public static final String FORMAT_INVALID = "REPORT_FORMAT_INVALID";
     public static final String STORAGE_UNAVAILABLE = "REPORT_STORAGE_UNAVAILABLE";
+    public static final String EXPORT_BUSY = "EXPORT_BUSY";
+    public static final String QUERY_TIMEOUT = "QUERY_TIMEOUT";
 }

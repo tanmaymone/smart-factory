@@ -11,6 +11,7 @@ include:
 
 services:
   timescaledb:
+    image: timescale/timescaledb:2.32.3-pg16
     ports: !reset []
     command:
       - postgres

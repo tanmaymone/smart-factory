@@ -37,7 +37,7 @@ public class ShiftCommandAuditReadService implements ShiftCommandAuditReadPort {
     public ShiftCommandWindowSummary summarizeWindow(
             String siteId, String lineId, Instant from, Instant toExclusive, int maxFailures) {
         return readOnlyTx.execute(status -> {
-            jdbc.getJdbcTemplate().execute("SELECT set_config('statement_timeout', '" + QUERY_TIMEOUT_MS + "ms', true)");
+            TransactionLocalGuc.setStatementTimeoutMs(jdbc.getJdbcTemplate(), QUERY_TIMEOUT_MS);
             MapSqlParameterSource base = new MapSqlParameterSource()
                     .addValue("siteId", siteId)
                     .addValue("lineId", lineId)

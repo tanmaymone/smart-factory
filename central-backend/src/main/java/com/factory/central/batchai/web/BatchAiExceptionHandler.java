@@ -3,10 +3,9 @@ package com.factory.central.batchai.web;
 import com.factory.central.batchai.domain.BatchAiErrorCode;
 import com.factory.central.batchai.domain.BatchAiErrorResponse;
 import com.factory.central.batchai.domain.BatchAiException;
+import java.sql.SQLException;
 import java.util.List;
-import org.hibernate.exception.ConstraintViolationException;
-import org.springframework.core.NestedExceptionUtils;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -66,9 +65,14 @@ public class BatchAiExceptionHandler {
                 .body(BatchAiErrorResponse.of(BatchAiErrorCode.VALIDATION_FAILED, "Malformed or unreadable request body"));
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<BatchAiErrorResponse> handleIntegrity(DataIntegrityViolationException ex) {
-        String message = constraintMessage(ex);
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<BatchAiErrorResponse> handleDataAccess(DataAccessException ex) {
+        SQLException sql = findSql(ex);
+        if (isQueryTimeout(ex, sql)) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(BatchAiErrorResponse.of(BatchAiErrorCode.QUERY_TIMEOUT, "Query timed out"));
+        }
+        String message = constraintMessage(sql);
         if (message == null) {
             throw ex;
         }
@@ -81,12 +85,46 @@ public class BatchAiExceptionHandler {
         throw ex;
     }
 
-    private static String constraintMessage(DataIntegrityViolationException ex) {
-        Throwable root = NestedExceptionUtils.getMostSpecificCause(ex);
-        if (root instanceof ConstraintViolationException hibernate && hibernate.getConstraintName() != null) {
-            return hibernate.getConstraintName().toLowerCase();
+    private static String constraintMessage(SQLException sql) {
+        if (sql == null) {
+            return null;
         }
-        return root.getMessage() == null ? null : root.getMessage().toLowerCase();
+        String constraint = constraintName(sql);
+        if (constraint != null) {
+            return constraint.toLowerCase();
+        }
+        return sql.getMessage() == null ? null : sql.getMessage().toLowerCase();
+    }
+
+    private static boolean isQueryTimeout(DataAccessException ex, SQLException sql) {
+        if (sql != null && "57014".equals(sql.getSQLState())) {
+            return true;
+        }
+        return ex instanceof org.springframework.dao.QueryTimeoutException;
+    }
+
+    private static SQLException findSql(Throwable ex) {
+        Throwable current = ex;
+        for (int depth = 0; depth < 16 && current != null; depth++) {
+            if (current instanceof SQLException sql) {
+                return sql;
+            }
+            current = current.getCause();
+        }
+        return null;
+    }
+
+    private static String constraintName(SQLException sql) {
+        try {
+            Object server = sql.getClass().getMethod("getServerErrorMessage").invoke(sql);
+            if (server == null) {
+                return null;
+            }
+            Object constraint = server.getClass().getMethod("getConstraint").invoke(server);
+            return constraint == null ? null : constraint.toString();
+        } catch (ReflectiveOperationException ignored) {
+            return null;
+        }
     }
 
     private static ResponseEntity<BatchAiErrorResponse> conflict(String code, String message) {

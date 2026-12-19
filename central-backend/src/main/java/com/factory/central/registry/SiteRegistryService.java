@@ -2,6 +2,7 @@ package com.factory.central.registry;
 
 import com.factory.central.access.ActorContext;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,31 +36,35 @@ public class SiteRegistryService {
     @Transactional
     public SiteCreateResult create(ActorContext actor, SiteRequest request) {
         String siteCode = request.siteCode().trim();
-        return siteRepository
-                .findById(siteCode)
-                .map(existing -> new SiteCreateResult(SiteResponse.from(existing), false))
-                .orElseGet(() -> {
-                    var fieldErrors = EntityDisplayLabel.validateCreate(request.siteLabel(), request.lineLabel());
-                    if (!fieldErrors.isEmpty()) {
-                        throw new RegistryException(
-                                RegistryErrorCode.VALIDATION_FAILED,
-                                "Request validation failed",
-                                HttpStatus.BAD_REQUEST,
-                                fieldErrors);
-                    }
-                    RegistryLifecycle lifecycle =
-                            request.lifecycle() == null ? RegistryLifecycle.DRAFT : request.lifecycle();
-                    Site saved = siteRepository.save(new Site(
-                            siteCode,
-                            request.name().trim(),
-                            request.timezone().trim(),
-                            SiteStatus.ONLINE,
-                            lifecycle,
-                            request.siteLabel(),
-                            request.lineLabel()));
-                    revisionService.seedIfAbsent(saved.getId());
-                    return new SiteCreateResult(SiteResponse.from(saved), true);
-                });
+        Optional<Site> existing = siteRepository.findById(siteCode);
+        if (existing.isPresent()) {
+            return new SiteCreateResult(SiteResponse.from(existing.get()), false);
+        }
+        var fieldErrors = EntityDisplayLabel.validateCreate(request.siteLabel(), request.lineLabel());
+        if (!fieldErrors.isEmpty()) {
+            throw new RegistryException(
+                    RegistryErrorCode.VALIDATION_FAILED,
+                    "Request validation failed",
+                    HttpStatus.BAD_REQUEST,
+                    fieldErrors);
+        }
+        RegistryLifecycle lifecycle =
+                request.lifecycle() == null ? RegistryLifecycle.DRAFT : request.lifecycle();
+        Site candidate = new Site(
+                siteCode,
+                request.name().trim(),
+                request.timezone().trim(),
+                SiteStatus.ONLINE,
+                lifecycle,
+                request.siteLabel(),
+                request.lineLabel());
+        int inserted = siteRepository.insertIgnore(candidate);
+        Site persisted = siteRepository.findById(siteCode).orElseThrow();
+        if (inserted == 1) {
+            revisionService.seedIfAbsent(persisted.getId());
+            return new SiteCreateResult(SiteResponse.from(persisted), true);
+        }
+        return new SiteCreateResult(SiteResponse.from(persisted), false);
     }
 
     @Transactional
@@ -90,7 +95,13 @@ public class SiteRegistryService {
                 nextLifecycle,
                 request.siteLabel() == null ? null : nextSiteLabel,
                 request.lineLabel() == null ? null : nextLineLabel);
-        Site saved = siteRepository.save(existing);
+        if (siteRepository.update(existing) != 1) {
+            throw new RegistryException(
+                    RegistryErrorCode.SITE_NOT_FOUND,
+                    "Site not found: " + siteCode.trim(),
+                    HttpStatus.NOT_FOUND);
+        }
+        Site saved = existing;
         if (registryFieldsChanged) {
             revisionService.bump(saved.getId());
         }

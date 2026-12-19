@@ -16,7 +16,7 @@ public class CommandAckService {
 
     private static final Logger log = LoggerFactory.getLogger(CommandAckService.class);
 
-    private final CommandAuditLogRepository auditLogRepository;
+    private final CommandAuditJdbcRepository auditLogRepository;
     private final CommandAuditWriter auditWriter;
     private final CommandStreamSink commandStreamSink;
     private final MeterRegistry meterRegistry;
@@ -24,7 +24,7 @@ public class CommandAckService {
     private final CommandOutcomeNotifier outcomeNotifier;
 
     public CommandAckService(
-            CommandAuditLogRepository auditLogRepository,
+            CommandAuditJdbcRepository auditLogRepository,
             CommandAuditWriter auditWriter,
             CommandStreamSink commandStreamSink,
             MeterRegistry meterRegistry,

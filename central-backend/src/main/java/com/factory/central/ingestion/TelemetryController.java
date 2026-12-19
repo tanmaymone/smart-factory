@@ -1,5 +1,7 @@
 package com.factory.central.ingestion;
 
+import com.factory.central.exportgate.ExportPermit;
+import com.factory.central.exportgate.HistoryConcurrencyGate;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.HashSet;
 import java.util.List;
@@ -19,10 +21,15 @@ public class TelemetryController {
 
     private final TelemetryIngestService ingestService;
     private final TelemetryQueryService queryService;
+    private final HistoryConcurrencyGate historyGate;
 
-    public TelemetryController(TelemetryIngestService ingestService, TelemetryQueryService queryService) {
+    public TelemetryController(
+            TelemetryIngestService ingestService,
+            TelemetryQueryService queryService,
+            HistoryConcurrencyGate historyGate) {
         this.ingestService = ingestService;
         this.queryService = queryService;
+        this.historyGate = historyGate;
     }
 
     @PostMapping("/ingest")
@@ -55,9 +62,11 @@ public class TelemetryController {
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam(required = false) Integer limit) {
-        return queryService.history(siteId, lineId, tagCode, from, to, limit).stream()
-                .map(TelemetryHistoryResponse::from)
-                .toList();
+        try (ExportPermit ignored = historyGate.acquireOrThrow()) {
+            return queryService.history(siteId, lineId, tagCode, from, to, limit).stream()
+                    .map(TelemetryHistoryResponse::from)
+                    .toList();
+        }
     }
 
     @GetMapping("/history/stats")
@@ -68,7 +77,9 @@ public class TelemetryController {
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam String interval) {
-        return queryService.historyStats(siteId, lineId, tagCode, from, to, interval);
+        try (ExportPermit ignored = historyGate.acquireOrThrow()) {
+            return queryService.historyStats(siteId, lineId, tagCode, from, to, interval);
+        }
     }
 
     @GetMapping("/alarms")

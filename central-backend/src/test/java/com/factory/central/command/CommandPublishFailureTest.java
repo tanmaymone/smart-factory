@@ -63,7 +63,7 @@ class CommandPublishFailureTest {
     private CommandAuditWriter auditWriter;
 
     @Mock
-    private CommandAuditLogRepository auditLogRepository;
+    private CommandAuditJdbcRepository auditLogRepository;
 
     @Mock
     private CommandRejectionRecorder rejectionRecorder;

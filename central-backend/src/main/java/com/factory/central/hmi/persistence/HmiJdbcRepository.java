@@ -42,9 +42,7 @@ public class HmiJdbcRepository {
     }
 
     public void enableScopeDelete() {
-        RowCallbackHandler ignoreRow = rs -> {};
-        jdbc.query(
-                "SELECT set_config('smartfactory.hmi_scope_delete', 'on', true)", Map.of(), ignoreRow);
+        TransactionLocalGuc.setLocalFlag(jdbc, "smartfactory.hmi_scope_delete", "on");
     }
 
     public int countScreensForLine(String siteId, String lineId) {

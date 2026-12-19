@@ -1,7 +1,7 @@
 package com.factory.central.recipe.service;
 
 import com.factory.central.command.CommandAuditLog;
-import com.factory.central.command.CommandAuditLogRepository;
+import com.factory.central.command.CommandAuditJdbcRepository;
 import com.factory.central.command.CommandOutcomeEvent;
 import com.factory.central.command.CommandOutcomeListener;
 import com.factory.central.command.CommandStatus;
@@ -21,7 +21,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -34,7 +33,7 @@ public class AutoCommandCircuitBreaker implements CommandOutcomeListener {
             boolean circuitOpen) {}
 
     private final BatchRunJdbcRepository batchRepository;
-    private final CommandAuditLogRepository auditRepository;
+    private final CommandAuditJdbcRepository auditRepository;
     private final RecipeProperties properties;
     private final BatchStreamSink batchStreamSink;
     private final Executor tripExecutor;
@@ -45,7 +44,7 @@ public class AutoCommandCircuitBreaker implements CommandOutcomeListener {
 
     public AutoCommandCircuitBreaker(
             BatchRunJdbcRepository batchRepository,
-            CommandAuditLogRepository auditRepository,
+            CommandAuditJdbcRepository auditRepository,
             RecipeProperties properties,
             @Lazy BatchStreamSink batchStreamSink,
             @Qualifier("recipeCircuitTripExecutor") Executor tripExecutor,
@@ -145,7 +144,7 @@ public class AutoCommandCircuitBreaker implements CommandOutcomeListener {
         }
         Instant armedAt = batch.autoCommandArmedAt() == null ? Instant.EPOCH : batch.autoCommandArmedAt();
         List<CommandAuditLog> terminals = auditRepository.findRecipeAutoTerminalSince(
-                batchRunId, armedAt, PageRequest.of(0, properties.getRule().getCircuitBreakerThreshold()));
+                batchRunId, armedAt, properties.getRule().getCircuitBreakerThreshold());
         int trailingFailures = 0;
         for (CommandAuditLog log : terminals) {
             if (log.getStatus() == CommandStatus.ACKED) {

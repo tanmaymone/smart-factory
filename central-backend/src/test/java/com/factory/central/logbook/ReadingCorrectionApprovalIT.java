@@ -1,5 +1,9 @@
 package com.factory.central.logbook;
 
+import com.factory.central.support.JdbcUrls;
+
+import com.factory.central.support.TimescaleImages;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -76,7 +80,7 @@ class ReadingCorrectionApprovalIT {
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-                    DockerImageName.parse("timescale/timescaledb:latest-pg16")
+                    TimescaleImages.DOCKER_IMAGE
                             .asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("smart_factory")
             .withUsername("smartfactory")
@@ -101,7 +105,7 @@ class ReadingCorrectionApprovalIT {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.url", () -> JdbcUrls.forTestDataSource(postgres.getJdbcUrl()));
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add(
@@ -720,7 +724,7 @@ class ReadingCorrectionApprovalIT {
 
     private void assertGucClearedOnNextCheckout() throws Exception {
         HikariConfig config = new HikariConfig();
-        config.setJdbcUrl(postgres.getJdbcUrl());
+        config.setJdbcUrl(JdbcUrls.forTestDataSource(postgres.getJdbcUrl()));
         config.setUsername(postgres.getUsername());
         config.setPassword(postgres.getPassword());
         config.setMaximumPoolSize(1);

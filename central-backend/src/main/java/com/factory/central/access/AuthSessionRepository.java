@@ -1,32 +1,118 @@
 package com.factory.central.access;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
 
-public interface AuthSessionRepository extends JpaRepository<AuthSessionEntity, String> {
+@Repository
+public class AuthSessionRepository {
 
-    @Query(
-            """
-            SELECT s FROM AuthSessionEntity s
-            WHERE s.tokenHash = :tokenHash
-              AND s.revokedAt IS NULL
-              AND s.expiresAt > :now
-            """)
-    Optional<AuthSessionEntity> findActiveByTokenHash(@Param("tokenHash") String tokenHash, @Param("now") Instant now);
+    private static final String COLUMNS = "token_hash, actor_id, created_at, expires_at, revoked_at, login_method";
 
-    @Modifying
-    @Query("UPDATE AuthSessionEntity s SET s.revokedAt = :at WHERE s.tokenHash = :tokenHash AND s.revokedAt IS NULL")
-    int revokeByTokenHash(@Param("tokenHash") String tokenHash, @Param("at") Instant at);
+    private final JdbcTemplate jdbc;
 
-    @Modifying
-    @Query("UPDATE AuthSessionEntity s SET s.revokedAt = :at WHERE s.actorId = :actorId AND s.revokedAt IS NULL")
-    int revokeAllForActor(@Param("actorId") String actorId, @Param("at") Instant at);
+    public AuthSessionRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
 
-    @Modifying
-    @Query("DELETE FROM AuthSessionEntity s WHERE s.expiresAt < :before OR s.revokedAt IS NOT NULL")
-    int deleteExpiredOrRevoked(@Param("before") Instant before);
+    public Optional<AuthSessionEntity> findById(String tokenHash) {
+        List<AuthSessionEntity> rows =
+                jdbc.query("SELECT " + COLUMNS + " FROM auth_sessions WHERE token_hash = ?", this::mapRow, tokenHash);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    public List<AuthSessionEntity> findAll() {
+        return jdbc.query("SELECT " + COLUMNS + " FROM auth_sessions", this::mapRow);
+    }
+
+    public Optional<AuthSessionEntity> findActiveByTokenHash(String tokenHash, Instant now) {
+        List<AuthSessionEntity> rows = jdbc.query(
+                """
+                SELECT %s FROM auth_sessions
+                 WHERE token_hash = ?
+                   AND revoked_at IS NULL
+                   AND expires_at > ?
+                """
+                        .formatted(COLUMNS),
+                this::mapRow,
+                tokenHash,
+                timestamptz(now));
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    public AuthSessionEntity save(AuthSessionEntity session) {
+        jdbc.update(
+                """
+                INSERT INTO auth_sessions (token_hash, actor_id, created_at, expires_at, revoked_at, login_method)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                ps -> {
+                    ps.setString(1, session.getTokenHash());
+                    ps.setString(2, session.getActorId());
+                    ps.setObject(3, timestamptz(session.getCreatedAt()), Types.TIMESTAMP_WITH_TIMEZONE);
+                    ps.setObject(4, timestamptz(session.getExpiresAt()), Types.TIMESTAMP_WITH_TIMEZONE);
+                    if (session.getRevokedAt() == null) {
+                        ps.setNull(5, Types.TIMESTAMP_WITH_TIMEZONE);
+                    } else {
+                        ps.setObject(5, timestamptz(session.getRevokedAt()), Types.TIMESTAMP_WITH_TIMEZONE);
+                    }
+                    ps.setString(6, session.getLoginMethod());
+                });
+        return session;
+    }
+
+    public int revokeByTokenHash(String tokenHash, Instant at) {
+        return jdbc.update(
+                """
+                UPDATE auth_sessions
+                   SET revoked_at = ?
+                 WHERE token_hash = ?
+                   AND revoked_at IS NULL
+                """,
+                timestamptz(at),
+                tokenHash);
+    }
+
+    public int revokeAllForActor(String actorId, Instant at) {
+        return jdbc.update(
+                """
+                UPDATE auth_sessions
+                   SET revoked_at = ?
+                 WHERE actor_id = ?
+                   AND revoked_at IS NULL
+                """,
+                timestamptz(at),
+                actorId);
+    }
+
+    public int deleteExpiredOrRevoked(Instant before) {
+        return jdbc.update(
+                "DELETE FROM auth_sessions WHERE expires_at < ? OR revoked_at IS NOT NULL", timestamptz(before));
+    }
+
+    private AuthSessionEntity mapRow(ResultSet rs, int rowNum) throws SQLException {
+        return AuthSessionEntity.loaded(
+                rs.getString("token_hash"),
+                rs.getString("actor_id"),
+                instant(rs, "created_at"),
+                instant(rs, "expires_at"),
+                instant(rs, "revoked_at"),
+                rs.getString("login_method"));
+    }
+
+    private static OffsetDateTime timestamptz(Instant instant) {
+        return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
+    }
 }

@@ -57,8 +57,9 @@ public class AuthBootstrapRunner implements CommandLineRunner {
         entity.setPasswordHash(passwordEncoder.encode(admin.getPassword()));
         entity.setEnabled(true);
         entity.setBootstrap(true);
-        actorRepository.save(entity);
-        log.info("Seeded bootstrap ONBOARDING_ADMIN actor {}", admin.getActorId());
+        if (actorRepository.insertIgnore(entity) == 1) {
+            log.info("Seeded bootstrap ONBOARDING_ADMIN actor {}", admin.getActorId());
+        }
     }
 
     private void markBootstrapAdminIfNeeded() {

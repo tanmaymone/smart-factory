@@ -45,7 +45,7 @@ public class LogbookAreaAdminService {
         Instant now = clock.instant();
         LogbookArea area = new LogbookArea(idGenerator.newId(), request.siteId(), request.lineId(), name, now);
         try {
-            areaRepository.save(area);
+            areaRepository.insert(area);
         } catch (DataIntegrityViolationException ex) {
             throw new LogbookException(
                     LogbookErrorCode.AREA_NAME_CONFLICT,
@@ -66,7 +66,10 @@ public class LogbookAreaAdminService {
         String name = normalizeName(request.name());
         area.rename(name, clock.instant());
         try {
-            areaRepository.save(area);
+            if (areaRepository.update(area) != 1) {
+                throw new LogbookException(
+                        LogbookErrorCode.AREA_NOT_FOUND, "Area not found", HttpStatus.NOT_FOUND);
+            }
         } catch (DataIntegrityViolationException ex) {
             throw new LogbookException(
                     LogbookErrorCode.AREA_NAME_CONFLICT,

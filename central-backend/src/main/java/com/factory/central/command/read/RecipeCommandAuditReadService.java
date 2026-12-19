@@ -1,7 +1,7 @@
 package com.factory.central.command.read;
 
 import com.factory.central.command.CommandAuditLog;
-import com.factory.central.command.CommandAuditLogRepository;
+import com.factory.central.command.CommandAuditJdbcRepository;
 import com.factory.central.command.CommandOriginType;
 import com.factory.central.command.CommandStatus;
 import java.util.Collection;
@@ -16,9 +16,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class RecipeCommandAuditReadService implements RecipeCommandAuditReadPort {
 
-    private final CommandAuditLogRepository auditLogRepository;
+    private final CommandAuditJdbcRepository auditLogRepository;
 
-    public RecipeCommandAuditReadService(CommandAuditLogRepository auditLogRepository) {
+    public RecipeCommandAuditReadService(CommandAuditJdbcRepository auditLogRepository) {
         this.auditLogRepository = auditLogRepository;
     }
 

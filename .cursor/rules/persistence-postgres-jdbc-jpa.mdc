@@ -1,5 +1,5 @@
 ---
-description: PostgreSQL 16, TimescaleDB, JDBC, and Hibernate/JPA best practices and anti-patterns for central-backend
+description: PostgreSQL 16, TimescaleDB, and JDBC best practices and anti-patterns for central-backend
 globs:
   - "central-backend/src/main/java/**/*.java"
   - "central-backend/src/test/java/**/*.java"
@@ -8,21 +8,20 @@ globs:
 alwaysApply: false
 ---
 
-# Persistence Rules: PostgreSQL 16, TimescaleDB, JDBC & Hibernate/JPA
+# Persistence Rules: PostgreSQL 16, TimescaleDB & JDBC
 
-## 1. Persistence Selection: JDBC vs. Hibernate JPA
+## 1. Persistence Selection: JDBC only
 
-- **Default to explicit JDBC (`JdbcClient` / `JdbcTemplate`)** for new modules and operational paths (`ingestion`, `logbook`, `recipe`, `hmi`). Prefer explicit SQL for atomic CAS updates, PostgreSQL-specific syntax, and zero persistence-context overhead.
-- **Restrict Hibernate/JPA to simple relational CRUD.** Never introduce JPA/Hibernate into high-throughput telemetry ingestion, append-only audit feeds, or trigger-guarded tables.
+- **Use explicit JDBC (`JdbcTemplate` / `NamedParameterJdbcTemplate`)** for every module. Do not introduce Hibernate, JPA, `EntityManager`, or `JpaRepository`.
 - **Never use Hibernate Envers for audit trails.** Record audit history in explicit append-only JDBC tables protected by PostgreSQL immutability triggers (e.g., `command_audit_logs`, `logbook_audit_events`, `recipe_rule_execution_log`).
-- **Never mix JPA writes and native/JDBC mutations on the same table in one transaction.** If unavoidable, flush and clear the `EntityManager` explicitly so Hibernate's first-level cache does not overwrite trigger-modified or CAS-updated rows.
+- **Keep one writer per table.** `@Transactional` uses `DataSourceTransactionManager`. JDBC writes are visible to later statements in the same transaction without a persistence-context flush.
 
 ## 2. PostgreSQL 16 & TimescaleDB
 
 ### Schema, Keys & Migrations
-- **All schema changes must go through versioned Flyway migrations.** Never use `spring.jpa.hibernate.ddl-auto=update` or `create`; keep it at `validate` or `none`.
+- **All schema changes must go through versioned Flyway migrations.** Never edit schema by hand.
 - **Generate UUIDv7 primary keys in Java (`uuid-creator`).** PostgreSQL 16 lacks native `uuidv7()`, and Java-generated UUIDv7 preserves B-tree insert locality and deterministic ordering for `UUID` columns.
-- **Use `TIMESTAMPTZ` everywhere and stamp authoritative timestamps from the JVM server clock.** Never trust client clocks for `recorded_at`, `created_at`, or audit ordering; store client timestamps only in separate nullable metadata columns (e.g., `client_captured_at`).
+- **Use `TIMESTAMPTZ` everywhere and stamp authoritative timestamps from the JVM server clock.** Never trust client clocks for `recorded_at`, `created_at`, or audit ordering; store client timestamps only in separate nullable metadata columns (e.g., `client_captured_at`). Bind `TIMESTAMPTZ` as `OffsetDateTime` with `Types.TIMESTAMP_WITH_TIMEZONE`.
 - **Never store binary blobs in Postgres `bytea`.** Store photos, evidence, and HMI backgrounds in MinIO/S3 and persist only the object key and content type.
 - **Keep `telemetry_history` strictly for automated SCADA telemetry.** Never write manual round readings (`logbook_reading`) or derivative snapshots (`batch_signal_metrics`) into the TimescaleDB hypertable.
 
@@ -45,7 +44,7 @@ alwaysApply: false
 - **Dispatch side-effects strictly after commit.** Publish MQTT commands, emit SSE events (`COMMAND_UPDATE`, `CRITICAL_WRITE_UPDATE`, `BATCH_EVENT`), and trigger in-memory reconciles (e.g., `BatchSignalEngine.reconcileLine`) via `afterCommit` or after the transactional method returns.
 - **Assert `rowsAffected == 1` before emitting state-transition events.** Only dispatch SSE updates or downstream notifications when the conditional CAS `UPDATE` actually transitioned the row.
 - **Mark read-only service methods `@Transactional(readOnly = true)`** (or omit transactions for single-statement JDBC reads).
-- **Keep `spring.jpa.open-in-view=false`.** Never hold a DB connection open during HTTP JSON serialization.
+- **Never hold a DB connection open during HTTP JSON serialization.**
 
 ## 4. JDBC Best Practices
 
@@ -61,26 +60,15 @@ alwaysApply: false
 - **Always use parameterized queries (`?` or `:param`).** Validate any dynamic SQL identifiers (such as `time_bucket` intervals or sort keys) against an explicit Java allowlist.
 - **Select explicit column lists, never `SELECT *`.** Avoid transferring large `JSONB` columns when only metadata is needed.
 - **Cast `JSONB` and PostgreSQL array parameters explicitly** (`CAST(:payload AS jsonb)`, `TEXT[]`, `UUID[]`) and never leak `PGobject` outside the repository layer.
-- **Translate PostgreSQL SQL states (`23505` unique violation, `23514` check violation)** cleanly from `DataIntegrityViolationException` into domain errors (`409` / `422`).
+- **Translate PostgreSQL SQL states from `DataAccessException` by walking the cause chain to `PSQLException`:** `23505` unique → `409`; `23503` FK → existing not-found codes; `23514` check → `422`; `P0001` command-audit trigger → `409 COMMAND_AUDIT_IMMUTABLE`; `55000` logbook immutability → mapped conflict; `57014` query cancel → `503 QUERY_TIMEOUT`. Do not rely solely on `QueryTimeoutException`. Pre-stream download timeouts call `response.reset()` then return JSON; committed streams abort without appending JSON.
 
-## 5. Hibernate / JPA Best Practices
-
-- **Always set `FetchType.LAZY` on `@ManyToOne` and `@OneToOne`.** Never rely on JPA's `EAGER` defaults.
-- **Prevent N+1 queries** using DTO constructor projections (`SELECT new ...`), `@EntityGraph`, or `JOIN FETCH`.
-- **Never paginate in memory with `JOIN FETCH` on a `@OneToMany` collection** (`HHH90003004`). Fetch paginated IDs first, then hydrate children in a second query.
-- **Never return `@Entity` classes from REST controllers or cross-module SPIs.** Map to immutable Java `record` DTOs inside the service layer.
-- **Avoid `GenerationType.IDENTITY` when batching inserts.** Prefer Java-assigned UUIDv7 or `SEQUENCE` with `allocationSize = 50`.
-- **Implement `equals`/`hashCode` safely.** With Java-assigned non-null UUIDv7 IDs, equality on the immutable ID is safe; never base `equals`/`hashCode` on mutable fields.
-- **Avoid `CascadeType.ALL` / `orphanRemoval = true` on operational or audit tables.** Keep deletes explicit so retention guards and audit history are never bypassed.
-- **Do not use `saveAndFlush()` inside loops.**
-
-## 6. Spring Modulith Persistence Boundaries
+## 5. Spring Modulith Persistence Boundaries
 
 - **No cross-module table joins or repository imports.** Each `CLOSED` module (`registry`, `command`, `logbook`, `recipe`, `batchai`, `hmi`) owns its tables and exposes read-only SPI ports (`ActiveTagLookup`, `TelemetryWindowReadPort`, `LogbookReadingWindowPort`, `BatchProfileReadPort`, `RecipeCommandAuditReadPort`).
 - **Use SPI retention/cleanup guards for cross-module deletes** (`LogbookRetentionGuard`, `BatchRunRetentionGuard`, `HmiScopeCleanup`) instead of cascading foreign keys across modules.
 - **Preserve historical audit rows when parent records are deleted.** Hard-deleting DRAFT registry scopes/tags must keep `telemetry_history` and `command_audit_logs`; physical `logbook_reading` deletes must preserve `logbook_reading_correction` (intentionally no FK to `logbook_reading`).
 
-## 7. Anti-Patterns to Reject Immediately
+## 6. Anti-Patterns to Reject Immediately
 
 | Anti-Pattern | Why It Breaks This System | Required Replacement |
 | :--- | :--- | :--- |
@@ -90,7 +78,7 @@ alwaysApply: false
 | Writing manual rounds or metrics to `telemetry_history` | Pollutes TimescaleDB compression/retention and SCADA analytics | Dedicated relational tables (`logbook_reading`, `batch_signal_metrics`) |
 | Storing files/images in Postgres `bytea` | Bloats WAL, backups, and heap memory | MinIO/S3 object storage + key in Postgres |
 | `OFFSET` pagination on CSV exports / large audit scans | O(N) degradation and skipped/duplicate rows under concurrent writes | Keyset pagination on `(recorded_at, id)` with UUIDv7 |
-| `open-in-view=true` or returning JPA entities in REST | Unpredictable lazy queries during serialization; schema leakage | `spring.jpa.open-in-view=false` + immutable Java `record` DTOs |
-| Hibernate Envers for audit logs | Adds shadow tables/joins and weakens explicit immutability guarantees | Explicit append-only JDBC tables + PostgreSQL triggers |
+| Returning persistence types from REST | Schema leakage and unstable JSON | Immutable Java `record` DTOs |
+| Hibernate / JPA / Envers | Persistence-context surprises and dual-write hazards | Explicit JDBC + PostgreSQL triggers |
 | `SELECT` check to enforce single active/pending row | Fails under concurrent requests | Partial unique index + handle SQL state `23505` |
-| `ddl-auto: update` or manual DB edits | Schema drift across dev, ITs, and production | Versioned Flyway migrations only |
+| Manual DB edits | Schema drift across ITs and production | Versioned Flyway migrations only |

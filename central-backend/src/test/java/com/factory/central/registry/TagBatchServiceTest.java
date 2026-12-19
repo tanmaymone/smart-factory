@@ -5,12 +5,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.factory.central.access.ActorContext;
 import com.factory.central.cache.InMemoryLatestTagCache;
+import java.sql.Connection;
+import java.sql.Savepoint;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +28,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.mockito.stubbing.Answer;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @Tag("SF-REGISTRY")
 @ExtendWith(MockitoExtension.class)
@@ -50,27 +55,49 @@ class TagBatchServiceTest {
         cache = new InMemoryLatestTagCache();
         livenessService = new RegistryLivenessService(
                 siteRepository, lineRepository, tagMappingRepository, cache);
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        Connection connection = mock(Connection.class);
+        Savepoint savepoint = mock(Savepoint.class);
+        try {
+            when(connection.setSavepoint()).thenReturn(savepoint);
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
+        when(jdbcTemplate.execute(any(ConnectionCallback.class))).thenAnswer(invocation -> {
+            ConnectionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInConnection(connection);
+        });
         service = new TagBatchService(
                 tagMappingRepository,
                 lineRepository,
+                siteRepository,
                 livenessService,
-                org.mockito.Mockito.mock(SiteConfigRevisionService.class));
+                org.mockito.Mockito.mock(SiteConfigRevisionService.class),
+                jdbcTemplate);
         when(lineRepository.findById(any())).thenReturn(Optional.of(new Line("NASHIK", "LINE-01", "Reactor")));
         when(siteRepository.findById("NASHIK"))
                 .thenReturn(Optional.of(new Site(
                         "NASHIK", "Nashik", "Asia/Kolkata", SiteStatus.ONLINE, RegistryLifecycle.DRAFT)));
         when(tagMappingRepository.findBySiteIdAndLineIdAndTagCode(any(), any(), any()))
-                .thenAnswer(invocation -> {
-                    String key = key(
-                            invocation.getArgument(0),
-                            invocation.getArgument(1),
-                            invocation.getArgument(2));
-                    return Optional.ofNullable(store.get(key));
+                .thenAnswer(invocation -> Optional.ofNullable(store.get(key(
+                        invocation.getArgument(0),
+                        invocation.getArgument(1),
+                        invocation.getArgument(2)))));
+        when(tagMappingRepository.lockBySiteIdAndLineIdAndTagCode(any(), any(), any()))
+                .thenAnswer(invocation -> Optional.ofNullable(store.get(key(
+                        invocation.getArgument(0),
+                        invocation.getArgument(1),
+                        invocation.getArgument(2)))));
+        when(tagMappingRepository.insertOnConflictDoNothing(any(TagMapping.class)))
+                .thenAnswer((Answer<Optional<TagMapping>>) invocation -> {
+                    TagMapping tag = invocation.getArgument(0);
+                    store.put(key(tag.getSiteId(), tag.getLineId(), tag.getTagCode()), tag);
+                    return Optional.of(tag);
                 });
-        when(tagMappingRepository.save(any(TagMapping.class))).thenAnswer((Answer<TagMapping>) invocation -> {
+        when(tagMappingRepository.update(any(TagMapping.class))).thenAnswer(invocation -> {
             TagMapping tag = invocation.getArgument(0);
             store.put(key(tag.getSiteId(), tag.getLineId(), tag.getTagCode()), tag);
-            return tag;
+            return 1;
         });
     }
 
@@ -146,6 +173,52 @@ class TagBatchServiceTest {
                 null));
         assertThat(livenessService.filterLive(cache.find("NASHIK", "LINE-01", "REACTOR_TEMP_C")))
                 .hasSize(1);
+    }
+
+    @Test
+    void activeTagAddressChangeSucceedsWithoutLatestTagCacheProbe() {
+        when(siteRepository.findById("NASHIK"))
+                .thenReturn(Optional.of(new Site(
+                        "NASHIK", "Nashik", "Asia/Kolkata", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE)));
+        when(lineRepository.findById(any()))
+                .thenReturn(Optional.of(new Line("NASHIK", "LINE-01", "Reactor", RegistryLifecycle.ACTIVE)));
+        TagMapping live = new TagMapping(
+                java.util.UUID.randomUUID(),
+                "NASHIK",
+                "LINE-01",
+                "REACTOR_TEMP_C",
+                "temp",
+                Protocol.OPC_UA,
+                "opc.tcp://old",
+                "ns=3;i=1001",
+                TagDataType.FLOAT,
+                "C",
+                false,
+                null,
+                null,
+                0.2,
+                null,
+                null,
+                null,
+                null,
+                null,
+                RegistryLifecycle.ACTIVE);
+        store.put(key("NASHIK", "LINE-01", "REACTOR_TEMP_C"), live);
+        // No cache entry — batch must still allow fixing a broken address on an ACTIVE tag.
+        assertThat(cache.get("NASHIK", "LINE-01", "REACTOR_TEMP_C")).isEmpty();
+
+        TagBatchResponse response = service.importBatch(
+                ActorContext.anonymous(),
+                List.of(validRow(
+                        "REACTOR_TEMP_C",
+                        Map.of(
+                                "endpointUrl", "opc.tcp://localhost",
+                                "externalAddress", "ns=3;i=1002"))));
+
+        assertThat(response.failed()).isZero();
+        assertThat(response.updated()).isEqualTo(1);
+        assertThat(store.get(key("NASHIK", "LINE-01", "REACTOR_TEMP_C")).getExternalAddress())
+                .isEqualTo("ns=3;i=1002");
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.factory.central.shiftreport;
 
 import com.factory.central.access.ActorContextHolder;
+import com.factory.central.exportgate.ExportConcurrencyGate;
+import com.factory.central.exportgate.ExportPermit;
 import com.factory.central.shiftreport.ShiftReportDtos.ShiftRecipientWriteRequest;
 import com.factory.central.shiftreport.ShiftReportDtos.ShiftReportTriggerRequest;
 import com.factory.central.shiftreport.ShiftReportDtos.ShiftScheduleUpdateRequest;
@@ -26,11 +28,15 @@ public class ShiftReportController {
 
     private final ShiftReportScheduleService scheduleService;
     private final ShiftReportExecutionService executionService;
+    private final ExportConcurrencyGate exportGate;
 
     public ShiftReportController(
-            ShiftReportScheduleService scheduleService, ShiftReportExecutionService executionService) {
+            ShiftReportScheduleService scheduleService,
+            ShiftReportExecutionService executionService,
+            ExportConcurrencyGate exportGate) {
         this.scheduleService = scheduleService;
         this.executionService = executionService;
+        this.exportGate = exportGate;
     }
 
     @PostMapping("/schedules")
@@ -106,9 +112,11 @@ public class ShiftReportController {
     public ResponseEntity<ShiftReportDtos.ShiftReportRunResponse> run(
             @PathVariable UUID scheduleId, @RequestBody(required = false) ShiftReportTriggerRequest request) {
         scheduleService.assertEnabled();
-        var response = executionService.runManual(
-                scheduleId, request == null ? new ShiftReportTriggerRequest(null, null) : request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        try (ExportPermit ignored = exportGate.acquireOrThrow()) {
+            var response = executionService.runManual(
+                    scheduleId, request == null ? new ShiftReportTriggerRequest(null, null) : request);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        }
     }
 
     @GetMapping("/runs")

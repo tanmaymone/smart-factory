@@ -13,7 +13,6 @@ import com.factory.central.logbook.persistence.LogbookEquipmentRepository;
 import com.factory.central.logbook.persistence.LogbookEvidenceReviewJdbcRepository;
 import com.factory.central.logbook.persistence.LogbookParameterRepository;
 import com.factory.central.logbook.persistence.LogbookReadingJdbcRepository;
-import com.factory.central.logbook.persistence.LogbookReadingRepository;
 import com.factory.central.logbook.service.AdhocReadingEntrySupport.PreparedReadingEntry;
 import com.factory.central.logbook.service.LogbookReadingMultipartParts.EvidenceUploadPart;
 import com.factory.central.logbook.service.LogbookReadingMultipartParts.ParsedMultipart;
@@ -46,7 +45,6 @@ public class LogbookRoundReadingSubmitService {
 
     private final LogbookEquipmentRepository equipmentRepository;
     private final LogbookParameterRepository parameterRepository;
-    private final LogbookReadingRepository readingRepository;
     private final LogbookReadingJdbcRepository readingJdbcRepository;
     private final LogbookEvidenceReviewJdbcRepository reviewRepository;
     private final RegistryLivenessService livenessService;
@@ -61,7 +59,6 @@ public class LogbookRoundReadingSubmitService {
     public LogbookRoundReadingSubmitService(
             LogbookEquipmentRepository equipmentRepository,
             LogbookParameterRepository parameterRepository,
-            LogbookReadingRepository readingRepository,
             LogbookReadingJdbcRepository readingJdbcRepository,
             LogbookEvidenceReviewJdbcRepository reviewRepository,
             RegistryLivenessService livenessService,
@@ -74,7 +71,6 @@ public class LogbookRoundReadingSubmitService {
             LogbookProperties properties) {
         this.equipmentRepository = equipmentRepository;
         this.parameterRepository = parameterRepository;
-        this.readingRepository = readingRepository;
         this.readingJdbcRepository = readingJdbcRepository;
         this.reviewRepository = reviewRepository;
         this.livenessService = livenessService;
@@ -265,7 +261,7 @@ public class LogbookRoundReadingSubmitService {
                 deduplicated++;
             }
         }
-        List<LogbookReading> saved = readingRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
+        List<LogbookReading> saved = readingJdbcRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
         Map<UUID, EvidenceReviewView> reviews = reviewRepository.findByReadingIds(
                 saved.stream().map(LogbookReading::getId).toList());
         SubmitRoundReadingsResponse response = buildSubmitResponse(
@@ -283,7 +279,7 @@ public class LogbookRoundReadingSubmitService {
 
     private SubmitRoundReadingsResponse buildResponseFromExisting(
             String idempotencyKey, PreflightContext preflight, String actorId, SubmitRoundReadingsRequest request) {
-        List<LogbookReading> saved = readingRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
+        List<LogbookReading> saved = readingJdbcRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
         Map<UUID, EvidenceReviewView> reviews = reviewRepository.findByReadingIds(
                 saved.stream().map(LogbookReading::getId).toList());
         Instant recordedAt = saved.isEmpty() ? clock.instant() : saved.getFirst().getRecordedAt();
@@ -319,7 +315,7 @@ public class LogbookRoundReadingSubmitService {
                     HttpStatus.UNPROCESSABLE_ENTITY);
         }
         List<LogbookReading> existing =
-                readingRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
+                readingJdbcRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
         boolean conflict = existing.stream()
                 .anyMatch(r -> !r.getRecordedBy().equals(actorId) || !r.getEquipmentId().equals(equipment.getId()));
         if (conflict) {
@@ -379,7 +375,7 @@ public class LogbookRoundReadingSubmitService {
 
     private void assertIdempotencyActorMatch(String idempotencyKey, String actorId, UUID equipmentId) {
         List<LogbookReading> existing =
-                readingRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
+                readingJdbcRepository.findByIdempotencyKeyOrderByRecordedAtAsc(idempotencyKey);
         boolean conflict = existing.stream()
                 .anyMatch(r -> !r.getRecordedBy().equals(actorId) || !r.getEquipmentId().equals(equipmentId));
         if (conflict) {

@@ -1,83 +1,50 @@
 package com.factory.central.registry;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.util.Objects;
 import java.util.UUID;
 
-@Entity
-@Table(name = "tag_mappings")
 public class TagMapping {
 
-    @Id
-    @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "site_id", length = 64, nullable = false)
     private String siteId;
 
-    @Column(name = "line_id", length = 64, nullable = false)
     private String lineId;
 
-    @Column(name = "tag_code", length = 128, nullable = false)
     private String tagCode;
 
-    @Column(name = "description", nullable = false)
     private String description;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "protocol", length = 32, nullable = false)
     private Protocol protocol;
 
-    @Column(name = "endpoint_url", length = 512, nullable = false)
     private String endpointUrl;
 
-    @Column(name = "external_address", nullable = false)
     private String externalAddress;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "data_type", length = 32, nullable = false)
     private TagDataType dataType;
 
-    @Column(name = "unit", length = 32)
     private String unit;
 
-    @Column(name = "writable", nullable = false)
     private boolean writable;
 
-    @Column(name = "min_value")
     private Double minValue;
 
-    @Column(name = "max_value")
     private Double maxValue;
 
-    @Column(name = "deadband", nullable = false)
     private double deadband;
 
-    @Column(name = "warning_low")
     private Double warningLow;
 
-    @Column(name = "warning_high")
     private Double warningHigh;
 
-    @Column(name = "critical_low")
     private Double criticalLow;
 
-    @Column(name = "critical_high")
     private Double criticalHigh;
 
-    @Column(name = "interlock_rule_key", length = 128)
     private String interlockRuleKey;
 
-    @Column(name = "critical", nullable = false)
     private boolean critical;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "lifecycle", length = 32, nullable = false)
     private RegistryLifecycle lifecycle;
 
     protected TagMapping() {
@@ -168,6 +135,10 @@ public class TagMapping {
         this.interlockRuleKey = interlockRuleKey;
         this.critical = false;
         this.lifecycle = lifecycle == null ? RegistryLifecycle.ACTIVE : lifecycle;
+    }
+
+    void restoreCritical(boolean critical) {
+        this.critical = critical;
     }
 
     public static TagMapping create(UUID id, TagMappingRequest request) {

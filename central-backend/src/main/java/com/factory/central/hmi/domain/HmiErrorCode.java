@@ -26,4 +26,5 @@ public final class HmiErrorCode {
     public static final String NAVIGATE_TARGET_NOT_FOUND = "HMI_NAVIGATE_TARGET_NOT_FOUND";
     public static final String BACKGROUND_TOO_LARGE = "HMI_BACKGROUND_TOO_LARGE";
     public static final String BACKGROUND_UNSUPPORTED_MEDIA = "HMI_BACKGROUND_UNSUPPORTED_MEDIA";
+    public static final String QUERY_TIMEOUT = "QUERY_TIMEOUT";
 }

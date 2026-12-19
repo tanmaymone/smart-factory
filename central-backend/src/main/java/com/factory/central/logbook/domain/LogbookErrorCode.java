@@ -81,6 +81,8 @@ public final class LogbookErrorCode {
     public static final String ADHOC_NAME_MATCHES_CATALOG = "ADHOC_NAME_MATCHES_CATALOG";
     public static final String EVIDENCE_REQUIRED = "EVIDENCE_REQUIRED";
     public static final String EVIDENCE_REF_UNKNOWN = "EVIDENCE_REF_UNKNOWN";
+    public static final String EXPORT_BUSY = "EXPORT_BUSY";
+    public static final String QUERY_TIMEOUT = "QUERY_TIMEOUT";
 
     private LogbookErrorCode() {}
 }

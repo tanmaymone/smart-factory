@@ -97,9 +97,8 @@ public class StoreAndForwardQueue implements AutoCloseable {
         this.clock = clock == null ? Clock.systemUTC() : clock;
         try {
             Files.createDirectories(dbPath.getParent());
-            this.connection = DriverManager.getConnection("jdbc:sqlite:" + dbPath.toAbsolutePath());
+            this.connection = SqliteConnections.open(dbPath);
             try (Statement stmt = connection.createStatement()) {
-                stmt.execute("PRAGMA journal_mode=WAL");
                 stmt.execute(
                         """
                         CREATE TABLE IF NOT EXISTS outbound_queue (

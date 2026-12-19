@@ -1,5 +1,7 @@
 package com.factory.central.report.web;
 
+import com.factory.central.exportgate.ExportConcurrencyGate;
+import com.factory.central.exportgate.ExportPermit;
 import com.factory.central.report.service.AreaReportService;
 import com.factory.central.report.web.dto.ReportWebDtos.AreaReportPreviewResponse;
 import com.factory.central.report.web.dto.ReportWebDtos.AreaReportRequest;
@@ -21,9 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AreaReportController {
 
     private final AreaReportService areaReportService;
+    private final ExportConcurrencyGate exportGate;
 
-    public AreaReportController(AreaReportService areaReportService) {
+    public AreaReportController(AreaReportService areaReportService, ExportConcurrencyGate exportGate) {
         this.areaReportService = areaReportService;
+        this.exportGate = exportGate;
     }
 
     @GetMapping("/areas")
@@ -33,22 +37,26 @@ public class AreaReportController {
 
     @PostMapping("/area-reports/preview")
     public AreaReportPreviewResponse preview(@Valid @RequestBody AreaReportRequest request) {
-        return areaReportService.preview(request);
+        try (ExportPermit ignored = exportGate.acquireOrThrow()) {
+            return areaReportService.preview(request);
+        }
     }
 
     @PostMapping("/area-reports/download")
     public void download(@Valid @RequestBody AreaReportRequest request, HttpServletResponse response) throws Exception {
-        String filename = areaReportService.downloadFilename(request);
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"");
-        MediaType type =
-                switch (request.format()) {
-                    case PDF -> MediaType.APPLICATION_PDF;
-                    case XLSX -> MediaType.parseMediaType(
-                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-                    case CSV -> MediaType.parseMediaType("text/csv; charset=utf-8");
-                };
-        response.setContentType(type.toString());
-        areaReportService.download(request, response.getOutputStream());
-        response.flushBuffer();
+        try (ExportPermit ignored = exportGate.acquireOrThrow()) {
+            String filename = areaReportService.downloadFilename(request);
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"");
+            MediaType type =
+                    switch (request.format()) {
+                        case PDF -> MediaType.APPLICATION_PDF;
+                        case XLSX -> MediaType.parseMediaType(
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                        case CSV -> MediaType.parseMediaType("text/csv; charset=utf-8");
+                    };
+            response.setContentType(type.toString());
+            areaReportService.download(request, response.getOutputStream());
+            response.flushBuffer();
+        }
     }
 }

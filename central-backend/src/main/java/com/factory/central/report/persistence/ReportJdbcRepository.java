@@ -24,8 +24,7 @@ public class ReportJdbcRepository {
     }
 
     public void enableScopeDelete() {
-        RowCallbackHandler ignore = rs -> {};
-        jdbc.query("SELECT set_config('smartfactory.report_scope_delete', 'on', true)", Map.of(), ignore);
+        TransactionLocalGuc.setLocalFlag(jdbc, "smartfactory.report_scope_delete", "on");
     }
 
     public Optional<SiteBrandingRow> findBranding(String siteId) {

@@ -4,6 +4,7 @@
             "registry",
             "access",
             "ingestion :: telemetry-read",
-            "logbook :: area-report-read"
+            "logbook :: area-report-read",
+            "exportgate"
         })
 package com.factory.central.report;

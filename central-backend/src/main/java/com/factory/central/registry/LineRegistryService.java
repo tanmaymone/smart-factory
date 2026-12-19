@@ -2,6 +2,7 @@ package com.factory.central.registry;
 
 import com.factory.central.access.ActorContext;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,17 +45,20 @@ public class LineRegistryService {
         String lineCode = request.lineCode().trim();
         requireSite(siteCode);
         LineId id = new LineId(siteCode, lineCode);
-        return lineRepository
-                .findById(id)
-                .map(existing -> new LineCreateResult(LineResponse.from(existing), false))
-                .orElseGet(() -> {
-                    RegistryLifecycle lifecycle =
-                            request.lifecycle() == null ? RegistryLifecycle.DRAFT : request.lifecycle();
-                    Line saved = lineRepository.save(
-                            new Line(siteCode, lineCode, request.name().trim(), lifecycle));
-                    revisionService.bump(saved.getSiteId());
-                    return new LineCreateResult(LineResponse.from(saved), true);
-                });
+        Optional<Line> existing = lineRepository.findById(id);
+        if (existing.isPresent()) {
+            return new LineCreateResult(LineResponse.from(existing.get()), false);
+        }
+        RegistryLifecycle lifecycle =
+                request.lifecycle() == null ? RegistryLifecycle.DRAFT : request.lifecycle();
+        Line candidate = new Line(siteCode, lineCode, request.name().trim(), lifecycle);
+        int inserted = lineRepository.insertIgnore(candidate);
+        Line persisted = lineRepository.findById(id).orElseThrow();
+        if (inserted == 1) {
+            revisionService.bump(persisted.getSiteId());
+            return new LineCreateResult(LineResponse.from(persisted), true);
+        }
+        return new LineCreateResult(LineResponse.from(persisted), false);
     }
 
     @Transactional
@@ -64,7 +68,13 @@ public class LineRegistryService {
         RegistryLifecycle nextLifecycle =
                 request.lifecycle() == null ? existing.getLifecycle() : request.lifecycle();
         existing.apply(request.name().trim(), nextLifecycle);
-        Line saved = lineRepository.save(existing);
+        if (lineRepository.update(existing) != 1) {
+            throw new RegistryException(
+                    RegistryErrorCode.LINE_NOT_FOUND,
+                    "Line not found: " + siteCode.trim() + "/" + lineCode.trim(),
+                    HttpStatus.NOT_FOUND);
+        }
+        Line saved = existing;
         revisionService.bump(saved.getSiteId());
         if (saved.getLifecycle() == RegistryLifecycle.ARCHIVED) {
             livenessService.evictScope(saved.getSiteId(), saved.getLineId());

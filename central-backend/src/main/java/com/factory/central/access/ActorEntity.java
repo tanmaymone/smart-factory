@@ -1,41 +1,23 @@
 package com.factory.central.access;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.Instant;
 
-@Entity
-@Table(name = "actors")
 public class ActorEntity {
 
-    @Id
-    @Column(name = "actor_id", nullable = false, length = 255)
     private String actorId;
 
-    @Column(name = "display_name", nullable = false, length = 255)
     private String displayName;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 32)
     private ActorRole role;
 
-    @Column(name = "password_hash", length = 100)
     private String passwordHash;
 
-    @Column(name = "enabled", nullable = false)
     private boolean enabled = true;
 
-    @Column(name = "bootstrap", nullable = false)
     private boolean bootstrap = false;
 
-    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     protected ActorEntity() {}
@@ -47,6 +29,27 @@ public class ActorEntity {
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    public static ActorEntity loaded(
+            String actorId,
+            String displayName,
+            ActorRole role,
+            String passwordHash,
+            boolean enabled,
+            boolean bootstrap,
+            Instant createdAt,
+            Instant updatedAt) {
+        ActorEntity entity = new ActorEntity();
+        entity.actorId = actorId;
+        entity.displayName = displayName;
+        entity.role = role;
+        entity.passwordHash = passwordHash;
+        entity.enabled = enabled;
+        entity.bootstrap = bootstrap;
+        entity.createdAt = createdAt;
+        entity.updatedAt = updatedAt;
+        return entity;
     }
 
     public String getActorId() {

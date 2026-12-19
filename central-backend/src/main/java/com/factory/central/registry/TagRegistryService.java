@@ -39,7 +39,7 @@ public class TagRegistryService {
         requireLine(request.siteId(), request.lineId());
         requireUniqueTagCode(request.siteId(), request.lineId(), request.tagCode(), null);
         TagBoundsValidator.validate(request);
-        TagMapping saved = tagMappingRepository.save(TagMapping.create(UUID.randomUUID(), request));
+        TagMapping saved = tagMappingRepository.insert(TagMapping.create(UUID.randomUUID(), request));
         revisionService.bump(saved.getSiteId());
         return TagMappingResponse.from(saved);
     }
@@ -78,7 +78,13 @@ public class TagRegistryService {
         String previousCode = existing.getTagCode();
         TagMapping edgeBefore = existing.copyEdgeManifestSnapshot();
         existing.apply(request);
-        TagMapping saved = tagMappingRepository.save(existing);
+        if (tagMappingRepository.update(existing) != 1) {
+            throw new RegistryException(
+                    RegistryErrorCode.TAG_NOT_FOUND,
+                    "Tag mapping not found: " + id,
+                    HttpStatus.NOT_FOUND);
+        }
+        TagMapping saved = existing;
         if (!edgeBefore.edgeManifestFieldsEqual(saved)) {
             revisionService.bump(saved.getSiteId());
         }
@@ -101,7 +107,7 @@ public class TagRegistryService {
                         RegistryErrorCode.TAG_NOT_FOUND,
                         "Tag mapping not found: " + id,
                         HttpStatus.NOT_FOUND));
-        tagMappingRepository.delete(existing);
+        tagMappingRepository.deleteById(existing.getId());
         revisionService.bump(existing.getSiteId());
         livenessService.removeCacheEntry(existing.getSiteId(), existing.getLineId(), existing.getTagCode());
     }

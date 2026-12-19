@@ -13,7 +13,6 @@ import com.factory.central.logbook.persistence.LogbookCorrectionJdbcRepository;
 import com.factory.central.logbook.persistence.LogbookEquipmentRepository;
 import com.factory.central.logbook.persistence.LogbookParameterRepository;
 import com.factory.central.logbook.persistence.LogbookReadingJdbcRepository;
-import com.factory.central.logbook.persistence.LogbookReadingRepository;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingHistoryPageResponse;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesResponse;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesStatsBucket;
@@ -42,7 +41,6 @@ public class LogbookReadingService {
 
     private final LogbookEquipmentRepository equipmentRepository;
     private final LogbookParameterRepository parameterRepository;
-    private final LogbookReadingRepository readingRepository;
     private final LogbookReadingJdbcRepository readingJdbcRepository;
     private final LogbookCorrectionJdbcRepository correctionJdbcRepository;
     private final LogbookEvidenceService evidenceService;
@@ -53,7 +51,6 @@ public class LogbookReadingService {
     public LogbookReadingService(
             LogbookEquipmentRepository equipmentRepository,
             LogbookParameterRepository parameterRepository,
-            LogbookReadingRepository readingRepository,
             LogbookReadingJdbcRepository readingJdbcRepository,
             LogbookCorrectionJdbcRepository correctionJdbcRepository,
             LogbookEvidenceService evidenceService,
@@ -62,7 +59,6 @@ public class LogbookReadingService {
             TransactionTemplate transactionTemplate) {
         this.equipmentRepository = equipmentRepository;
         this.parameterRepository = parameterRepository;
-        this.readingRepository = readingRepository;
         this.readingJdbcRepository = readingJdbcRepository;
         this.correctionJdbcRepository = correctionJdbcRepository;
         this.evidenceService = evidenceService;
@@ -90,7 +86,7 @@ public class LogbookReadingService {
     }
 
     private String resolveEvidenceObjectKey(UUID readingId) {
-        Optional<LogbookReading> reading = readingRepository.findById(readingId);
+        Optional<LogbookReading> reading = readingJdbcRepository.findById(readingId);
         if (reading.isPresent()) {
             String key = reading.get().getEvidenceObjectKey();
             if (key != null && !key.isBlank()) {

@@ -34,6 +34,7 @@ public final class BatchAiErrorCode {
     public static final String AI_PROVIDER_TIMEOUT = "AI_PROVIDER_TIMEOUT";
     public static final String AI_PROVIDER_UNAVAILABLE = "AI_PROVIDER_UNAVAILABLE";
     public static final String AI_PROVIDER_INVALID_RESPONSE = "AI_PROVIDER_INVALID_RESPONSE";
+    public static final String QUERY_TIMEOUT = "QUERY_TIMEOUT";
 
     private BatchAiErrorCode() {}
 }

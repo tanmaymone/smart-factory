@@ -49,7 +49,7 @@ public class ShiftTelemetryReadService implements ShiftTelemetryReadPort {
             String siteId, String lineId, Instant from, Instant toExclusive, int maxTags) {
         int cap = Math.max(1, maxTags);
         return readOnlyTx.execute(status -> {
-            jdbc.getJdbcTemplate().execute("SELECT set_config('statement_timeout', '" + QUERY_TIMEOUT_MS + "ms', true)");
+            TransactionLocalGuc.setStatementTimeoutMs(jdbc.getJdbcTemplate(), QUERY_TIMEOUT_MS);
             String sql =
                     """
                     SELECT tag_code,
@@ -97,7 +97,7 @@ public class ShiftTelemetryReadService implements ShiftTelemetryReadPort {
             return List.of();
         }
         return readOnlyTx.execute(status -> {
-            jdbc.getJdbcTemplate().execute("SELECT set_config('statement_timeout', '" + QUERY_TIMEOUT_MS + "ms', true)");
+            TransactionLocalGuc.setStatementTimeoutMs(jdbc.getJdbcTemplate(), QUERY_TIMEOUT_MS);
             List<NearestGoodSample> out = new ArrayList<>();
             for (TagTimestampKey key : lookups) {
                 if (key.tagCode() == null || key.tagCode().isBlank() || key.recordedAt() == null) {

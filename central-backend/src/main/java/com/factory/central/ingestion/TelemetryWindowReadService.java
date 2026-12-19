@@ -45,7 +45,7 @@ public class TelemetryWindowReadService implements TelemetryWindowReadPort {
         if (tagCodes == null || tagCodes.isEmpty()) {
             return;
         }
-        jdbc.getJdbcTemplate().execute("SELECT set_config('statement_timeout', '" + queryTimeoutMs + "ms', true)");
+        TransactionLocalGuc.setStatementTimeoutMs(jdbc.getJdbcTemplate(), queryTimeoutMs);
         String endOp = endInclusive ? "<=" : "<";
         String sql =
                 """
@@ -106,7 +106,7 @@ public class TelemetryWindowReadService implements TelemetryWindowReadPort {
         if (tagCodes == null || tagCodes.isEmpty() || maxSamples < 1) {
             return new BoundedTelemetryBatch(List.of(), false, 0);
         }
-        jdbc.getJdbcTemplate().execute("SELECT set_config('statement_timeout', '" + queryTimeoutMs + "ms', true)");
+        TransactionLocalGuc.setStatementTimeoutMs(jdbc.getJdbcTemplate(), queryTimeoutMs);
         String endOp = endInclusive ? "<=" : "<";
         int limit = maxSamples + 1;
         String sql =
@@ -157,7 +157,7 @@ public class TelemetryWindowReadService implements TelemetryWindowReadPort {
         if (tagCodes == null || tagCodes.isEmpty()) {
             return List.of();
         }
-        jdbc.getJdbcTemplate().execute("SELECT set_config('statement_timeout', '" + queryTimeoutMs + "ms', true)");
+        TransactionLocalGuc.setStatementTimeoutMs(jdbc.getJdbcTemplate(), queryTimeoutMs);
         String numericFinite =
                 "numeric_value IS NOT NULL AND numeric_value <> 'NaN'::double precision"
                         + " AND numeric_value <> 'Infinity'::double precision"

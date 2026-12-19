@@ -13,7 +13,7 @@ import com.factory.central.logbook.excel.CatalogXlsxWriter;
 import com.factory.central.logbook.persistence.LogbookAreaRepository;
 import com.factory.central.logbook.persistence.LogbookEquipmentRepository;
 import com.factory.central.logbook.persistence.LogbookParameterRepository;
-import com.factory.central.logbook.persistence.LogbookReadingRepository;
+import com.factory.central.logbook.persistence.LogbookReadingJdbcRepository;
 import com.factory.central.logbook.web.dto.LogbookDtos;
 import com.factory.central.logbook.web.dto.LogbookDtos.CatalogImportResponse;
 import com.factory.central.logbook.web.dto.LogbookDtos.EquipmentByQrResponse;
@@ -50,7 +50,7 @@ public class LogbookCatalogService {
     private final LogbookAreaRepository areaRepository;
     private final LogbookEquipmentRepository equipmentRepository;
     private final LogbookParameterRepository parameterRepository;
-    private final LogbookReadingRepository readingRepository;
+    private final LogbookReadingJdbcRepository readingRepository;
     private final RegistryScopeLookup scopeLookup;
     private final RegistryLivenessService livenessService;
     private final CatalogXlsxParser catalogParser;
@@ -66,7 +66,7 @@ public class LogbookCatalogService {
             LogbookAreaRepository areaRepository,
             LogbookEquipmentRepository equipmentRepository,
             LogbookParameterRepository parameterRepository,
-            LogbookReadingRepository readingRepository,
+            LogbookReadingJdbcRepository readingRepository,
             RegistryScopeLookup scopeLookup,
             RegistryLivenessService livenessService,
             CatalogXlsxParser catalogParser,
@@ -190,58 +190,39 @@ public class LogbookCatalogService {
         int parametersCreated = 0;
         int parametersUpdated = 0;
         for (CatalogXlsxRow row : rows) {
-            Optional<LogbookArea> existingArea =
-                    areaRepository.findBySiteIdAndLineIdAndName(normalizedSite, normalizedLine, row.area().trim());
-            LogbookArea area;
-            if (existingArea.isPresent()) {
-                area = existingArea.get();
-            } else {
-                area = areaRepository.save(new LogbookArea(
-                        idGenerator.newId(), normalizedSite, normalizedLine, row.area().trim(), now));
+            UUID areaId = idGenerator.newId();
+            LogbookArea area = areaRepository.upsert(new LogbookArea(
+                    areaId, normalizedSite, normalizedLine, row.area().trim(), now));
+            if (area.getId().equals(areaId)) {
                 areasCreated++;
             }
-            Optional<LogbookEquipment> existingEquipment = equipmentRepository.findBySiteIdAndLineIdAndBusinessId(
-                    normalizedSite, normalizedLine, row.equipmentId().trim());
-            LogbookEquipment equipment;
-            if (existingEquipment.isPresent()) {
-                equipment = existingEquipment.get();
-                equipment.setAreaId(area.getId());
-                equipment.touch(now);
-                equipmentRepository.save(equipment);
-                equipmentUpdated++;
-            } else {
-                equipment = new LogbookEquipment(
-                        idGenerator.newId(),
-                        normalizedSite,
-                        normalizedLine,
-                        area.getId(),
-                        row.equipmentId().trim(),
-                        UuidCreator.getTimeOrderedEpoch(),
-                        now);
-                equipmentRepository.save(equipment);
+            UUID equipmentId = idGenerator.newId();
+            LogbookEquipment equipment = equipmentRepository.upsert(new LogbookEquipment(
+                    equipmentId,
+                    normalizedSite,
+                    normalizedLine,
+                    area.getId(),
+                    row.equipmentId().trim(),
+                    UuidCreator.getTimeOrderedEpoch(),
+                    now));
+            if (equipment.getId().equals(equipmentId)) {
                 equipmentCreated++;
-            }
-            Optional<LogbookParameter> existingParam =
-                    parameterRepository.findByEquipmentIdAndName(equipment.getId(), row.parameter().trim());
-            if (existingParam.isPresent()) {
-                LogbookParameter param = existingParam.get();
-                param.setUnit(blankToNull(row.unit()));
-                param.setMinValue(row.minValue());
-                param.setMaxValue(row.maxValue());
-                param.touch(now);
-                parameterRepository.save(param);
-                parametersUpdated++;
             } else {
-                LogbookParameter param = new LogbookParameter(
-                        idGenerator.newId(),
-                        equipment.getId(),
-                        row.parameter().trim(),
-                        blankToNull(row.unit()),
-                        row.minValue(),
-                        row.maxValue(),
-                        now);
-                parameterRepository.save(param);
+                equipmentUpdated++;
+            }
+            UUID parameterId = idGenerator.newId();
+            LogbookParameter param = parameterRepository.upsertImport(new LogbookParameter(
+                    parameterId,
+                    equipment.getId(),
+                    row.parameter().trim(),
+                    blankToNull(row.unit()),
+                    row.minValue(),
+                    row.maxValue(),
+                    now));
+            if (param.getId().equals(parameterId)) {
                 parametersCreated++;
+            } else {
+                parametersUpdated++;
             }
         }
         CatalogImportResponse response = new CatalogImportResponse(
@@ -353,7 +334,13 @@ public class LogbookCatalogService {
             applyLinkedTag(parameter, equipment, tagId);
         }
         parameter.touch(clock.instant());
-        LogbookParameter saved = parameterRepository.save(parameter);
+        if (parameterRepository.update(parameter) != 1) {
+            throw new LogbookException(
+                    LogbookErrorCode.PARAMETER_NOT_FOUND,
+                    "Logbook parameter not found",
+                    HttpStatus.NOT_FOUND);
+        }
+        LogbookParameter saved = parameter;
         auditService.recordCurrentActor(
                 "parameter",
                 "UPDATED",
@@ -378,11 +365,11 @@ public class LogbookCatalogService {
         if (readingRepository.existsByEquipmentId(equipmentId)) {
             equipment.setActive(false);
             equipment.touch(clock.instant());
-            equipmentRepository.save(equipment);
+            equipmentRepository.update(equipment);
             for (LogbookParameter param : parameterRepository.findByEquipmentIdOrderByNameAsc(equipmentId)) {
                 param.setActive(false);
                 param.touch(clock.instant());
-                parameterRepository.save(param);
+                parameterRepository.update(param);
             }
             auditService.recordCurrentActor(
                     "equipment",
@@ -420,7 +407,7 @@ public class LogbookCatalogService {
         if (readingRepository.existsByParameterId(parameterId)) {
             parameter.setActive(false);
             parameter.touch(clock.instant());
-            parameterRepository.save(parameter);
+            parameterRepository.update(parameter);
             auditService.recordCurrentActor(
                     "parameter",
                     "DEACTIVATED",

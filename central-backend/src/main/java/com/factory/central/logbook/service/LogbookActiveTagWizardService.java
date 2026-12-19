@@ -26,7 +26,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -137,30 +136,19 @@ public class LogbookActiveTagWizardService {
                     throw LogbookCatalogService.discrepancyDeltaError();
                 }
             }
-            Optional<LogbookParameter> existing = parameterRepository.findByEquipmentIdAndName(equipment.getId(), paramName);
-            LogbookParameter param;
-            if (existing.isPresent()) {
-                param = existing.get();
-                param.setUnit(blankToNull(unit));
-                param.setMinValue(min);
-                param.setMaxValue(max);
-                if (item.discrepancyDelta() != null) {
-                    param.setDiscrepancyDelta(item.discrepancyDelta());
-                }
-                catalogService.applyLinkedTag(param, equipment, item.tagId());
-                param.setActive(true);
-                param.touch(now);
-                parameterRepository.save(param);
-                updated++;
-            } else {
-                param = new LogbookParameter(
-                        idGenerator.newId(), equipment.getId(), paramName, blankToNull(unit), min, max, now);
-                if (item.discrepancyDelta() != null) {
-                    param.setDiscrepancyDelta(item.discrepancyDelta());
-                }
-                catalogService.applyLinkedTag(param, equipment, item.tagId());
-                parameterRepository.save(param);
+            UUID parameterId = idGenerator.newId();
+            LogbookParameter param = new LogbookParameter(
+                    parameterId, equipment.getId(), paramName, blankToNull(unit), min, max, now);
+            if (item.discrepancyDelta() != null) {
+                param.setDiscrepancyDelta(item.discrepancyDelta());
+            }
+            catalogService.applyLinkedTag(param, equipment, item.tagId());
+            param.setActive(true);
+            LogbookParameter persisted = parameterRepository.upsertFromActiveTags(param);
+            if (persisted.getId().equals(parameterId)) {
                 created++;
+            } else {
+                updated++;
             }
         }
         List<LogbookParameter> savedParams =
@@ -214,38 +202,31 @@ public class LogbookActiveTagWizardService {
                 LogbookArea area = upsertArea(siteId, lineId, request.areaName().trim(), now);
                 equipment.setAreaId(area.getId());
                 equipment.touch(now);
-                equipmentRepository.save(equipment);
+                equipmentRepository.update(equipment);
             }
             return new EquipmentResolve(equipment, false);
         }
         String businessId = request.equipmentBusinessId().trim();
-        Optional<LogbookEquipment> existing =
-                equipmentRepository.findBySiteIdAndLineIdAndBusinessId(siteId, lineId, businessId);
         UUID areaId = null;
         if (request.areaName() != null && !request.areaName().isBlank()) {
             areaId = upsertArea(siteId, lineId, request.areaName().trim(), now).getId();
         }
-        if (existing.isPresent()) {
-            LogbookEquipment equipment = existing.get();
-            if (areaId != null) {
-                equipment.setAreaId(areaId);
-                equipment.touch(now);
-                equipmentRepository.save(equipment);
-            }
-            return new EquipmentResolve(equipment, false);
+        UUID equipmentId = idGenerator.newId();
+        LogbookEquipment upserted = equipmentRepository.upsert(new LogbookEquipment(
+                equipmentId, siteId, lineId, areaId, businessId, UuidCreator.getTimeOrderedEpoch(), now));
+        boolean created = upserted.getId().equals(equipmentId);
+        if (!created && areaId != null && (upserted.getAreaId() == null || !areaId.equals(upserted.getAreaId()))) {
+            upserted.setAreaId(areaId);
+            upserted.touch(now);
+            equipmentRepository.update(upserted);
         }
-        LogbookEquipment created = new LogbookEquipment(
-                idGenerator.newId(), siteId, lineId, areaId, businessId, UuidCreator.getTimeOrderedEpoch(), now);
-        equipmentRepository.save(created);
-        return new EquipmentResolve(created, true);
+        return new EquipmentResolve(upserted, created);
     }
 
     private record EquipmentResolve(LogbookEquipment equipment, boolean created) {}
 
     private LogbookArea upsertArea(String siteId, String lineId, String areaName, Instant now) {
-        return areaRepository
-                .findBySiteIdAndLineIdAndName(siteId, lineId, areaName)
-                .orElseGet(() -> areaRepository.save(new LogbookArea(idGenerator.newId(), siteId, lineId, areaName, now)));
+        return areaRepository.upsert(new LogbookArea(idGenerator.newId(), siteId, lineId, areaName, now));
     }
 
     private Map<UUID, Long> loadLinkedCounts(String siteId, String lineId) {

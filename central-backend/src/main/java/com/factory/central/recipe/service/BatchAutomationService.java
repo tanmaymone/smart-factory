@@ -1,7 +1,7 @@
 package com.factory.central.recipe.service;
 
 import com.factory.central.command.CommandAuditLog;
-import com.factory.central.command.CommandAuditLogRepository;
+import com.factory.central.command.CommandAuditJdbcRepository;
 import com.factory.central.command.CommandOriginType;
 import com.factory.central.recipe.RecipeProperties;
 import com.factory.central.recipe.domain.BatchRun;
@@ -27,7 +27,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +39,7 @@ public class BatchAutomationService {
     private final BatchRunJdbcRepository batchRepository;
     private final AutomationPolicyService automationPolicyService;
     private final AutoCommandCircuitBreaker circuitBreaker;
-    private final CommandAuditLogRepository auditRepository;
+    private final CommandAuditJdbcRepository auditRepository;
     private final RecipeProperties properties;
     private final RecipeJdbcRepository recipeRepository;
     private final EdgeHealthCache edgeHealthCache;
@@ -51,7 +50,7 @@ public class BatchAutomationService {
             BatchRunJdbcRepository batchRepository,
             AutomationPolicyService automationPolicyService,
             AutoCommandCircuitBreaker circuitBreaker,
-            CommandAuditLogRepository auditRepository,
+            CommandAuditJdbcRepository auditRepository,
             RecipeProperties properties,
             RecipeJdbcRepository recipeRepository,
             EdgeHealthCache edgeHealthCache,
@@ -195,7 +194,8 @@ public class BatchAutomationService {
                 null,
                 Instant.EPOCH,
                 Instant.now().plusSeconds(60),
-                PageRequest.of(0, 1));
+                1,
+                0);
         return rows.isEmpty() ? null : rows.getFirst().getCreatedAt();
     }
 

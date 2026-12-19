@@ -1,5 +1,8 @@
 package com.factory.central.logbook;
 
+import com.factory.central.support.JdbcUrls;
+import com.factory.central.support.TimescaleImages;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.f4b6a3.uuid.UuidCreator;
@@ -25,7 +28,7 @@ class LogbookV20MigrationUpgradeIT {
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-                    DockerImageName.parse("timescale/timescaledb:latest-pg16")
+                    TimescaleImages.DOCKER_IMAGE
                             .asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("smart_factory")
             .withUsername("smartfactory")
@@ -33,7 +36,7 @@ class LogbookV20MigrationUpgradeIT {
 
     @Test
     void v20MigratesPopulatedLogbookReadingAndCorrectionTables() {
-        String url = postgres.getJdbcUrl();
+        String url = JdbcUrls.forTestDataSource(postgres.getJdbcUrl());
         String user = postgres.getUsername();
         String password = postgres.getPassword();
 

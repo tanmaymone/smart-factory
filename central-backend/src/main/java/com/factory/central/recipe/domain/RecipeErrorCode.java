@@ -65,6 +65,7 @@ public final class RecipeErrorCode {
     public static final String QUICK_RULE_TARGET_NOT_WRITABLE = "QUICK_RULE_TARGET_NOT_WRITABLE";
     public static final String QUICK_RULE_CODE_TAKEN = "QUICK_RULE_CODE_TAKEN";
     public static final String QUICK_RULE_DRAFT_PENDING = "QUICK_RULE_DRAFT_PENDING";
+    public static final String QUERY_TIMEOUT = "QUERY_TIMEOUT";
 
     private RecipeErrorCode() {}
 }

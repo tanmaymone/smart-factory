@@ -26,7 +26,6 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,7 +43,7 @@ public class CommandService {
     private final RegistryLivenessService livenessService;
     private final InterlockEvaluator interlockEvaluator;
     private final CommandAuditWriter auditWriter;
-    private final CommandAuditLogRepository auditLogRepository;
+    private final CommandAuditJdbcRepository auditLogRepository;
     private final CommandRejectionRecorder rejectionRecorder;
     private final MqttPublisher mqttPublisher;
     private final CommandStreamSink commandStreamSink;
@@ -65,7 +64,7 @@ public class CommandService {
             RegistryLivenessService livenessService,
             InterlockEvaluator interlockEvaluator,
             CommandAuditWriter auditWriter,
-            CommandAuditLogRepository auditLogRepository,
+            CommandAuditJdbcRepository auditLogRepository,
             CommandRejectionRecorder rejectionRecorder,
             MqttPublisher mqttPublisher,
             CommandStreamSink commandStreamSink,
@@ -358,7 +357,8 @@ public class CommandService {
                         requestedByPattern,
                         createdFromBound,
                         createdToBound,
-                        PageRequest.of(pageIndex, pageSize))
+                        pageSize,
+                        pageIndex * pageSize)
                 .stream()
                 .map(CommandAuditResponse::from)
                 .toList();

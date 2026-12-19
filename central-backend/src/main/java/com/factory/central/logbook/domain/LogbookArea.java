@@ -1,33 +1,20 @@
 package com.factory.central.logbook.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "logbook_area")
 public class LogbookArea {
 
-    @Id
-    @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "site_id", length = 64, nullable = false)
     private String siteId;
 
-    @Column(name = "line_id", length = 64, nullable = false)
     private String lineId;
 
-    @Column(name = "name", length = 128, nullable = false)
     private String name;
 
-    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     protected LogbookArea() {}
@@ -39,6 +26,18 @@ public class LogbookArea {
         this.name = name;
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    public static LogbookArea loaded(
+            UUID id, String siteId, String lineId, String name, Instant createdAt, Instant updatedAt) {
+        LogbookArea area = new LogbookArea();
+        area.id = id;
+        area.siteId = siteId;
+        area.lineId = lineId;
+        area.name = name;
+        area.createdAt = createdAt;
+        area.updatedAt = updatedAt;
+        return area;
     }
 
     public void touch(Instant now) {
@@ -64,5 +63,13 @@ public class LogbookArea {
 
     public String getName() {
         return name;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 }

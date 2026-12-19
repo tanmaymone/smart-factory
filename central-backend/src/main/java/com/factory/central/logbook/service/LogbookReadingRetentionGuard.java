@@ -1,15 +1,15 @@
 package com.factory.central.logbook.service;
 
-import com.factory.central.logbook.persistence.LogbookReadingRepository;
+import com.factory.central.logbook.persistence.LogbookReadingJdbcRepository;
 import com.factory.central.registry.LogbookRetentionGuard;
 import org.springframework.stereotype.Component;
 
 @Component
 public class LogbookReadingRetentionGuard implements LogbookRetentionGuard {
 
-    private final LogbookReadingRepository readingRepository;
+    private final LogbookReadingJdbcRepository readingRepository;
 
-    public LogbookReadingRetentionGuard(LogbookReadingRepository readingRepository) {
+    public LogbookReadingRetentionGuard(LogbookReadingJdbcRepository readingRepository) {
         this.readingRepository = readingRepository;
     }
 

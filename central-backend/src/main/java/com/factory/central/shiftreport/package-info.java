@@ -7,6 +7,7 @@
             "ingestion :: telemetry-read",
             "command :: audit-read",
             "logbook :: shift-read",
-            "recipe :: shift-read"
+            "recipe :: shift-read",
+            "exportgate"
         })
 package com.factory.central.shiftreport;

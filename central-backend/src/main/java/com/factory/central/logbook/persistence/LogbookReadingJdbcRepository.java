@@ -1,5 +1,6 @@
 package com.factory.central.logbook.persistence;
 
+import com.factory.central.logbook.domain.LogbookReading;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.EvidenceReviewView;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingHistoryPageResponse.ReadingHistoryItem;
 import com.factory.central.logbook.web.dto.LogbookReadingDtos.ReadingSeriesStatsBucket;
@@ -10,8 +11,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -77,6 +80,69 @@ public class LogbookReadingJdbcRepository {
                 .addValue("evidenceObjectKey", evidenceObjectKey)
                 .addValue("idempotencyKey", idempotencyKey);
         return jdbcTemplate.update(sql, params) == 1;
+    }
+
+    public Optional<LogbookReading> findById(UUID id) {
+        List<LogbookReading> rows = jdbcTemplate.query(
+                """
+                SELECT id, site_id, line_id, equipment_id, parameter_id, adhoc_name, adhoc_unit,
+                       value_text, value_numeric, recorded_by, recorded_at, client_captured_at,
+                       evidence_object_key, updated_by, idempotency_key
+                  FROM logbook_reading
+                 WHERE id = :id
+                """,
+                Map.of("id", id),
+                this::mapReading);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    public boolean existsByEquipmentId(UUID equipmentId) {
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM logbook_reading WHERE equipment_id = :equipmentId)",
+                Map.of("equipmentId", equipmentId),
+                Boolean.class);
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public boolean existsByParameterId(UUID parameterId) {
+        Boolean exists = jdbcTemplate.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM logbook_reading WHERE parameter_id = :parameterId)",
+                Map.of("parameterId", parameterId),
+                Boolean.class);
+        return Boolean.TRUE.equals(exists);
+    }
+
+    public long countBySiteId(String siteId) {
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM logbook_reading WHERE site_id = :siteId",
+                Map.of("siteId", siteId),
+                Long.class);
+        return count == null ? 0L : count;
+    }
+
+    public long countBySiteIdAndLineId(String siteId, String lineId) {
+        Long count = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*) FROM logbook_reading
+                 WHERE site_id = :siteId AND line_id = :lineId
+                """,
+                Map.of("siteId", siteId, "lineId", lineId),
+                Long.class);
+        return count == null ? 0L : count;
+    }
+
+    public List<LogbookReading> findByIdempotencyKeyOrderByRecordedAtAsc(String idempotencyKey) {
+        return jdbcTemplate.query(
+                """
+                SELECT id, site_id, line_id, equipment_id, parameter_id, adhoc_name, adhoc_unit,
+                       value_text, value_numeric, recorded_by, recorded_at, client_captured_at,
+                       evidence_object_key, updated_by, idempotency_key
+                  FROM logbook_reading
+                 WHERE idempotency_key = :idempotencyKey
+                 ORDER BY recorded_at ASC
+                """,
+                Map.of("idempotencyKey", idempotencyKey),
+                this::mapReading);
     }
 
     public long countHistory(
@@ -227,6 +293,30 @@ public class LogbookReadingJdbcRepository {
                         toDouble(rs.getObject("max_val")),
                         toDouble(rs.getObject("avg_val")),
                         toDouble(rs.getObject("std_dev"))));
+    }
+
+    private LogbookReading mapReading(ResultSet rs, int rowNum) throws SQLException {
+        return LogbookReading.loaded(
+                rs.getObject("id", UUID.class),
+                rs.getString("site_id"),
+                rs.getString("line_id"),
+                rs.getObject("equipment_id", UUID.class),
+                rs.getObject("parameter_id", UUID.class),
+                rs.getString("adhoc_name"),
+                rs.getString("adhoc_unit"),
+                rs.getString("value_text"),
+                (Double) rs.getObject("value_numeric"),
+                rs.getString("recorded_by"),
+                instant(rs, "recorded_at"),
+                instant(rs, "client_captured_at"),
+                rs.getString("evidence_object_key"),
+                rs.getString("updated_by"),
+                rs.getString("idempotency_key"));
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        OffsetDateTime value = rs.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
     }
 
     private static Double toDouble(Object value) {

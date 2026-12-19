@@ -10,6 +10,8 @@ public final class IngestionErrorCode {
     public static final String TOPIC_PAYLOAD_MISMATCH = "TOPIC_PAYLOAD_MISMATCH";
     public static final String INGEST_BUFFER_FULL = "INGEST_BUFFER_FULL";
     public static final String INVALID_PARAMETER = "INVALID_PARAMETER";
+    public static final String EXPORT_BUSY = "EXPORT_BUSY";
+    public static final String QUERY_TIMEOUT = "QUERY_TIMEOUT";
 
     private IngestionErrorCode() {}
 }

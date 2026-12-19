@@ -1,54 +1,34 @@
 package com.factory.central.access.biometric.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "logbook_credential_enrollment_tokens")
 public class BiometricEnrollmentToken {
 
-    @Id
-    @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "actor_id", length = 255, nullable = false)
     private String actorId;
 
-    @Column(name = "token_hash", length = 64, nullable = false)
     private String tokenHash;
 
-    @Column(name = "token_prefix", length = 32, nullable = false)
     private String tokenPrefix;
 
-    @Column(name = "issued_by", length = 255, nullable = false)
     private String issuedBy;
 
-    @Column(name = "purpose", length = 16, nullable = false)
     private String purpose = EnrollmentPurpose.WEBAUTHN.name();
 
-    @Column(name = "pending_challenge")
     private byte[] pendingChallenge;
 
-    @Column(name = "pending_user_handle")
     private byte[] pendingUserHandle;
 
-    @Column(name = "challenge_expires_at")
     private Instant challengeExpiresAt;
 
-    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
-    @Column(name = "consumed_at")
     private Instant consumedAt;
 
-    @Column(name = "revoked_at")
     private Instant revokedAt;
 
     protected BiometricEnrollmentToken() {}
@@ -70,6 +50,30 @@ public class BiometricEnrollmentToken {
         this.purpose = purpose == null ? EnrollmentPurpose.WEBAUTHN.name() : purpose;
         this.createdAt = createdAt;
         this.expiresAt = expiresAt;
+    }
+
+    public static BiometricEnrollmentToken loaded(
+            UUID id,
+            String actorId,
+            String tokenHash,
+            String tokenPrefix,
+            String issuedBy,
+            String purpose,
+            byte[] pendingChallenge,
+            byte[] pendingUserHandle,
+            Instant challengeExpiresAt,
+            Instant createdAt,
+            Instant expiresAt,
+            Instant consumedAt,
+            Instant revokedAt) {
+        BiometricEnrollmentToken token = new BiometricEnrollmentToken(
+                id, actorId, tokenHash, tokenPrefix, issuedBy, purpose, createdAt, expiresAt);
+        token.pendingChallenge = pendingChallenge;
+        token.pendingUserHandle = pendingUserHandle;
+        token.challengeExpiresAt = challengeExpiresAt;
+        token.consumedAt = consumedAt;
+        token.revokedAt = revokedAt;
+        return token;
     }
 
     public UUID getId() {

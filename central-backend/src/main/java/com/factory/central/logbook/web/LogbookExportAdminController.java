@@ -1,5 +1,7 @@
 package com.factory.central.logbook.web;
 
+import com.factory.central.exportgate.ExportConcurrencyGate;
+import com.factory.central.exportgate.ExportPermit;
 import com.factory.central.logbook.service.LogbookExportService;
 import com.factory.central.logbook.service.LogbookWindowValidator;
 import com.factory.central.logbook.web.dto.LogbookMonitorDtos.LogbookExportCountResponse;
@@ -19,10 +21,15 @@ public class LogbookExportAdminController {
 
     private final LogbookWindowValidator windowValidator;
     private final LogbookExportService exportService;
+    private final ExportConcurrencyGate exportGate;
 
-    public LogbookExportAdminController(LogbookWindowValidator windowValidator, LogbookExportService exportService) {
+    public LogbookExportAdminController(
+            LogbookWindowValidator windowValidator,
+            LogbookExportService exportService,
+            ExportConcurrencyGate exportGate) {
         this.windowValidator = windowValidator;
         this.exportService = exportService;
+        this.exportGate = exportGate;
     }
 
     @GetMapping("/export/count")
@@ -32,7 +39,9 @@ public class LogbookExportAdminController {
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to) {
         ValidatedScope scope = windowValidator.validateForExport(siteId, lineId, from, to);
-        return exportService.countExport(scope);
+        try (ExportPermit ignored = exportGate.acquireOrThrow()) {
+            return exportService.countExport(scope);
+        }
     }
 
     @GetMapping(value = "/export", produces = "text/csv; charset=utf-8")
@@ -44,12 +53,14 @@ public class LogbookExportAdminController {
             HttpServletResponse response)
             throws IOException {
         ValidatedScope scope = windowValidator.validateForExport(siteId, lineId, from, to);
-        String filename = LogbookExportService.exportFilename(scope.siteId(), scope.lineId());
-        response.setContentType("text/csv; charset=utf-8");
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"");
-        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        response.setHeader("X-Content-Type-Options", "nosniff");
-        exportService.streamExport(scope, response.getOutputStream());
-        response.flushBuffer();
+        try (ExportPermit ignored = exportGate.acquireOrThrow()) {
+            String filename = LogbookExportService.exportFilename(scope.siteId(), scope.lineId());
+            response.setContentType("text/csv; charset=utf-8");
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"");
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            exportService.streamExport(scope, response.getOutputStream());
+            response.flushBuffer();
+        }
     }
 }

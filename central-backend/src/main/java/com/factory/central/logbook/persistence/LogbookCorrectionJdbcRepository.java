@@ -48,8 +48,7 @@ public class LogbookCorrectionJdbcRepository {
     }
 
     public void enableReadingCorrectionFlag() {
-        jdbcTemplate.query(
-                "SELECT set_config('stationshift.reading_correction', 'on', true)", Map.of(), rs -> null);
+        TransactionLocalGuc.setLocalFlag(jdbcTemplate, "stationshift.reading_correction", "on");
     }
 
     public int insertRequest(
