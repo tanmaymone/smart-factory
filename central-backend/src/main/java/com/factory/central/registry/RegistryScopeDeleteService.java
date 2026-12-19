@@ -10,7 +10,6 @@ import com.factory.central.cache.StalenessProperties;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -21,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class RegistryScopeDeleteService {
 
-    private static final Set<String> DEMO_SITE_CODES = Set.of("INDORE", "PUNE");
+    private static final List<String> DEMO_SITE_CODES = List.of("INDORE", "PUNE");
 
     private final SiteRepository siteRepository;
     private final LineRepository lineRepository;
@@ -210,14 +209,24 @@ public class RegistryScopeDeleteService {
     }
 
     public void clearDemoData(ActorContext actor) {
+        List<Site> targets = new ArrayList<>();
         for (String siteCode : DEMO_SITE_CODES) {
-            siteRepository.findById(siteCode).ifPresent(site -> deleteSiteInternal(site, true));
+            siteRepository.findById(siteCode).ifPresent(targets::add);
+        }
+        for (Site site : targets) {
+            assertDeletable(previewSite(site.getId(), true));
+        }
+        for (Site site : targets) {
+            executeSiteDelete(site);
         }
     }
 
     private void deleteSiteInternal(Site site, boolean allowNonDraft) {
-        RegistryDeletePreviewResponse preview = previewSite(site.getId(), allowNonDraft);
-        assertDeletable(preview);
+        assertDeletable(previewSite(site.getId(), allowNonDraft));
+        executeSiteDelete(site);
+    }
+
+    private void executeSiteDelete(Site site) {
         List<String> objectKeys = transactionTemplate.execute(status -> {
             purgeReportSite(site.getId());
             purgeShiftReportSchedules(site.getId(), null);

@@ -135,6 +135,42 @@ class RegistryScopeDeleteServiceTest {
     }
 
     @Test
+    void clearDemoDataBlocksWhenEdgeOnlineWithoutDeletingOtherDemoSites() {
+        Instant now = Instant.parse("2026-06-01T12:00:00Z");
+        service = new RegistryScopeDeleteService(
+                siteRepository,
+                lineRepository,
+                tagMappingRepository,
+                credentialRepository,
+                livenessService,
+                revisionService,
+                edgeHealthCache,
+                new StalenessProperties(),
+                logbookRetentionGuard,
+                passthroughTemplate(),
+                Clock.fixed(now, ZoneOffset.UTC));
+
+        Site indore = new Site("INDORE", "Indore", "UTC", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE, null, null);
+        Site pune = new Site("PUNE", "Pune", "UTC", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE, null, null);
+        when(siteRepository.findById("INDORE")).thenReturn(Optional.of(indore));
+        when(siteRepository.findById("PUNE")).thenReturn(Optional.of(pune));
+        when(lineRepository.countBySiteId("INDORE")).thenReturn(0L);
+        when(tagMappingRepository.countBySiteId("INDORE")).thenReturn(0L);
+        when(credentialRepository.countActiveBySiteId("INDORE")).thenReturn(0L);
+        when(edgeHealthCache.get("INDORE"))
+                .thenReturn(Optional.of(new EdgeHealthState(
+                        "INDORE", now, now, true, "UP", 1L, "OPC_UA", "opc.tcp://localhost", 0)));
+        when(logbookRetentionGuard.readingCount(eq("INDORE"), isNull())).thenReturn(0L);
+
+        assertThatThrownBy(() -> service.clearDemoData(ActorContext.anonymous()))
+                .isInstanceOf(RegistryException.class)
+                .extracting(ex -> ((RegistryException) ex).getCode())
+                .isEqualTo(RegistryErrorCode.EDGE_ONLINE);
+
+        verify(siteRepository, never()).delete(any());
+    }
+
+    @Test
     void clearDemoDataBlocksWhenEdgeOnline() {
         Instant now = Instant.parse("2026-06-01T12:00:00Z");
         service = new RegistryScopeDeleteService(
