@@ -23,6 +23,7 @@ export const HIGH_RISK_HELP_TERM_IDS = new Set<HelpTermId>([
   "logbook.submit-readings",
   "recipes.approve-version",
   "recipes.live-toggle",
+  "recipes.disarm",
   "hmi.publish-screen",
   "field.biometric-unlock",
   "shell.edge-banner",

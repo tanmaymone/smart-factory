@@ -38,7 +38,7 @@ export function RecipePredicateEditor({
   tags,
   warnings,
   readOnly,
-  showJsonPreview = true,
+  showJsonPreview = false,
 }: {
   condition: RuleCondition;
   onChange: (next: RuleCondition) => void;

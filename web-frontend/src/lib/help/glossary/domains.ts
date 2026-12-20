@@ -920,6 +920,15 @@ export const HELP_GLOSSARY_DOMAINS = {
     "Only one live version per recipe; circuit trip pauses on repeated failures.",
     { safetyNote: "Auto writes use the same audit and interlock path as operators." },
   ),
+  "recipes.disarm": e(
+    "recipes.disarm",
+    "recipes",
+    ["recipes"],
+    "Disarm",
+    "Takes a live recipe offline so it stops evaluating conditions and sending auto-writes.",
+    "Confirm in the dialog; you can go live again when the approved version is ready.",
+    { safetyNote: "Disarming is the normal way to pause automatic plant writes from this recipe." },
+  ),
   "recipes.condition-all-any": e(
     "recipes.condition-all-any",
     "recipes",
