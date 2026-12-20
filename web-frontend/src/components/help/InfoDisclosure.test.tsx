@@ -2,6 +2,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HelpDisclosureCueProvider } from "@/components/help/HelpDisclosureCue";
 import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import { HelpModeProvider } from "@/components/help/HelpModeProvider";
 import { renderWithHelpMode } from "@/components/help/helpTestRender";
@@ -143,6 +144,24 @@ describe("SF-HELP InfoDisclosure", () => {
     await user.click(screen.getByRole("button", { name: /About 2 topics/i }));
     expect(screen.getByText(/Separation between person requesting/i)).toBeInTheDocument();
     expect(screen.getByText(/no PLC write yet/i)).toBeInTheDocument();
+  });
+
+  it("avoids cyan resting styles when definitions are on (standard cue)", () => {
+    renderWithHelpMode(<InfoDisclosure termId="live.column.deadband" />);
+    const trigger = screen.getByRole("button", { name: /About Deadband/i });
+    expect(trigger.className).not.toMatch(/cyan/);
+    expect(trigger).toHaveClass("opacity-70");
+  });
+
+  it("uses muted resting opacity on badge-dense screens", () => {
+    renderWithHelpMode(
+      <HelpDisclosureCueProvider cue="muted">
+        <InfoDisclosure termId="recipes.target-tag" />
+      </HelpDisclosureCueProvider>,
+    );
+    const trigger = screen.getByRole("button", { name: /About Target tag/i });
+    expect(trigger).toHaveClass("opacity-40");
+    expect(trigger.className).not.toMatch(/cyan/);
   });
 
   it("trigger is type button and does not open on hover", async () => {

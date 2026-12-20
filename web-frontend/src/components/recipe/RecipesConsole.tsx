@@ -12,6 +12,7 @@ import {
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
 import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { HelpDisclosureCueProvider } from "@/components/help/HelpDisclosureCue";
 import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { CreateRecipeDraftDialog } from "@/components/recipe/CreateRecipeDraftDialog";
 import { RecipeVersionDetailPanel } from "@/components/recipe/RecipeVersionDetailPanel";
@@ -204,7 +205,8 @@ export function RecipesConsole() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <HelpDisclosureCueProvider cue="muted">
+      <div className="flex flex-col gap-4">
       {catalogLoading ? (
         <ConsoleHeaderFallback />
       ) : (
@@ -372,6 +374,7 @@ export function RecipesConsole() {
           await refreshRecipes({ recipeId, versionId });
         }}
       />
-    </div>
+      </div>
+    </HelpDisclosureCueProvider>
   );
 }

@@ -9,7 +9,16 @@ import { getHelpEntry, type HelpEntry, type HelpTermId } from "@/lib/help/glossa
 import { isHighRiskHelpGroup } from "@/lib/help/highRiskHelp";
 import { interpolateHelpCopy } from "@/lib/help/interpolateHelpCopy";
 import type { HelpCopyVars, InfoDisclosureVariant } from "@/lib/help/types";
+import { useHelpDisclosureCue, type HelpDisclosureCue } from "@/components/help/HelpDisclosureCue";
 import { cn } from "@/lib/utils";
+
+/** Low-contrast resting state; full contrast on hover, focus, or open popover. */
+const DEFINITIONS_CUE_STANDARD =
+  "opacity-70 text-muted-foreground/55 hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:text-foreground data-[state=open]:opacity-100 data-[state=open]:text-foreground";
+
+/** Quieter resting state for badge-dense screens (e.g. recipes). */
+const DEFINITIONS_CUE_MUTED =
+  "opacity-40 text-muted-foreground/45 hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:text-foreground data-[state=open]:opacity-100 data-[state=open]:text-foreground";
 
 export type InfoDisclosureProps = {
   termId?: HelpTermId;
@@ -21,6 +30,8 @@ export type InfoDisclosureProps = {
   className?: string;
   /** Overrides default “About {title}” on the trigger (e.g. command buttons). */
   triggerAriaLabel?: string;
+  /** Overrides screen-level disclosure cue from `HelpDisclosureCueProvider`. */
+  cue?: HelpDisclosureCue;
 };
 
 function resolveTermIds(props: InfoDisclosureProps): HelpTermId[] {
@@ -88,6 +99,7 @@ export function InfoDisclosure({
   labels,
   className,
   triggerAriaLabel,
+  cue: cueOverride,
 }: InfoDisclosureProps) {
   const termIds = useMemo(
     () => resolveTermIds({ termId, termIds: termIdsProp }),
@@ -96,11 +108,12 @@ export function InfoDisclosure({
   const instanceId = useId();
   const [open, setOpen] = useState(false);
   const helpMode = useHelpModeOptional();
+  const contextCue = useHelpDisclosureCue();
   /** When no provider (isolated tests), show icons; app shell always supplies HelpModeProvider. */
   const definitionsVisible = helpMode ? helpMode.definitionsVisible : true;
   const highRisk = isHighRiskHelpGroup(termIds);
   const showTrigger = definitionsVisible || highRisk;
-  const prominent = definitionsVisible;
+  const cue = cueOverride ?? contextCue;
 
   const entries = useMemo(() => termIds.map((id) => getHelpEntry(id)), [termIds]);
   const ariaTitle =
@@ -154,11 +167,9 @@ export function InfoDisclosure({
           className={cn(
             "inline-flex shrink-0 items-center justify-center rounded-md border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
             isField ? "min-h-11 min-w-11" : "h-6 w-6",
-            prominent &&
-              "border-cyan-500/30 text-cyan-400/90 hover:border-cyan-500/45 hover:bg-cyan-400/10 hover:text-cyan-300",
-            !prominent &&
-              highRisk &&
-              "opacity-65 hover:opacity-100",
+            definitionsVisible && cue === "standard" && DEFINITIONS_CUE_STANDARD,
+            definitionsVisible && cue === "muted" && DEFINITIONS_CUE_MUTED,
+            !definitionsVisible && highRisk && "opacity-65 hover:opacity-100",
             className,
           )}
           aria-label={
