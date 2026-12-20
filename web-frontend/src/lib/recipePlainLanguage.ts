@@ -76,6 +76,11 @@ export function outcomeGroupHeading(group: OutcomeGroup): string {
   }
 }
 
+export function recipeTriggerSuccessToast(recipeCode: string): string {
+  const code = recipeCode.trim() || "Recipe";
+  return `${code} triggered — ${autoDispatchedStatusLine(null)}`;
+}
+
 export function autoDispatchedStatusLine(
   commandStatus: string | null | undefined,
   commandRejectionReason?: string | null,
@@ -123,6 +128,10 @@ export function skippedOutcomeLine(
         : "Write rejected by safety checks";
     case "CIRCUIT_TRIPPED":
       return "Paused after repeated failed writes";
+    case "INTERVENTION_REQUIRED":
+      return detail?.trim()
+        ? `Triggered but cannot act — ${detail.trim()}`
+        : "Triggered but cannot act — operator intervention needed";
     case "AUTO_DISPATCHED":
       return autoDispatchedStatusLine(null);
     default:
@@ -139,6 +148,19 @@ export function waitingOutcomeLine(outcome: RecipeExecutionOutcome): string {
 
 export function circuitOpenBannerCopy(): string {
   return "Paused after 3 failed writes — click Resume";
+}
+
+export function recipeDraftSavedNextStep(input: {
+  canApprove: boolean;
+  selfApproval: boolean;
+}): string {
+  if (input.canApprove && !input.selfApproval) {
+    return "Draft saved. Next: click Approve when the rule is ready.";
+  }
+  if (input.selfApproval) {
+    return "Draft saved. Next: a different approver must approve before go-live.";
+  }
+  return "Draft saved. Next: ask an approver to review and approve.";
 }
 
 export function promoteSafetySummaryLines(input: {

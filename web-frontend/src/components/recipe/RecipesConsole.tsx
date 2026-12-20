@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useSearchParams } from "next/navigation";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { resolveEntityLabels } from "@/lib/entityLabels";
@@ -9,6 +11,8 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { CreateRecipeDraftDialog } from "@/components/recipe/CreateRecipeDraftDialog";
 import { RecipeVersionDetailPanel } from "@/components/recipe/RecipeVersionDetailPanel";
 import { Button } from "@/components/ui/button";
@@ -24,6 +28,11 @@ import {
   listRecipes,
   type RecipeApiError,
 } from "@/lib/recipeApi";
+import {
+  isArchivedLineRecipe,
+  sortLineRecipes,
+  sortRecipeVersionsForDisplay,
+} from "@/lib/recipeListOrdering";
 import type { LiveSignalDto, RecipeResponse, RecipeVersionDetailResponse } from "@/lib/recipeTypes";
 import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
 import type { TagMapping } from "@/lib/types";
@@ -69,42 +78,57 @@ export function RecipesConsole() {
   const [loadError, setLoadError] = useState<RecipeApiError | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [liveSignals, setLiveSignals] = useState<LiveSignalDto[]>([]);
+  const [lineRecipesExpanded, setLineRecipesExpanded] = useState(true);
 
   const effectiveSiteId = selection.siteId || siteId;
   const effectiveLineId = selection.lineId || lineId;
+  const lineRecipesForSidebar = useMemo(() => sortLineRecipes(recipes), [recipes]);
+  const selectedRecipeVersions = useMemo(() => {
+    const versions = recipes.find((r) => r.id === selectedRecipeId)?.versions ?? [];
+    return sortRecipeVersionsForDisplay(versions);
+  }, [recipes, selectedRecipeId]);
 
-  const refreshRecipes = useCallback(async () => {
-    if (!effectiveSiteId || !effectiveLineId) return;
-    setLoadError(null);
-    try {
-      const list = await listRecipes(effectiveSiteId, effectiveLineId);
-      setRecipes(list);
-      if (list.length === 0) {
-        setSelectedRecipeId(null);
-        setSelectedVersionId(null);
-        setVersionDetail(null);
-        return;
+  const refreshRecipes = useCallback(
+    async (focus?: { recipeId: string; versionId: string }) => {
+      if (!effectiveSiteId || !effectiveLineId) return;
+      setLoadError(null);
+      try {
+        const list = await listRecipes(effectiveSiteId, effectiveLineId);
+        setRecipes(list);
+        if (list.length === 0) {
+          setSelectedRecipeId(null);
+          setSelectedVersionId(null);
+          setVersionDetail(null);
+          return;
+        }
+        const recipe =
+          (focus ? list.find((r) => r.id === focus.recipeId) : null) ??
+          list.find((r) => r.id === selectedRecipeId) ??
+          list.find((r) => r.live) ??
+          sortLineRecipes(list)[0];
+        setSelectedRecipeId(recipe.id);
+        const versionId =
+          (focus?.versionId &&
+          recipe.versions.some((v) => v.id === focus.versionId)
+            ? focus.versionId
+            : null) ??
+          (selectedVersionId && recipe.versions.some((v) => v.id === selectedVersionId)
+            ? selectedVersionId
+            : null) ??
+          recipe.versions.find((v) => v.status === "DRAFT")?.id ??
+          recipe.versions.find((v) => v.status === "APPROVED")?.id ??
+          recipe.versions[0]?.id;
+        if (versionId) {
+          setSelectedVersionId(versionId);
+          const detail = await fetchRecipeVersionDetail(versionId);
+          setVersionDetail(detail);
+        }
+      } catch (e) {
+        setLoadError(e as RecipeApiError);
       }
-      const recipe =
-        list.find((r) => r.id === selectedRecipeId) ??
-        list.find((r) => r.live) ??
-        list[0];
-      setSelectedRecipeId(recipe.id);
-      const versionId =
-        selectedVersionId && recipe.versions.some((v) => v.id === selectedVersionId)
-          ? selectedVersionId
-          : (recipe.versions.find((v) => v.status === "DRAFT")?.id ??
-            recipe.versions.find((v) => v.status === "APPROVED")?.id ??
-            recipe.versions[0]?.id);
-      if (versionId) {
-        setSelectedVersionId(versionId);
-        const detail = await fetchRecipeVersionDetail(versionId);
-        setVersionDetail(detail);
-      }
-    } catch (e) {
-      setLoadError(e as RecipeApiError);
-    }
-  }, [effectiveSiteId, effectiveLineId, selectedRecipeId, selectedVersionId]);
+    },
+    [effectiveSiteId, effectiveLineId, selectedRecipeId, selectedVersionId],
+  );
 
   useEffect(() => {
     if (!effectiveSiteId || !effectiveLineId || !canRead) return;
@@ -144,8 +168,8 @@ export function RecipesConsole() {
         }
         if (
           event.eventType === "LIVE_CHANGED" ||
-          event.eventType === "EXECUTION" ||
-          event.eventType === "CIRCUIT_TRIPPED"
+          event.eventType === "CIRCUIT_TRIPPED" ||
+          event.eventType === "INTERVENTION_REQUIRED"
         ) {
           void refreshRecipes();
         }
@@ -202,11 +226,15 @@ export function RecipesConsole() {
         onRetry={() => void refreshCatalog()}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <ConsolePageTitle>Recipes</ConsolePageTitle>
+        <PageTitleWithInfo termId="recipes.page.title">
+          <ConsolePageTitle>Recipes</ConsolePageTitle>
+        </PageTitleWithInfo>
         {canWrite ? (
-          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-            New recipe
-          </Button>
+          <CommandButtonWithInfo termId="recipes.create-draft">
+            <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+              New recipe
+            </Button>
+          </CommandButtonWithInfo>
         ) : null}
       </div>
       {loadError ? (
@@ -214,40 +242,83 @@ export function RecipesConsole() {
           {loadError.message}
         </p>
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
-        <aside className="rounded-lg border border-border bg-card p-3">
-          <h2 className="mb-2 text-xs font-medium text-muted-foreground">Line recipes</h2>
-          <ul className="space-y-1">
-            {recipes.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/40 ${
-                    selectedRecipeId === r.id ? "bg-muted/60" : ""
-                  }`}
-                  onClick={() => {
-                    const ver =
-                      r.versions.find((v) => v.status === "DRAFT") ??
-                      r.versions.find((v) => v.status === "APPROVED") ??
-                      r.versions[0];
-                    if (ver) void selectVersion(r.id, ver.id);
-                  }}
-                >
-                  <span className="truncate font-mono text-compact">{r.code}</span>
-                  {r.live ? <StatusLedBadge tone="good">Live</StatusLedBadge> : null}
-                </button>
-              </li>
-            ))}
-            {recipes.length === 0 ? (
-              <li className="text-sm text-muted-foreground">No recipes on this line.</li>
-            ) : null}
-          </ul>
+      <div
+        className={cn(
+          "grid gap-4",
+          lineRecipesExpanded ? "lg:grid-cols-[16rem_1fr]" : "lg:grid-cols-[auto_1fr]",
+        )}
+      >
+        <aside
+          data-testid="line-recipes-aside"
+          className={cn(
+            "rounded-lg border border-border bg-card shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]",
+            lineRecipesExpanded ? "p-3" : "flex w-10 shrink-0 items-start justify-center p-2",
+          )}
+        >
+          {lineRecipesExpanded ? (
+            <>
+              <button
+                type="button"
+                className="mb-2 flex w-full items-center justify-between gap-2 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+                aria-expanded
+                aria-controls="line-recipes-list"
+                onClick={() => setLineRecipesExpanded(false)}
+              >
+                Line recipes
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              </button>
+              <ul id="line-recipes-list" className="space-y-1">
+                {lineRecipesForSidebar.map((r) => (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      className={cn(
+                        "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/40",
+                        selectedRecipeId === r.id && "bg-muted/60",
+                        isArchivedLineRecipe(r) && "text-muted-foreground",
+                      )}
+                      onClick={() => {
+                        const ordered = sortRecipeVersionsForDisplay(r.versions);
+                        const ver =
+                          ordered.find((v) => v.status === "DRAFT") ??
+                          ordered.find((v) => v.status === "APPROVED") ??
+                          ordered[0];
+                        if (ver) void selectVersion(r.id, ver.id);
+                      }}
+                    >
+                      <span className="truncate font-mono text-compact">{r.code}</span>
+                      {r.live ? (
+                        <StatusLedBadge tone="good">Live</StatusLedBadge>
+                      ) : isArchivedLineRecipe(r) ? (
+                        <StatusLedBadge tone="idle">Archived</StatusLedBadge>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+                {recipes.length === 0 ? (
+                  <li className="text-sm text-muted-foreground">No recipes on this line.</li>
+                ) : null}
+              </ul>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+              aria-expanded={false}
+              aria-controls="line-recipes-list"
+              aria-label="Expand line recipes"
+              title="Expand line recipes"
+              onClick={() => setLineRecipesExpanded(true)}
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+          )}
         </aside>
         <div className="space-y-4">
           {versionDetail && selectedRecipeId ? (
             <>
               <div className="flex flex-wrap gap-2">
-                {(recipes.find((r) => r.id === selectedRecipeId)?.versions ?? []).map((v) => (
+                {selectedRecipeVersions.map((v) => (
                   <Button
                     key={v.id}
                     type="button"
@@ -297,9 +368,8 @@ export function RecipesConsole() {
         onOpenChange={setCreateOpen}
         siteId={effectiveSiteId}
         lineId={effectiveLineId}
-        onCreated={async (_recipeId, versionId) => {
-          setSelectedVersionId(versionId);
-          await refreshRecipes();
+        onCreated={async (recipeId, versionId) => {
+          await refreshRecipes({ recipeId, versionId });
         }}
       />
     </div>

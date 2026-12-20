@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ConsoleHeader, ConsoleHeaderFallback } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
 import type { WizardStep } from "@/lib/onboardingWizardState";
 import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
@@ -19,7 +20,9 @@ export function OnboardingConsole() {
         onSiteChange={(siteId) => catalog.replaceSelection(siteId, catalog.selection.lineId)}
         onLineChange={(lineId) => catalog.replaceSelection(catalog.selection.siteId, lineId)}
       />
-      <ConsolePageTitle>Plant Onboarding</ConsolePageTitle>
+      <PageTitleWithInfo termId="onboarding.page.title">
+        <ConsolePageTitle>Plant Onboarding</ConsolePageTitle>
+      </PageTitleWithInfo>
       <OnboardingWizard
         siteId={catalog.selection.siteId}
         lineId={catalog.selection.lineId}
@@ -38,7 +41,9 @@ export function OnboardingConsoleFallback() {
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
-      <ConsolePageTitle>Plant Onboarding</ConsolePageTitle>
+      <PageTitleWithInfo termId="onboarding.page.title">
+        <ConsolePageTitle>Plant Onboarding</ConsolePageTitle>
+      </PageTitleWithInfo>
       <p className="text-sm text-muted-foreground">Loading onboarding…</p>
     </div>
   );

@@ -15,7 +15,7 @@ vi.mock("@/components/AuthProvider", () => ({
 describe("SF-M54 console login", () => {
   it("shows user id step before methods", () => {
     render(<LoginForm />);
-    expect(screen.getByLabelText(/user id/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /continue/i })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "User ID" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Continue$/ })).toBeTruthy();
   });
 });

@@ -6,8 +6,11 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import { Button } from "@/components/ui/button";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
 import { useAuth } from "@/components/AuthProvider";
@@ -177,7 +180,9 @@ export function LogbookQrConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>QR assets</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.admin-only">
+        <ConsolePageTitle>QR assets</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       <CatalogNotice
         catalogLoading={catalogLoading}
@@ -216,15 +221,22 @@ export function LogbookQrConsole() {
         <Button type="button" size="sm" disabled={busy} onClick={() => void reload()}>
           Refresh
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          disabled={busy}
-          onClick={() => void downloadZip(activeArea || undefined)}
+        <CommandButtonWithInfo
+          termId="logbook.qr-download"
+          suppressAdjacentIcon
+          showDisclosure={false}
         >
-          {activeArea ? `Download ${activeArea}` : "Download all areas"}
-        </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void downloadZip(activeArea || undefined)}
+          >
+            {activeArea ? `Download ${activeArea}` : "Download all areas"}
+          </Button>
+        </CommandButtonWithInfo>
+        <InfoDisclosure termId="logbook.qr-download" className="h-6 w-6 shrink-0" />
       </div>
       {message ? <p className="text-sm text-amber-400">{message}</p> : null}
       {grouped.length === 0 ? (
@@ -235,16 +247,18 @@ export function LogbookQrConsole() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-sm font-semibold tracking-wide">{name}</h2>
             {name !== UNASSIGNED ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={busy}
-                aria-label={`Download ${name} ZIP`}
-                onClick={() => void downloadZip(name)}
-              >
-                Download ZIP
-              </Button>
+              <CommandButtonWithInfo termId="logbook.qr-download" showDisclosure={false}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  aria-label={`Download ${name} ZIP`}
+                  onClick={() => void downloadZip(name)}
+                >
+                  Download ZIP
+                </Button>
+              </CommandButtonWithInfo>
             ) : null}
           </div>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -280,9 +294,11 @@ function QrEquipmentCard({
         alt={`QR for ${eq.businessId}`}
         className="mt-2 w-full max-w-[200px] rounded border border-border bg-white p-2"
       />
-      <Button type="button" size="sm" variant="secondary" className="mt-2" disabled={busy} onClick={() => onPng(eq)}>
-        PNG
-      </Button>
+      <CommandButtonWithInfo termId="logbook.qr-download" showDisclosure={false}>
+        <Button type="button" size="sm" variant="secondary" className="mt-2" disabled={busy} onClick={() => onPng(eq)}>
+          PNG
+        </Button>
+      </CommandButtonWithInfo>
     </li>
   );
 }

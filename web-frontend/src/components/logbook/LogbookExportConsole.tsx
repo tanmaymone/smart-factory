@@ -6,6 +6,7 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
 import {
@@ -13,6 +14,7 @@ import {
   type WindowPreset,
 } from "@/components/logbook/LogbookMonitorToolbar";
 import { windowFromPreset, windowSpanValid } from "@/components/logbook/logbookMonitorWindow";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
 import { useAuth } from "@/components/AuthProvider";
@@ -112,7 +114,9 @@ export function LogbookExportConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Readings CSV export</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.admin-only">
+        <ConsolePageTitle>Readings CSV export</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       <CatalogNotice
         catalogLoading={catalogLoading}
@@ -147,9 +151,15 @@ export function LogbookExportConsole() {
         Rows in window:{" "}
         <span className="font-mono text-foreground tabular-nums slashed-zero">{count ?? "—"}</span>
       </p>
-      <Button type="button" disabled={!scopeReady || count === null || Boolean(error)} onClick={() => void download()}>
-        Download CSV
-      </Button>
+      <CommandButtonWithInfo termId="logbook.export-download">
+        <Button
+          type="button"
+          disabled={!scopeReady || count === null || Boolean(error)}
+          onClick={() => void download()}
+        >
+          Download CSV
+        </Button>
+      </CommandButtonWithInfo>
     </div>
   );
 }

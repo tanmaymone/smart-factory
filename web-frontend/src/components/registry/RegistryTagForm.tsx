@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { RegistryTagFormFields } from "@/components/registry/RegistryTagFormFields";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -131,9 +132,11 @@ export function RegistryTagForm({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? "Saving…" : mode === "create" ? "Create" : "Save"}
-          </Button>
+          <CommandButtonWithInfo termId="registry.save-tag">
+            <Button onClick={handleSubmit} disabled={submitting}>
+              {submitting ? "Saving…" : mode === "create" ? "Create" : "Save"}
+            </Button>
+          </CommandButtonWithInfo>
         </DialogFooter>
       </DialogContent>
     </Dialog>

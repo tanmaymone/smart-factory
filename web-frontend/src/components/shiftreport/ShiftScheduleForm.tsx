@@ -11,6 +11,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Label } from "@/components/ui/label";
 import { deleteShiftSchedule, ShiftReportApiError } from "@/lib/shiftReportApi";
 import {
@@ -211,13 +214,18 @@ export function ShiftScheduleForm() {
 
   return (
     <div className="flex flex-col gap-4 rounded-md border border-border bg-card p-4">
-      <p className="text-xs text-muted-foreground">{siteClockCaption(ctx.siteTimezone)}</p>
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+        {siteClockCaption(ctx.siteTimezone)}
+        <InfoDisclosure termId="shift.site-timezone" className="h-6 w-6" />
+      </p>
       <p className="text-sm text-muted-foreground">
         Report sections: telemetry, commands, logbook, and recipe executions (fixed).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <Label htmlFor="sr-name">Name</Label>
+          <LabelWithInfo termId="shift.schedule-name" htmlFor="sr-name">
+            Name
+          </LabelWithInfo>
           <Input
             id="sr-name"
             value={fields.name}
@@ -229,7 +237,9 @@ export function ShiftScheduleForm() {
           ) : null}
         </div>
         <div>
-          <Label htmlFor="sr-start">Shift start</Label>
+          <LabelWithInfo termId="shift.shift-window" htmlFor="sr-start">
+            Shift start
+          </LabelWithInfo>
           <Input
             id="sr-start"
             type="time"
@@ -239,7 +249,9 @@ export function ShiftScheduleForm() {
           />
         </div>
         <div>
-          <Label htmlFor="sr-end">Shift end</Label>
+          <LabelWithInfo termId="shift.shift-window" htmlFor="sr-end">
+            Shift end
+          </LabelWithInfo>
           <Input
             id="sr-end"
             type="time"
@@ -253,7 +265,10 @@ export function ShiftScheduleForm() {
         </div>
       </div>
       <div>
-        <p className="mb-2 text-sm font-medium text-foreground">Weekdays</p>
+        <p className="mb-2 flex items-center gap-1 text-sm font-medium text-foreground">
+          Weekdays
+          <InfoDisclosure termId="shift.weekdays" className="h-6 w-6" />
+        </p>
         <div className="flex flex-wrap gap-3">
           {weekdays.map((on, i) => (
             <label key={i} className="flex items-center gap-2 text-sm">
@@ -284,18 +299,22 @@ export function ShiftScheduleForm() {
       </label>
       {ctx.canAdmin ? (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={inputsDisabled} onClick={() => void onSave()}>
-            {isCreate ? "Create schedule" : "Save"}
-          </Button>
-          {!isCreate ? (
-            <Button
-              type="button"
-              variant="danger"
-              disabled={inputsDisabled}
-              onClick={() => void onDelete()}
-            >
-              Delete
+          <CommandButtonWithInfo termId="shift.save-schedule">
+            <Button type="button" disabled={inputsDisabled} onClick={() => void onSave()}>
+              {isCreate ? "Create schedule" : "Save"}
             </Button>
+          </CommandButtonWithInfo>
+          {!isCreate ? (
+            <CommandButtonWithInfo termId="shift.delete-schedule">
+              <Button
+                type="button"
+                variant="danger"
+                disabled={inputsDisabled}
+                onClick={() => void onDelete()}
+              >
+                Delete
+              </Button>
+            </CommandButtonWithInfo>
           ) : null}
         </div>
       ) : null}

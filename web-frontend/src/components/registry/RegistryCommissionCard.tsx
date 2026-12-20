@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import { LifecycleBadge } from "@/components/onboarding/LifecycleBadge";
 import { Button } from "@/components/ui/button";
 import { activateParentsDescription, resolveEntityLabels, type ResolvedEntityLabels } from "@/lib/entityLabels";
@@ -203,30 +205,57 @@ export function RegistryCommissionCard({
       {notice ? <p className="text-sm text-amber-300">{notice}</p> : null}
       {testedEndpoint ? (
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="default"
-            disabled={busy != null || targets.length === 0}
-            onClick={() => void probeTags()}
+          <CommandButtonWithInfo
+            termId="registry.commission-probe"
+            suppressAdjacentIcon
+            showDisclosure={false}
           >
-            {busy === "probe" ? "Probing…" : "Probe tags"}
-          </Button>
-          <Button
-            type="button"
-            variant="default"
-            disabled={activateDisabled}
-            onClick={() => void activate(false)}
+            <Button
+              type="button"
+              variant="default"
+              disabled={busy != null || targets.length === 0}
+              onClick={() => void probeTags()}
+            >
+              {busy === "probe" ? "Probing…" : "Probe tags"}
+            </Button>
+          </CommandButtonWithInfo>
+          <CommandButtonWithInfo
+            termId="registry.commission-activate"
+            suppressAdjacentIcon
+            showDisclosure={false}
           >
-            {busy === "activate" ? "Activating…" : "Activate"}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy != null || targets.length === 0}
-            onClick={() => void activate(true)}
+            <Button
+              type="button"
+              variant="default"
+              disabled={activateDisabled}
+              onClick={() => void activate(false)}
+            >
+              {busy === "activate" ? "Activating…" : "Activate"}
+            </Button>
+          </CommandButtonWithInfo>
+          <CommandButtonWithInfo
+            termId="registry.commission-activate-anyway"
+            suppressAdjacentIcon
+            showDisclosure={false}
           >
-            Activate anyway
-          </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy != null || targets.length === 0}
+              onClick={() => void activate(true)}
+            >
+              Activate anyway
+            </Button>
+          </CommandButtonWithInfo>
+          <InfoDisclosure
+            termIds={[
+              "registry.commission",
+              "registry.commission-probe",
+              "registry.commission-activate",
+              "registry.commission-activate-anyway",
+            ]}
+            className="h-6 w-6 shrink-0"
+          />
         </div>
       ) : null}
       {smokeOn ? (

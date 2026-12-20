@@ -132,7 +132,8 @@ export type RecipeExecutionOutcome =
   | "BLOCKED_CRITICAL_TAG"
   | "AUTO_DISPATCHED"
   | "AUTO_REJECTED_COMMAND"
-  | "CIRCUIT_TRIPPED";
+  | "CIRCUIT_TRIPPED"
+  | "INTERVENTION_REQUIRED";
 
 export type ExecutionLogItem = {
   id: string;

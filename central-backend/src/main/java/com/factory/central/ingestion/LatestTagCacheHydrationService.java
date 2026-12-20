@@ -3,21 +3,20 @@ package com.factory.central.ingestion;
 import com.factory.central.cache.AlarmSeverity;
 import com.factory.central.cache.LatestTagCache;
 import com.factory.central.cache.LatestTagState;
-import com.factory.central.cache.StalenessProperties;
 import com.factory.central.registry.RegistryLivenessService;
 import com.factory.central.registry.TagMapping;
 import com.factory.central.registry.TagMappingRepository;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /**
  * Fills in-memory latest cache from TimescaleDB when points are missing (e.g. after central restart
- * while the edge holds deadband).
+ * while steady tags produce no new MQTT COV).
  */
 @Service
 public class LatestTagCacheHydrationService {
@@ -26,7 +25,6 @@ public class LatestTagCacheHydrationService {
     private final TelemetryHistoryRepository historyRepository;
     private final TagMappingRepository tagMappingRepository;
     private final RegistryLivenessService livenessService;
-    private final StalenessProperties stalenessProperties;
     private final Clock clock;
 
     public LatestTagCacheHydrationService(
@@ -34,13 +32,11 @@ public class LatestTagCacheHydrationService {
             TelemetryHistoryRepository historyRepository,
             TagMappingRepository tagMappingRepository,
             RegistryLivenessService livenessService,
-            StalenessProperties stalenessProperties,
             Clock clock) {
         this.latestTagCache = latestTagCache;
         this.historyRepository = historyRepository;
         this.tagMappingRepository = tagMappingRepository;
         this.livenessService = livenessService;
-        this.stalenessProperties = stalenessProperties;
         this.clock = clock;
     }
 
@@ -69,16 +65,10 @@ public class LatestTagCacheHydrationService {
         if (liveTagCodes.isEmpty()) {
             return 0;
         }
-        Instant now = clock.instant();
-        long maxAgeMs = stalenessProperties.getTagStaleMs();
         List<TelemetryHistoryRow> latestRows = historyRepository.findLatestPerTag(site, line);
         int hydrated = 0;
         for (TelemetryHistoryRow row : latestRows) {
             if (!liveTagCodes.contains(row.tagCode())) {
-                continue;
-            }
-            long sampleAgeMs = Duration.between(row.time(), now).toMillis();
-            if (sampleAgeMs > maxAgeMs) {
                 continue;
             }
             TagMapping tag = tagMappingRepository
@@ -110,6 +100,25 @@ public class LatestTagCacheHydrationService {
                     null);
             latestTagCache.put(state);
             hydrated++;
+        }
+        return hydrated;
+    }
+
+    /** After edge or central recovery, warm cache for every live line at the site. */
+    public int hydrateMissingForSite(String siteId) {
+        if (siteId == null || siteId.isBlank()) {
+            return 0;
+        }
+        String site = siteId.trim();
+        Set<String> lines = new LinkedHashSet<>();
+        for (TagMapping tag : tagMappingRepository.findBySiteId(site)) {
+            if (livenessService.isLive(tag)) {
+                lines.add(tag.getLineId());
+            }
+        }
+        int hydrated = 0;
+        for (String line : lines) {
+            hydrated += hydrateMissing(site, line, null);
         }
         return hydrated;
     }

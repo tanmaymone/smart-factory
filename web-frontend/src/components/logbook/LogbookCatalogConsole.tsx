@@ -6,8 +6,10 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
@@ -110,7 +112,9 @@ export function LogbookCatalogConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Round catalog</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.admin-only">
+        <ConsolePageTitle>Round catalog</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       <CatalogNotice
         catalogLoading={catalogLoading}
@@ -321,9 +325,11 @@ export function LogbookCatalogConsole() {
             />
           </div>
           <div className="mt-3 flex gap-2">
-            <Button type="button" size="sm" onClick={() => void saveParam()}>
-              Save
-            </Button>
+            <CommandButtonWithInfo termId="logbook.catalog-save" showDisclosure={false}>
+              <Button type="button" size="sm" onClick={() => void saveParam()}>
+                Save
+              </Button>
+            </CommandButtonWithInfo>
             <Button type="button" size="sm" variant="ghost" onClick={() => setEditParam(null)}>
               Cancel
             </Button>

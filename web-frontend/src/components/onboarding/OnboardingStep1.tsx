@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -426,9 +427,11 @@ export function OnboardingStep1({
               }
             />
             {displayLabelsPanel}
-            <Button className="self-start" disabled={locked} onClick={onContinue}>
-              Continue to Endpoint →
-            </Button>
+            <CommandButtonWithInfo termId="onboarding.continue">
+              <Button className="self-start" disabled={locked} onClick={onContinue}>
+                Continue to Endpoint →
+              </Button>
+            </CommandButtonWithInfo>
           </>
         ) : (
           <p className="text-sm text-amber-300">

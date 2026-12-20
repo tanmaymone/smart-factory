@@ -7,6 +7,11 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
+import { ColumnHeaderWithInfo } from "@/components/help/ColumnHeaderWithInfo";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -198,11 +203,19 @@ export function CriticalWriteApprovalsConsole() {
       ) : null}
       {mountState !== "body" ? null : (
         <>
-      <ConsolePageTitle>Write Approvals</ConsolePageTitle>
-      <p className="text-sm text-muted-foreground">
-        {pendingCount} pending critical write{pendingCount === 1 ? "" : "s"} for{" "}
-        {entityLabels.siteLabel} {selection.siteId} / {entityLabels.lineLabel}{" "}
-        {selection.lineId}.
+      <PageTitleWithInfo termId="approvals.page.title">
+        <ConsolePageTitle>Write Approvals</ConsolePageTitle>
+      </PageTitleWithInfo>
+      <p className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+        <span>
+          {pendingCount} pending critical write{pendingCount === 1 ? "" : "s"} for{" "}
+          {entityLabels.siteLabel} {selection.siteId} / {entityLabels.lineLabel}{" "}
+          {selection.lineId}.
+        </span>
+        <InfoDisclosure
+          termIds={["approvals.maker-checker", "write.pending-approval"]}
+          className="h-6 w-6 shrink-0"
+        />
       </p>
       {errorCode ? (
         <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">
@@ -223,8 +236,16 @@ export function CriticalWriteApprovalsConsole() {
             <TableHead>Requester</TableHead>
             <TableHead>Reason</TableHead>
             <TableHead>Requested</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="w-[8rem]" />
+            <TableHead>
+              <ColumnHeaderWithInfo termId="write.pending-approval">Status</ColumnHeaderWithInfo>
+            </TableHead>
+            <TableHead className="w-[8rem]">
+              <ColumnHeaderWithInfo
+                termIds={["approvals.approve-dispatch", "approvals.reject-write"]}
+              >
+                Actions
+              </ColumnHeaderWithInfo>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -255,35 +276,47 @@ export function CriticalWriteApprovalsConsole() {
                   <TableCell>
                     {showActions ? (
                       <div className="flex flex-col gap-1">
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={selfReview || busy}
-                          title={
-                            selfReview
-                              ? "Another supervisor or admin must review this request."
-                              : undefined
-                          }
-                          onClick={() => {
-                            setActionError(null);
-                            setApproveTarget(row);
-                          }}
+                        <CommandButtonWithInfo
+                          termId="approvals.approve-dispatch"
+                          suppressAdjacentIcon
+                          showDisclosure={false}
                         >
-                          Approve
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          disabled={selfReview || busy}
-                          onClick={() => {
-                            setActionError(null);
-                            setRejectReason("");
-                            setRejectTarget(row);
-                          }}
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={selfReview || busy}
+                            title={
+                              selfReview
+                                ? "Another supervisor or admin must review this request."
+                                : undefined
+                            }
+                            onClick={() => {
+                              setActionError(null);
+                              setApproveTarget(row);
+                            }}
+                          >
+                            Approve
+                          </Button>
+                        </CommandButtonWithInfo>
+                        <CommandButtonWithInfo
+                          termId="approvals.reject-write"
+                          suppressAdjacentIcon
+                          showDisclosure={false}
                         >
-                          Reject
-                        </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={selfReview || busy}
+                            onClick={() => {
+                              setActionError(null);
+                              setRejectReason("");
+                              setRejectTarget(row);
+                            }}
+                          >
+                            Reject
+                          </Button>
+                        </CommandButtonWithInfo>
                       </div>
                     ) : null}
                   </TableCell>
@@ -310,9 +343,11 @@ export function CriticalWriteApprovalsConsole() {
             <Button variant="secondary" onClick={() => setApproveTarget(null)}>
               Cancel
             </Button>
-            <Button onClick={() => void onApprove()} disabled={busy}>
-              Approve &amp; dispatch
-            </Button>
+            <CommandButtonWithInfo termId="approvals.approve-dispatch">
+              <Button onClick={() => void onApprove()} disabled={busy}>
+                Approve &amp; dispatch
+              </Button>
+            </CommandButtonWithInfo>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -326,7 +361,9 @@ export function CriticalWriteApprovalsConsole() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="reject-reason">Reason</Label>
+            <LabelWithInfo termId="write.logbook-reason" htmlFor="reject-reason">
+              Reason
+            </LabelWithInfo>
             <Input
               id="reject-reason"
               value={rejectReason}
@@ -338,12 +375,14 @@ export function CriticalWriteApprovalsConsole() {
             <Button variant="secondary" onClick={() => setRejectTarget(null)}>
               Cancel
             </Button>
-            <Button
-              onClick={() => void onReject()}
-              disabled={busy || !rejectReason.trim()}
-            >
-              Reject
-            </Button>
+            <CommandButtonWithInfo termId="approvals.reject-write">
+              <Button
+                onClick={() => void onReject()}
+                disabled={busy || !rejectReason.trim()}
+              >
+                Reject
+              </Button>
+            </CommandButtonWithInfo>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -357,7 +396,9 @@ export function CriticalWriteApprovalsConsoleFallback() {
   return (
     <>
       <ConsoleHeaderFallback />
-      <ConsolePageTitle>Write Approvals</ConsolePageTitle>
+      <PageTitleWithInfo termId="approvals.page.title">
+        <ConsolePageTitle>Write Approvals</ConsolePageTitle>
+      </PageTitleWithInfo>
     </>
   );
 }

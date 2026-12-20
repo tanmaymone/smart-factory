@@ -7,12 +7,32 @@ import {
   outcomeGroupHeading,
   signalMetricLabel,
   signalStabilityLabel,
+  recipeDraftSavedNextStep,
+  recipeTriggerSuccessToast,
   skippedOutcomeLine,
   type RuleExecutionMode,
 } from "@/lib/recipePlainLanguage";
 import type { RecipeExecutionOutcome, SignalMetric } from "@/lib/recipeTypes";
 
 describe("SF-M69 recipePlainLanguage", () => {
+  it("formats successful live trigger toast", () => {
+    expect(recipeTriggerSuccessToast("STEAM-PRESS")).toContain("STEAM-PRESS");
+    expect(recipeTriggerSuccessToast("STEAM-PRESS")).toContain("triggered");
+    expect(recipeTriggerSuccessToast("  ")).toContain("Recipe triggered");
+  });
+
+  it("draft saved next-step copy", () => {
+    expect(recipeDraftSavedNextStep({ canApprove: true, selfApproval: false })).toContain(
+      "Approve",
+    );
+    expect(recipeDraftSavedNextStep({ canApprove: true, selfApproval: true })).toContain(
+      "different approver",
+    );
+    expect(recipeDraftSavedNextStep({ canApprove: false, selfApproval: false })).toContain(
+      "ask an approver",
+    );
+  });
+
   it("maps execution modes", () => {
     const modes: RuleExecutionMode[] = ["SHADOW", "ALERT", "PROPOSE_COMMAND", "AUTO_COMMAND"];
     expect(modes.map(executionModeLabel)).toEqual([

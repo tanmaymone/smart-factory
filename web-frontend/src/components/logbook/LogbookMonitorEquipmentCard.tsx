@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { StatusLedBadge, type StatusLedTone } from "@/components/ui/status-led-badge";
 import { EvidenceReviewLine } from "@/components/logbook/EvidenceReviewLine";
@@ -104,14 +105,16 @@ export function LogbookMonitorEquipmentCard({
                 </Button>
               )}
               {canRequestCorrection && param.latestReadingId ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => onRequestCorrection(param)}
-                >
-                  Request correction
-                </Button>
+                <CommandButtonWithInfo termId="logbook.request-correction" showDisclosure={false}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => onRequestCorrection(param)}
+                  >
+                    Request correction
+                  </Button>
+                </CommandButtonWithInfo>
               ) : null}
             </div>
           </li>

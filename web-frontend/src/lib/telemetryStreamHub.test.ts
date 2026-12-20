@@ -38,6 +38,8 @@ describe("SF-M18 telemetry stream hub", () => {
       outcome: "AUTO_DISPATCHED",
       commandId: "c1",
       signals: null,
+      recipeCode: null,
+      detail: null,
     };
     handlers?.onRecipeEvent?.(frame);
     expect(first).toHaveBeenCalledWith(frame);

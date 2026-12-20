@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import { HmiTagSelect, type HmiTagOption } from "@/components/hmi/HmiTagSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -277,7 +278,10 @@ function ClickSection({
   const defaultTag = tags[0]?.tagCode ?? "TAG";
   return (
     <div className="border-t border-border pt-2">
-      <p className="text-xs font-medium uppercase text-muted-foreground">Click</p>
+      <div className="flex items-center gap-1">
+        <p className="text-xs font-medium uppercase text-muted-foreground">Click</p>
+        <InfoDisclosure termId="hmi.click.action" className="h-6 w-6" />
+      </div>
       <select
         disabled={readOnly}
         className="mt-1 w-full rounded border border-border bg-card px-2 py-1 text-compact"
@@ -458,14 +462,19 @@ function TypeFields({
             onStrokeWidth={(n) => onPatch({ strokeWidth: clampStrokeWidth(n) })}
             onRotationDeg={(n) => onPatch({ rotationDeg: clampRotationDeg(n) })}
           />
-          <HmiTagSelect
-            label="flowTagCode"
-            allowEmpty
-            disabled={readOnly}
-            tags={tags}
-            value={element.flowTagCode ?? ""}
-            onChange={(v) => onPatch({ flowTagCode: v || null })}
-          />
+          <div>
+            <div className="mb-1 flex items-center gap-1">
+              <Label className="text-xs">flowTagCode</Label>
+              <InfoDisclosure termId="hmi.flow-tag" className="h-6 w-6" />
+            </div>
+            <HmiTagSelect
+              allowEmpty
+              disabled={readOnly}
+              tags={tags}
+              value={element.flowTagCode ?? ""}
+              onChange={(v) => onPatch({ flowTagCode: v || null })}
+            />
+          </div>
         </>
       )}
       {element.type === "STATUS_LAMP" && (

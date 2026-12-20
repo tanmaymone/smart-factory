@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Button } from "@/components/ui/button";
 import {
   issueBiometricEnrollmentToken,
@@ -68,9 +71,9 @@ export function BiometricCredentialPanel({
   return (
     <div className="flex flex-col gap-4 rounded-md border border-border bg-background p-4">
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium" htmlFor="bio-actor">
+        <LabelWithInfo termId="access.actor-id" htmlFor="bio-actor" labelClassName="text-sm font-medium">
           Operator / supervisor
-        </label>
+        </LabelWithInfo>
         <select
           id="bio-actor"
           className="h-9 rounded-sm border border-border bg-card px-2 text-sm"
@@ -87,13 +90,14 @@ export function BiometricCredentialPanel({
       </div>
       {selectedId ? (
         <>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" disabled={busy} onClick={() => void issue("WEBAUTHN", webAuthnTarget)}>
               Issue WebAuthn token
             </Button>
             <Button type="button" size="sm" disabled={busy} onClick={() => void issue("FACE", faceTarget)}>
               Issue face token
             </Button>
+            <InfoDisclosure termIds={["auth.webauthn", "auth.face"]} className="h-6 w-6" />
           </div>
           {issuedUrl ? (
             <p className="break-all font-mono text-xs text-muted-foreground">{issuedUrl}</p>
@@ -104,37 +108,44 @@ export function BiometricCredentialPanel({
               {details?.webauthn.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center gap-2">
                   <span>{c.label ?? c.id}</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() =>
-                      void revokeBiometricCredential(selectedId, c.id).then(() => reload())
-                    }
-                  >
-                    Revoke
-                  </Button>
+                  <CommandButtonWithInfo termId="access.revoke-credential" showDisclosure={false}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void revokeBiometricCredential(selectedId, c.id).then(() => reload())
+                      }
+                    >
+                      Revoke
+                    </Button>
+                  </CommandButtonWithInfo>
                 </li>
               )) ?? <li>None</li>}
             </ul>
             {details?.hasFaceReference ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="mt-2"
-                disabled={busy}
-                onClick={() => void revokeBiometricFace(selectedId).then(() => reload())}
-              >
-                Revoke face reference
-              </Button>
+              <CommandButtonWithInfo termId="access.revoke-credential" showDisclosure={false}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="mt-2"
+                  disabled={busy}
+                  onClick={() => void revokeBiometricFace(selectedId).then(() => reload())}
+                >
+                  Revoke face reference
+                </Button>
+              </CommandButtonWithInfo>
             ) : (
               <p className="mt-2 text-muted-foreground">No face reference</p>
             )}
           </div>
           <div className="text-sm">
-            <p className="font-medium">Active enrollment tokens</p>
+            <p className="flex items-center gap-1 font-medium">
+              Active enrollment tokens
+              <InfoDisclosure termId="auth.enrollment-token" className="h-6 w-6 shrink-0" />
+            </p>
             <ul className="mt-1 list-inside list-disc text-muted-foreground">
               {tokens.map((t) => (
                 <li key={t.id}>

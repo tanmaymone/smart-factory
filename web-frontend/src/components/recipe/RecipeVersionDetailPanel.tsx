@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ConsoleToast, useConsoleToast } from "@/components/ConsoleToast";
 import { DeadbandCompatibilityWarningsCard } from "@/components/recipe/DeadbandCompatibilityWarningsCard";
 import { RecipePredicateEditor } from "@/components/recipe/RecipePredicateEditor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { StatusLedBadge } from "@/components/ui/status-led-badge";
 import {
   Select,
@@ -17,7 +21,6 @@ import {
 import {
   approveRecipeVersion,
   archiveRecipeVersion,
-  createRecipeVersion,
   listRecipeExecutions,
   toggleRecipeLive,
   updateRecipeVersion,
@@ -25,7 +28,7 @@ import {
 } from "@/lib/recipeApi";
 import {
   createDefaultAction,
-  createGroupCondition,
+  normalizeConditionForEdit,
   validateDwellCooldown,
   validateRuleAction,
   validateRuleCondition,
@@ -39,6 +42,8 @@ import type {
 } from "@/lib/recipeTypes";
 import type { TagMapping } from "@/lib/types";
 import { isRegistryLive } from "@/lib/registryLiveness";
+import { recipeDraftSavedNextStep, recipeTriggerSuccessToast } from "@/lib/recipePlainLanguage";
+import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
 
 function statusTone(status: RecipeVersionStatus): "good" | "idle" | "warn" {
   if (status === "APPROVED") return "good";
@@ -67,8 +72,8 @@ export function RecipeVersionDetailPanel({
 }) {
   const readOnly = version.status !== "DRAFT";
   const selfApproval = version.createdBy === actorId;
-  const [condition, setCondition] = useState<RuleCondition>(
-    version.condition ?? createGroupCondition("ALL"),
+  const [condition, setCondition] = useState<RuleCondition>(() =>
+    normalizeConditionForEdit(version.condition),
   );
   const [action, setAction] = useState<RuleAction>(version.action ?? createDefaultAction());
   const [dwellSeconds, setDwellSeconds] = useState(version.dwellSeconds);
@@ -77,31 +82,42 @@ export function RecipeVersionDetailPanel({
   const [executions, setExecutions] = useState<ExecutionLogItem[]>([]);
   const [execLoading, setExecLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { toast, show: showToast, dismiss: dismissToast } = useConsoleToast();
 
   useEffect(() => {
-    setCondition(version.condition ?? createGroupCondition("ALL"));
+    setCondition(normalizeConditionForEdit(version.condition));
     setAction(version.action ?? createDefaultAction());
     setDwellSeconds(version.dwellSeconds);
     setCooldownSeconds(version.cooldownSeconds);
   }, [version]);
 
-  useEffect(() => {
-    let cancelled = false;
+  const refreshExecutions = useCallback(() => {
     setExecLoading(true);
     void listRecipeExecutions(version.recipeId, 0, 15)
-      .then((page) => {
-        if (!cancelled) setExecutions(page.items);
-      })
-      .catch(() => {
-        if (!cancelled) setExecutions([]);
-      })
-      .finally(() => {
-        if (!cancelled) setExecLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [version.recipeId, version.liveEpoch]);
+      .then((page) => setExecutions(page.items))
+      .catch(() => setExecutions([]))
+      .finally(() => setExecLoading(false));
+  }, [version.recipeId]);
+
+  useEffect(() => {
+    refreshExecutions();
+  }, [refreshExecutions, version.liveEpoch]);
+
+  useEffect(() => {
+    if (!siteId || !lineId) return;
+    return subscribeTelemetryStream({
+      onRecipeEvent: (event) => {
+        if (event.eventType !== "EXECUTION") return;
+        if (event.siteId !== siteId || event.lineId !== lineId) return;
+        if (event.recipeId !== version.recipeId) return;
+        refreshExecutions();
+        if (event.outcome === "AUTO_DISPATCHED") {
+          const code = event.recipeCode?.trim() || version.recipeCode;
+          showToast(recipeTriggerSuccessToast(code), "success");
+        }
+      },
+    });
+  }, [siteId, lineId, version.recipeId, version.recipeCode, refreshExecutions, showToast]);
 
   const numericTags = useMemo(
     () =>
@@ -128,12 +144,8 @@ export function RecipeVersionDetailPanel({
       ...validateDwellCooldown(dwellSeconds, cooldownSeconds),
     ];
     if (fieldErrors.length > 0) {
-      setActionError({
-        code: "VALIDATION_FAILED",
-        message: fieldErrors[0]?.message ?? "Validation failed",
-        fieldErrors,
-        status: 400,
-      });
+      const message = fieldErrors[0]?.message ?? "Check condition, target tag, and timing fields.";
+      showToast(`Draft not saved. ${message}`, "error");
       return;
     }
     setBusy(true);
@@ -146,8 +158,13 @@ export function RecipeVersionDetailPanel({
         cooldownSeconds,
       });
       onRefresh();
+      showToast(
+        recipeDraftSavedNextStep({ canApprove, selfApproval }),
+        "success",
+      );
     } catch (e) {
-      setActionError(e as RecipeApiError);
+      const err = e as RecipeApiError;
+      showToast(`Draft not saved. ${err.message}`, "error");
     } finally {
       setBusy(false);
     }
@@ -179,19 +196,6 @@ export function RecipeVersionDetailPanel({
     }
   };
 
-  const runNewDraft = async () => {
-    setBusy(true);
-    setActionError(null);
-    try {
-      await createRecipeVersion(version.recipeId, { cloneFromVersionId: version.id });
-      onRefresh();
-    } catch (e) {
-      setActionError(e as RecipeApiError);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const runLiveToggle = async (live: boolean) => {
     setBusy(true);
     setActionError(null);
@@ -206,7 +210,16 @@ export function RecipeVersionDetailPanel({
   };
 
   return (
-    <div className="rounded-lg border border-border bg-card p-4" data-testid="version-detail">
+    <>
+      {toast ? (
+        <ConsoleToast
+          message={toast.message}
+          variant={toast.variant}
+          onDismiss={dismissToast}
+          testId="recipe-action-toast"
+        />
+      ) : null}
+      <div className="rounded-lg border border-border bg-card p-4" data-testid="version-detail">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-display tracking-wide">
           v{version.versionNumber} · {version.recipeCode}
@@ -234,7 +247,10 @@ export function RecipeVersionDetailPanel({
       ) : null}
 
       <section className="mt-4 space-y-3">
-        <h3 className="text-sm font-medium">Condition</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-sm font-medium">Condition</h3>
+          <InfoDisclosure termId="recipes.condition-all-any" className="h-6 w-6 shrink-0" />
+        </div>
         <RecipePredicateEditor
           condition={condition}
           onChange={setCondition}
@@ -246,7 +262,7 @@ export function RecipeVersionDetailPanel({
 
       <section className="mt-6 grid gap-3 sm:grid-cols-2">
         <div className="space-y-1 sm:col-span-2">
-          <Label>Target tag</Label>
+          <LabelWithInfo termId="recipes.target-tag">Target tag</LabelWithInfo>
           <Select
             value={action.targetTagCode || undefined}
             onValueChange={(v) => setAction((a) => ({ ...a, targetTagCode: v }))}
@@ -265,7 +281,9 @@ export function RecipeVersionDetailPanel({
           </Select>
         </div>
         <div className="space-y-1">
-          <Label htmlFor="target-value">Target value</Label>
+          <LabelWithInfo termId="write.target-value" htmlFor="target-value">
+            Target value
+          </LabelWithInfo>
           <Input
             id="target-value"
             type="number"
@@ -277,7 +295,9 @@ export function RecipeVersionDetailPanel({
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="max-delta">Max delta / command</Label>
+          <LabelWithInfo termId="recipes.max-delta" htmlFor="max-delta">
+            Max delta / command
+          </LabelWithInfo>
           <Input
             id="max-delta"
             type="number"
@@ -294,7 +314,9 @@ export function RecipeVersionDetailPanel({
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="dwell">Dwell (sec)</Label>
+          <LabelWithInfo termId="recipes.dwell" htmlFor="dwell">
+            Dwell (sec)
+          </LabelWithInfo>
           <Input
             id="dwell"
             type="number"
@@ -305,7 +327,9 @@ export function RecipeVersionDetailPanel({
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="cooldown">Cooldown (sec)</Label>
+          <LabelWithInfo termId="recipes.cooldown" htmlFor="cooldown">
+            Cooldown (sec)
+          </LabelWithInfo>
           <Input
             id="cooldown"
             type="number"
@@ -319,37 +343,37 @@ export function RecipeVersionDetailPanel({
 
       <div className="mt-6 flex flex-wrap gap-2">
         {canWrite && !readOnly ? (
-          <Button type="button" size="sm" onClick={() => void saveDraft()} disabled={busy}>
-            Save draft
-          </Button>
+          <CommandButtonWithInfo termId="recipes.save-draft">
+            <Button type="button" size="sm" onClick={() => void saveDraft()} disabled={busy}>
+              Save draft
+            </Button>
+          </CommandButtonWithInfo>
         ) : null}
         {canApprove && version.status === "DRAFT" && !selfApproval ? (
-          <Button type="button" size="sm" variant="secondary" onClick={() => void runApprove()} disabled={busy}>
-            Approve
-          </Button>
+          <CommandButtonWithInfo termId="recipes.approve-version">
+            <Button type="button" size="sm" variant="secondary" onClick={() => void runApprove()} disabled={busy}>
+              Approve
+            </Button>
+          </CommandButtonWithInfo>
         ) : null}
         {canWrite && version.status === "APPROVED" ? (
           <>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => void runLiveToggle(!version.live)}
-              disabled={busy}
-            >
-              {version.live ? "Not live" : "Go live"}
-            </Button>
-            <Button type="button" size="sm" variant="secondary" onClick={() => void runNewDraft()} disabled={busy}>
-              New draft
-            </Button>
-            <Button type="button" size="sm" variant="secondary" onClick={() => void runArchive()} disabled={busy}>
-              Archive
-            </Button>
+            <CommandButtonWithInfo termId="recipes.live-toggle">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => void runLiveToggle(!version.live)}
+                disabled={busy}
+              >
+                {version.live ? "Not live" : "Go live"}
+              </Button>
+            </CommandButtonWithInfo>
+            <CommandButtonWithInfo termId="recipes.archive-version">
+              <Button type="button" size="sm" variant="secondary" onClick={() => void runArchive()} disabled={busy}>
+                Archive
+              </Button>
+            </CommandButtonWithInfo>
           </>
-        ) : null}
-        {canWrite && version.status === "ARCHIVED" ? (
-          <Button type="button" size="sm" variant="secondary" onClick={() => void runNewDraft()} disabled={busy}>
-            New draft from archive
-          </Button>
         ) : null}
       </div>
 
@@ -382,6 +406,7 @@ export function RecipeVersionDetailPanel({
           </div>
         )}
       </section>
-    </div>
+      </div>
+    </>
   );
 }

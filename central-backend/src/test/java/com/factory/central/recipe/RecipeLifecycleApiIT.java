@@ -25,7 +25,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -135,8 +134,8 @@ class RecipeLifecycleApiIT extends RecipeM61TestSupport {
     }
 
     @Test
-    void cloneCreatesNewDraft() throws Exception {
-        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-CLONE");
+    void cannotCreateDraftWhileApprovedExists() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-NOCLONE");
         String recipeId = recipe.get("id").asText();
         String versionId = RecipeM6RSupport.firstVersionId(recipe);
         RecipeM6RSupport.saveDraft(supervisorMvc, versionId);
@@ -144,31 +143,25 @@ class RecipeLifecycleApiIT extends RecipeM61TestSupport {
         supervisorMvc.perform(post("/api/recipes/" + recipeId + "/versions")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"cloneFromVersionId\":\"" + versionId + "\"}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("DRAFT"))
-                .andExpect(jsonPath("$.versionNumber").value(2))
-                .andExpect(jsonPath("$.action.targetValue").value(35.0));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RECIPE_APPROVED_EXISTS"));
     }
 
     @Test
-    void approveV2ArchivesPriorApproved() throws Exception {
-        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-V2");
+    void createDraftAfterArchiveClonesFromArchived() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-ARCH-DRAFT");
         String recipeId = recipe.get("id").asText();
         String v1 = RecipeM6RSupport.firstVersionId(recipe);
         RecipeM6RSupport.saveDraft(supervisorMvc, v1);
         RecipeM6RSupport.approve(admin2Mvc, v1);
-        MvcResult cloned = supervisorMvc.perform(post("/api/recipes/" + recipeId + "/versions")
+        supervisorMvc.perform(post("/api/recipes/versions/" + v1 + "/archive")).andExpect(status().isOk());
+        supervisorMvc.perform(post("/api/recipes/" + recipeId + "/versions")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"cloneFromVersionId\":\"" + v1 + "\"}"))
                 .andExpect(status().isCreated())
-                .andReturn();
-        String v2 = objectMapper.readTree(cloned.getResponse().getContentAsString()).get("id").asText();
-        RecipeM6RSupport.approve(admin2Mvc, v2);
-        adminMvc.perform(get("/api/recipes/versions/" + v1))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ARCHIVED"));
-        adminMvc.perform(get("/api/recipes/versions/" + v2))
-                .andExpect(jsonPath("$.status").value("APPROVED"));
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.versionNumber").value(2))
+                .andExpect(jsonPath("$.action.targetValue").value(35.0));
     }
 
     @Test

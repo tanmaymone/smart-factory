@@ -10,6 +10,7 @@ public final class RecipeErrorCode {
     public static final String RECIPE_CODE_EXISTS = "RECIPE_CODE_EXISTS";
     public static final String RECIPE_VERSION_NUMBER_EXISTS = "RECIPE_VERSION_NUMBER_EXISTS";
     public static final String RECIPE_DRAFT_EXISTS = "RECIPE_DRAFT_EXISTS";
+    public static final String RECIPE_APPROVED_EXISTS = "RECIPE_APPROVED_EXISTS";
     public static final String RECIPE_VERSION_IMMUTABLE = "RECIPE_VERSION_IMMUTABLE";
     public static final String RECIPE_VERSION_NOT_DRAFT = "RECIPE_VERSION_NOT_DRAFT";
     public static final String RECIPE_VERSION_ALREADY_ARCHIVED = "RECIPE_VERSION_ALREADY_ARCHIVED";

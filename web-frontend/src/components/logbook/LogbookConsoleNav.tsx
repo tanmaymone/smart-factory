@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { canAdminLogbook } from "@/lib/authPolicy";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
+import { LOGBOOK_NAV_HELP_BY_LABEL } from "@/lib/help/consoleNavHelp";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -36,19 +38,22 @@ export function LogbookConsoleNav() {
         if ("admin" in tab && tab.admin && !admin) return null;
         const href = `${tab.href}${qs}`;
         const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+        const helpId = LOGBOOK_NAV_HELP_BY_LABEL[tab.label];
         return (
-          <Link
-            key={tab.href}
-            href={href}
-            className={cn(
-              "rounded-md border px-3 py-1.5 text-sm font-medium",
-              active
-                ? "border-border-emphasis bg-muted text-foreground"
-                : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
-            )}
-          >
-            {tab.label}
-          </Link>
+          <div key={tab.href} className="flex items-center gap-0.5">
+            <Link
+              href={href}
+              className={cn(
+                "rounded-md border px-3 py-1.5 text-sm font-medium",
+                active
+                  ? "border-border-emphasis bg-muted text-foreground"
+                  : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              {tab.label}
+            </Link>
+            {helpId ? <InfoDisclosure termId={helpId} className="h-8 w-8" /> : null}
+          </div>
         );
       })}
     </nav>

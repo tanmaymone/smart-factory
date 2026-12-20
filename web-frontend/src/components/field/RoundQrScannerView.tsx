@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { Button } from "@/components/ui/button";
 import { grantQrScan } from "@/lib/roundQrGrant";
 
@@ -79,9 +80,11 @@ export function RoundQrScannerView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="font-display text-xl font-semibold uppercase tracking-wide text-amber-400">
-        Scan equipment QR
-      </h1>
+      <PageTitleWithInfo termId="round.scanner.title" variant="field">
+        <h1 className="font-display text-xl font-semibold uppercase tracking-wide text-amber-400">
+          Scan equipment QR
+        </h1>
+      </PageTitleWithInfo>
       <div className="relative aspect-[3/4] overflow-hidden rounded-md border border-zinc-700 bg-black">
         <video ref={videoRef} className="h-full w-full object-cover" playsInline muted />
       </div>

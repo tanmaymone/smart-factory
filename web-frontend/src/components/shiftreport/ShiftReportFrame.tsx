@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { ConsoleHeader, ConsoleHeaderFallback } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { ShiftReportProvider, useShiftReportConsole } from "@/components/shiftreport/ShiftReportContext";
 import { ShiftReportSubnav } from "@/components/shiftreport/ShiftReportSubnav";
 import { CatalogNotice } from "@/components/CatalogNotice";
@@ -32,7 +33,9 @@ function ShiftReportChrome({ children }: { children: ReactNode }) {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Shift reports</ConsolePageTitle>
+      <PageTitleWithInfo termId="shift.page.title">
+        <ConsolePageTitle>Shift reports</ConsolePageTitle>
+      </PageTitleWithInfo>
       <ShiftReportSubnav />
       <CatalogNotice
         catalogLoading={ctx.catalogLoading}

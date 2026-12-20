@@ -151,6 +151,8 @@ public class RecipeProperties {
     public static class Rule {
         private double defaultMinR2 = 0.70;
         private int circuitBreakerThreshold = 3;
+        /** When recipe cooldownSeconds is 0, minimum spacing between auto dispatch attempts. */
+        private int defaultRetryIntervalSec = 30;
         private int evalPoolSize = 2;
         private int evalQueueCapacity = 512;
 
@@ -173,6 +175,18 @@ public class RecipeProperties {
 
         public void setCircuitBreakerThreshold(int circuitBreakerThreshold) {
             this.circuitBreakerThreshold = circuitBreakerThreshold;
+        }
+
+        public int getDefaultRetryIntervalSec() {
+            int v = defaultRetryIntervalSec;
+            if (v == 0) {
+                return 0;
+            }
+            return v < 1 ? 30 : Math.min(v, 3600);
+        }
+
+        public void setDefaultRetryIntervalSec(int defaultRetryIntervalSec) {
+            this.defaultRetryIntervalSec = defaultRetryIntervalSec;
         }
 
         public int getEvalPoolSize() {

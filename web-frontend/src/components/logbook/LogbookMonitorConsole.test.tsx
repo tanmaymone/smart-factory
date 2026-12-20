@@ -241,9 +241,11 @@ describe("SF-M55 monitor console", () => {
   it("shows non-mutating correction modal for OPERATOR only", async () => {
     const user = userEvent.setup();
     render(<LogbookMonitorConsole />);
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Request correction" }).length).toBeGreaterThan(0));
-    await user.click(screen.getAllByRole("button", { name: "Request correction" })[0]!);
-    expect(screen.getByRole("button", { name: /Submit request/i })).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /^Request correction$/ }).length).toBeGreaterThan(0),
+    );
+    await user.click(screen.getAllByRole("button", { name: /^Request correction$/ })[0]!);
+    expect(screen.getByRole("button", { name: /^Submit request$/ })).toBeDisabled();
     const mutationCalls = fetchMock.mock.calls.filter(
       ([url]) => typeof url === "string" && !url.includes("overview") && !url.includes("series"),
     );
@@ -254,6 +256,6 @@ describe("SF-M55 monitor console", () => {
     mockRole = "VIEWER";
     render(<LogbookMonitorConsole />);
     await waitFor(() => expect(screen.getByText("PUMP-1")).toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: "Request correction" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Request correction$/ })).not.toBeInTheDocument();
   });
 });

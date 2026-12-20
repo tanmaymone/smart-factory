@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConsoleHeader, ConsoleHeaderFallback } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import { Button } from "@/components/ui/button";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
 import { useAuth } from "@/components/AuthProvider";
@@ -129,7 +132,9 @@ export function AreaReportConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Area reports</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.area-reports.title">
+        <ConsolePageTitle>Area reports</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       {!hasValidLineSelection ? (
         <p className="text-sm text-muted-foreground">Select a site and line in the header.</p>
@@ -195,16 +200,45 @@ export function AreaReportConsole() {
           {preview ? (
             <ReportHeaderPreview preview={preview} siteId={selection.siteId} />
           ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={busy || !preview} onClick={() => void download("PDF")}>
-              Download PDF
-            </Button>
-            <Button type="button" disabled={busy || !preview} variant="secondary" onClick={() => void download("XLSX")}>
-              Download XLSX
-            </Button>
-            <Button type="button" disabled={busy || !preview} variant="secondary" onClick={() => void download("CSV")}>
-              Download CSV
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <CommandButtonWithInfo
+              termId="logbook.report-download"
+              suppressAdjacentIcon
+              showDisclosure={false}
+            >
+              <Button type="button" disabled={busy || !preview} onClick={() => void download("PDF")}>
+                Download PDF
+              </Button>
+            </CommandButtonWithInfo>
+            <CommandButtonWithInfo
+              termId="logbook.report-download"
+              suppressAdjacentIcon
+              showDisclosure={false}
+            >
+              <Button
+                type="button"
+                disabled={busy || !preview}
+                variant="secondary"
+                onClick={() => void download("XLSX")}
+              >
+                Download XLSX
+              </Button>
+            </CommandButtonWithInfo>
+            <CommandButtonWithInfo
+              termId="logbook.report-download"
+              suppressAdjacentIcon
+              showDisclosure={false}
+            >
+              <Button
+                type="button"
+                disabled={busy || !preview}
+                variant="secondary"
+                onClick={() => void download("CSV")}
+              >
+                Download CSV
+              </Button>
+            </CommandButtonWithInfo>
+            <InfoDisclosure termId="logbook.report-download" className="h-6 w-6 shrink-0" />
           </div>
         </div>
       )}

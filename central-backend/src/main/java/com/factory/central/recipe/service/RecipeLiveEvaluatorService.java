@@ -65,6 +65,7 @@ public class RecipeLiveEvaluatorService {
     private final LineSignalEngine lineSignalEngine;
     private final Clock clock;
     private final RecipeMetrics recipeMetrics;
+    private final RecipeInterventionCoordinator interventionCoordinator;
     private final TransactionTemplate tx1;
     private final TransactionTemplate tx2;
     private final RegistryScopeLookup scopeLookup;
@@ -84,6 +85,7 @@ public class RecipeLiveEvaluatorService {
             @Lazy LineSignalEngine lineSignalEngine,
             Clock clock,
             RecipeMetrics recipeMetrics,
+            RecipeInterventionCoordinator interventionCoordinator,
             PlatformTransactionManager transactionManager,
             RegistryScopeLookup scopeLookup) {
         this.recipeRepository = recipeRepository;
@@ -100,6 +102,7 @@ public class RecipeLiveEvaluatorService {
         this.lineSignalEngine = lineSignalEngine;
         this.clock = clock;
         this.recipeMetrics = recipeMetrics;
+        this.interventionCoordinator = interventionCoordinator;
         this.tx1 = new TransactionTemplate(transactionManager);
         this.tx2 = new TransactionTemplate(transactionManager);
         this.tx2.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -138,7 +141,7 @@ public class RecipeLiveEvaluatorService {
             insertLog(task, RecipeExecutionOutcome.MATCHED_DWELL_WAIT, null, null, task.tagSnapshots());
             return;
         }
-        if (!dwellTracker.cooldownSatisfied(task.recipeId(), version.cooldownSeconds(), now)) {
+        if (!dwellTracker.cooldownSatisfied(task.recipeId(), retryIntervalSeconds(version), now)) {
             insertLog(task, RecipeExecutionOutcome.SKIPPED_COOLDOWN, null, null, task.tagSnapshots());
             return;
         }
@@ -175,10 +178,18 @@ public class RecipeLiveEvaluatorService {
         if (dispatched == null) {
             return;
         }
-        if (dispatched.result() instanceof RecipeCommandResult.Dispatched) {
+        if (dispatched.result() instanceof RecipeCommandResult.Dispatched
+                || dispatched.result().isAutoRejected()) {
             dwellTracker.recordFired(task.recipeId(), now);
         }
         afterTx1(task, dispatched);
+    }
+
+    private int retryIntervalSeconds(RecipeVersion version) {
+        if (version.cooldownSeconds() > 0) {
+            return version.cooldownSeconds();
+        }
+        return properties.getRule().getDefaultRetryIntervalSec();
     }
 
     private DispatchOutcome dispatchTx1(RecipeEvalTask task, Recipe captured, RecipeVersion version, RuleAction action) {
@@ -225,7 +236,7 @@ public class RecipeLiveEvaluatorService {
             outcome = RecipeExecutionOutcome.AUTO_REJECTED_COMMAND;
         }
         insertLog(task, outcome, detail, commandId, task.tagSnapshots());
-        return new DispatchOutcome(result, outcome, commandId);
+        return new DispatchOutcome(result, outcome, commandId, detail);
     }
 
     private void afterTx1(RecipeEvalTask task, DispatchOutcome dispatched) {
@@ -278,29 +289,12 @@ public class RecipeLiveEvaluatorService {
             });
             return;
         }
-        recipeRepository.incrementFailures(recipe.id());
-        Recipe updated = recipeRepository.findRecipe(recipe.id()).orElse(recipe);
-        if (updated.consecutiveAutoFailures() >= properties.getRule().getCircuitBreakerThreshold()) {
-            recipeRepository.clearLive(recipe.id(), "CIRCUIT_TRIPPED", "system:recipe", now);
-            executionLogRepository.insert(new RecipeExecutionLog(
-                    idGenerator.newId(),
-                    recipe.id(),
-                    task.liveVersionId(),
-                    task.liveEpoch(),
-                    recipe.siteId(),
-                    recipe.lineId(),
-                    now,
-                    Map.of(),
-                    RecipeExecutionOutcome.CIRCUIT_TRIPPED,
-                    dispatched.commandId() == null ? null : dispatched.commandId().toString(),
-                    null));
-            recipeMetrics.recordAutoCircuitTrip(recipe.siteId(), recipe.lineId());
-            afterCommit(() -> {
-                lineSignalEngine.reconcileLine(recipe.siteId(), recipe.lineId());
-                recipeStreamSink.publishRecipeEvent(
-                        RecipeStreamEvent.circuitTripped(recipe.siteId(), recipe.lineId(), recipe.id(), recipe.liveVersionId()));
-            });
-        }
+        interventionCoordinator.recordAutoFailureAndMaybeNotify(
+                recipe,
+                task.liveVersionId(),
+                task.liveEpoch(),
+                dispatched.commandId(),
+                dispatched.detail());
     }
 
     private void insertLog(
@@ -428,5 +422,6 @@ public class RecipeLiveEvaluatorService {
         action.run();
     }
 
-    record DispatchOutcome(RecipeCommandResult result, RecipeExecutionOutcome outcome, UUID commandId) {}
+    record DispatchOutcome(
+            RecipeCommandResult result, RecipeExecutionOutcome outcome, UUID commandId, String detail) {}
 }

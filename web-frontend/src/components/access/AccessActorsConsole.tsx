@@ -7,6 +7,8 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { ColumnHeaderWithInfo } from "@/components/help/ColumnHeaderWithInfo";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { AccessActorForm } from "@/components/access/AccessActorForm";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -119,7 +121,9 @@ export function AccessActorsConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Access</ConsolePageTitle>
+      <PageTitleWithInfo termId="access.page.title">
+        <ConsolePageTitle>Access</ConsolePageTitle>
+      </PageTitleWithInfo>
       <p className="text-sm text-muted-foreground">
         Console sign-in uses the password set here. Field rounds on operator phones use WebAuthn
         enrolled under{" "}
@@ -159,10 +163,18 @@ export function AccessActorsConsole() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Actor id</TableHead>
-              <TableHead>Display name</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="access.actor-id">Actor id</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="access.display-name">Display name</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="access.role">Role</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="access.enabled">Status</ColumnHeaderWithInfo>
+              </TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>

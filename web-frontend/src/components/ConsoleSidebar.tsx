@@ -14,6 +14,8 @@ import {
 } from "@/lib/consoleNav";
 import { useAuth } from "@/components/AuthProvider";
 import { canManageActors, canWriteHmi } from "@/lib/authPolicy";
+import { NavItemWithInfo } from "@/components/help/NavItemWithInfo";
+import { CONSOLE_NAV_HELP_BY_LABEL } from "@/lib/help/consoleNavHelp";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "sf-console-sidebar-collapsed";
@@ -104,11 +106,18 @@ function NavItem({
     );
   }
 
-  return (
+  const link = (
     <Link href={href} className={className} title={collapsed ? item.label : undefined}>
       {label}
     </Link>
   );
+
+  const helpId = CONSOLE_NAV_HELP_BY_LABEL[item.label];
+  if (collapsed || !helpId) {
+    return link;
+  }
+
+  return <NavItemWithInfo link={link} termId={helpId} />;
 }
 
 export function ConsoleSidebarFallback() {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { EntityLabelPicker } from "@/components/onboarding/EntityLabelPicker";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import {
   entityLabelPatternOk,
@@ -92,14 +93,16 @@ export function RegistryScopeLabelsForm({
       {notice ? (
         <p className={notice.tone === "ok" ? "text-sm text-emerald-400" : "text-sm text-rose-400"}>{notice.text}</p>
       ) : null}
-      <Button
-        variant="default"
-        className="self-start"
-        disabled={disabled || busy || unchanged || !patternsOk}
-        onClick={() => void onSave()}
-      >
-        Save display words
-      </Button>
+      <CommandButtonWithInfo termId="registry.save-scope-labels">
+        <Button
+          variant="default"
+          className="self-start"
+          disabled={disabled || busy || unchanged || !patternsOk}
+          onClick={() => void onSave()}
+        >
+          Save display words
+        </Button>
+      </CommandButtonWithInfo>
     </div>
   );
 }

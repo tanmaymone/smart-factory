@@ -249,7 +249,7 @@ function LoginSignInFlow() {
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">Sign in as {actorId.trim()}</p>
       {methods.includes("WEBAUTHN") ? (
-        <Button type="button" disabled={busy} onClick={() => void onWebAuthn()}>
+        <Button type="button" disabled={busy} className="w-full" onClick={() => void onWebAuthn()}>
           {busy ? "Waiting…" : "Fingerprint / passkey"}
         </Button>
       ) : null}

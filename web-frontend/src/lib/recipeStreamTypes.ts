@@ -2,6 +2,7 @@ export type RecipeStreamEventType =
   | "LIVE_CHANGED"
   | "EXECUTION"
   | "CIRCUIT_TRIPPED"
+  | "INTERVENTION_REQUIRED"
   | "SIGNAL_UPDATE";
 
 export type RecipeSignalSummary = {
@@ -29,6 +30,8 @@ export type RecipeStreamEvent = {
   commandId: string | null;
   capturedAt: string | null;
   signals: RecipeSignalSummary[] | null;
+  recipeCode: string | null;
+  detail: string | null;
 };
 
 export function parseRecipeStreamEvent(data: string): RecipeStreamEvent | null {

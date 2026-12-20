@@ -288,7 +288,9 @@ describe("SF-M72-02", () => {
     render(<HmiRuntime />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Set" })).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Set" }));
-    await waitFor(() => expect(screen.getByLabelText(/Logbook reason/i)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/Why is this write required/i)).toBeInTheDocument(),
+    );
     expect(
       fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" && url.includes("/api/commands")),
     ).toBe(false);
@@ -304,9 +306,11 @@ describe("SF-M72-02", () => {
     render(<HmiRuntime />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Set" })).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Set" }));
-    await waitFor(() => expect(screen.getByLabelText(/Logbook reason/i)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/Why is this write required/i)).toBeInTheDocument(),
+    );
     expect(submitCommand).not.toHaveBeenCalled();
-    await user.type(screen.getByLabelText(/Logbook reason/i), "Tune loop");
+    await user.type(screen.getByPlaceholderText(/Why is this write required/i), "Tune loop");
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "Submit command" }));
     await waitFor(() => expect(submitCommand).toHaveBeenCalledTimes(1));

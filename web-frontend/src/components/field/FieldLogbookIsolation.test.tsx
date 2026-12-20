@@ -177,7 +177,7 @@ describe("SF-M54-02 Field logbook isolation", () => {
     expect(tabs.map((b) => b.textContent)).toEqual(["Enter", "History", "Trends"]);
     expect(tabs[0]).toBeDisabled();
     expect(screen.getByText(/Scan the equipment QR code/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Submit readings/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Submit readings$/ })).not.toBeInTheDocument();
 
     grantQrScan("tok-abc");
     cleanup();
@@ -185,7 +185,7 @@ describe("SF-M54-02 Field logbook isolation", () => {
     const enter = screen.getByRole("button", { name: "Enter" });
     expect(enter).not.toBeDisabled();
     await user.click(enter);
-    expect(await screen.findByRole("button", { name: /Submit readings/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Submit readings$/ })).toBeInTheDocument();
   });
 
   it("SF-M59-04 shows Unregistered badge on ad-hoc history rows", async () => {

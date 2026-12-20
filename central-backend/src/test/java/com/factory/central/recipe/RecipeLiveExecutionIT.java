@@ -54,6 +54,7 @@ class RecipeLiveExecutionIT extends RecipeM61TestSupport {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry registry) {
         registerBaseProperties(registry);
+        registry.add("app.recipe.rule.default-retry-interval-sec", () -> "0");
     }
 
     @Autowired private MockMvc springMvc;
@@ -187,7 +188,7 @@ class RecipeLiveExecutionIT extends RecipeM61TestSupport {
     }
 
     @Test
-    void circuitTripsAfterThreeFailures() throws Exception {
+    void interventionAfterThreeFailuresKeepsLive() throws Exception {
         String recipeId = arm("EX-CKT");
         jdbc.update("UPDATE tag_mappings SET max_value = 20 WHERE site_id = 'INDORE' AND line_id = 'LINE-01' AND tag_code = 'VALVE_101_POS'");
         for (int i = 0; i < 3; i++) {
@@ -203,14 +204,14 @@ class RecipeLiveExecutionIT extends RecipeM61TestSupport {
         }
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
             Boolean live = jdbc.queryForObject("SELECT live FROM recipe WHERE id = ?::uuid", Boolean.class, recipeId);
-            assertThat(live).isFalse();
+            assertThat(live).isTrue();
         });
-        Integer tripped = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM recipe_execution_log WHERE recipe_id = ?::uuid AND outcome = 'CIRCUIT_TRIPPED' AND command_id IS NULL",
+        Integer intervention = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM recipe_execution_log WHERE recipe_id = ?::uuid AND outcome = 'INTERVENTION_REQUIRED'",
                 Integer.class,
                 recipeId);
-        assertThat(tripped).isGreaterThanOrEqualTo(1);
-        assertThat(lineSignalEngine.context("INDORE", "LINE-01")).isNull();
+        assertThat(intervention).isGreaterThanOrEqualTo(1);
+        assertThat(lineSignalEngine.context("INDORE", "LINE-01")).isNotNull();
         jdbc.update("UPDATE tag_mappings SET max_value = 100 WHERE site_id = 'INDORE' AND line_id = 'LINE-01' AND tag_code = 'VALVE_101_POS'");
     }
 

@@ -108,9 +108,9 @@ describe("SF-M42 AccessActorsConsole", () => {
     await waitFor(() => expect(screen.getByText("op@plant")).toBeInTheDocument());
 
     await user.click(screen.getAllByRole("button", { name: "Create actor" })[0]);
-    await user.type(screen.getByLabelText(/Actor id/i), "new@plant");
-    await user.type(screen.getByLabelText(/Display name/i), "New Op");
-    await user.type(screen.getByLabelText(/^Password/i), "short");
+    await user.type(screen.getByLabelText("Actor id", { selector: "input" }), "new@plant");
+    await user.type(screen.getByLabelText("Display name", { selector: "input" }), "New Op");
+    await user.type(screen.getByLabelText("Password", { selector: "input" }), "short");
     const submitCreate = () =>
       user.click(screen.getAllByRole("button", { name: "Create actor" }).at(-1)!);
     await submitCreate();
@@ -120,8 +120,8 @@ describe("SF-M42 AccessActorsConsole", () => {
     ).length;
     expect(postCallsBefore).toBe(0);
 
-    await user.clear(screen.getByLabelText(/^Password/i));
-    await user.type(screen.getByLabelText(/^Password/i), "long-enough");
+    await user.clear(screen.getByLabelText("Password", { selector: "input" }));
+    await user.type(screen.getByLabelText("Password", { selector: "input" }), "long-enough");
     await submitCreate();
     await waitFor(() => expect(screen.getByText("new@plant")).toBeInTheDocument());
     const createPost = fetchMock.mock.calls.find(
@@ -132,11 +132,14 @@ describe("SF-M42 AccessActorsConsole", () => {
     const opRow = screen.getByText("op@plant").closest("tr");
     expect(opRow).not.toBeNull();
     await user.click(within(opRow!).getByRole("button", { name: "Edit" }));
-    const actorIdInput = screen.getByLabelText(/Actor id/i) as HTMLInputElement;
+    const actorIdInput = screen.getByLabelText("Actor id", { selector: "input" }) as HTMLInputElement;
     expect(actorIdInput.disabled).toBe(true);
-    await user.clear(screen.getByLabelText(/Display name/i));
-    await user.type(screen.getByLabelText(/Display name/i), "Updated Op");
-    await user.type(screen.getByLabelText(/New password/i), "rotated-pass");
+    await user.clear(screen.getByLabelText("Display name", { selector: "input" }));
+    await user.type(screen.getByLabelText("Display name", { selector: "input" }), "Updated Op");
+    await user.type(
+      screen.getByLabelText(/New password/i, { selector: "input" }),
+      "rotated-pass",
+    );
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(screen.getByText("Updated Op")).toBeInTheDocument());
     const editPost = fetchMock.mock.calls.find(

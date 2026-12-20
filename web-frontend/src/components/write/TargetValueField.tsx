@@ -1,5 +1,6 @@
 "use client";
 
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -25,7 +26,9 @@ export function TargetValueField({
       draft.value === true ? "true" : draft.value === false ? "false" : "";
     return (
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="target-value">Target value</Label>
+        <LabelWithInfo termId="write.target-value" htmlFor="target-value">
+          Target value
+        </LabelWithInfo>
         <Select
           value={selectValue || undefined}
           onValueChange={(value) =>
@@ -48,7 +51,9 @@ export function TargetValueField({
   if (draft.kind === "STRING") {
     return (
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="target-value">Target value</Label>
+        <LabelWithInfo termId="write.target-value" htmlFor="target-value">
+          Target value
+        </LabelWithInfo>
         <Input
           id="target-value"
           className="mono font-mono"
@@ -64,9 +69,9 @@ export function TargetValueField({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor="target-value">
+      <LabelWithInfo termId="write.target-value" htmlFor="target-value">
         Target value ({draft.kind === "INT" ? "integer" : "number"})
-      </Label>
+      </LabelWithInfo>
       <Input
         id="target-value"
         inputMode="decimal"

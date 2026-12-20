@@ -129,7 +129,7 @@ describe("SF-M54-04 field auth and console gating", () => {
     const { FieldSignInView } = await import("@/components/field/FieldSignInView");
     const user = userEvent.setup();
     render(<FieldSignInView />);
-    await user.click(screen.getByRole("button", { name: /Unlock with biometrics/i }));
+    await user.click(screen.getByRole("button", { name: /^Unlock with biometrics$/ }));
     await waitFor(() => expect(mocks.webAuthnGetAssertion).toHaveBeenCalled());
     await waitFor(() => expect(mocks.fieldAuthVerify).toHaveBeenCalled());
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
@@ -141,7 +141,7 @@ describe("SF-M54-04 field auth and console gating", () => {
     const { FieldSignInView } = await import("@/components/field/FieldSignInView");
     const user = userEvent.setup();
     render(<FieldSignInView />);
-    await user.click(screen.getByRole("button", { name: /Enroll this phone/i }));
+    await user.click(screen.getByRole("button", { name: /^Enroll this phone$/ }));
     await waitFor(() => expect(mocks.registerOptions).toHaveBeenCalledWith("tok-123"));
     await waitFor(() => expect(mocks.webAuthnCreateCredential).toHaveBeenCalled());
     await waitFor(() => expect(mocks.registerVerify).toHaveBeenCalled());

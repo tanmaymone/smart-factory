@@ -6,7 +6,9 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
 import { useAuth } from "@/components/AuthProvider";
@@ -97,7 +99,9 @@ export function LogbookAssignmentsConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Operator assignments</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.admin-only">
+        <ConsolePageTitle>Operator assignments</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       <Button size="sm" variant={allSites ? "default" : "secondary"} onClick={() => setAllSites((v) => !v)}>
         {allSites ? logbookAllSitesLabel(entityLabels) : logbookSelectedSiteOnlyLabel(entityLabels)}
@@ -133,7 +137,9 @@ export function LogbookAssignmentsConsole() {
             ))}
           </select>
         </label>
-        <Button onClick={() => void submit()}>Assign</Button>
+        <CommandButtonWithInfo termId="logbook.assign-operator">
+          <Button onClick={() => void submit()}>Assign</Button>
+        </CommandButtonWithInfo>
         {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
       </div>
       <ul className="flex flex-col gap-2">

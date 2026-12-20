@@ -25,15 +25,18 @@ public class EdgeHealthLiveTagRefreshListener implements EdgeHealthListener {
 
     private final LatestTagCache latestTagCache;
     private final RegistryLivenessService livenessService;
+    private final LatestTagCacheHydrationService cacheHydrationService;
     private final TelemetryStreamSink streamSink;
     private final Map<String, EdgeHealthStatus> lastStatus = new ConcurrentHashMap<>();
 
     public EdgeHealthLiveTagRefreshListener(
             LatestTagCache latestTagCache,
             RegistryLivenessService livenessService,
+            LatestTagCacheHydrationService cacheHydrationService,
             TelemetryStreamSink streamSink) {
         this.latestTagCache = latestTagCache;
         this.livenessService = livenessService;
+        this.cacheHydrationService = cacheHydrationService;
         this.streamSink = streamSink;
     }
 
@@ -50,17 +53,19 @@ public class EdgeHealthLiveTagRefreshListener implements EdgeHealthListener {
         if (!shouldRefreshLiveTags(previous, view.status())) {
             return;
         }
+        int hydrated = cacheHydrationService.hydrateMissingForSite(siteId);
         int refreshed = 0;
         for (LatestTagState state : livenessService.filterLive(latestTagCache.find(siteId, null, null))) {
             streamSink.publishTag(state);
             refreshed++;
         }
-        if (refreshed > 0) {
+        if (hydrated > 0 || refreshed > 0) {
             log.info(
-                    "Refreshed live tag SSE after edge recovery site={} {} -> {} tags={}",
+                    "Refreshed live tag SSE after edge recovery site={} {} -> {} hydrated={} tags={}",
                     siteId,
                     previous,
                     view.status(),
+                    hydrated,
                     refreshed);
         }
     }

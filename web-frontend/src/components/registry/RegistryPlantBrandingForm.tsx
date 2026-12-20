@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -47,9 +48,11 @@ export function RegistryPlantBrandingForm({ siteId, fallbackPlantName }: Props) 
         <img src={siteLogoUrl(siteId)} alt="" className="h-16 w-16 object-contain border border-border" />
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={() => void save()}>
-          Save branding
-        </Button>
+        <CommandButtonWithInfo termId="registry.save-branding">
+          <Button type="button" size="sm" onClick={() => void save()}>
+            Save branding
+          </Button>
+        </CommandButtonWithInfo>
         <label className="text-sm">
           <span className="sr-only">Upload logo</span>
           <input

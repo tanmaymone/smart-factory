@@ -119,23 +119,19 @@ class RecipeLiveToggleIT extends RecipeM61TestSupport {
     }
 
     @Test
-    void approveWhileLiveForcesVersionSuperseded() throws Exception {
-        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIVE-SUP");
+    void cannotForkDraftWhileApprovedAndLive() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIVE-NOFORK");
         String recipeId = recipe.get("id").asText();
         String v1 = RecipeM6RSupport.firstVersionId(recipe);
         RecipeM6RSupport.saveDraft(supervisorMvc, v1);
         RecipeM6RSupport.approve(admin2Mvc, v1);
         RecipeM6RSupport.setLive(supervisorMvc, recipeId, true);
-        MvcResult cloned = supervisorMvc.perform(post("/api/recipes/" + recipeId + "/versions")
+        supervisorMvc.perform(post("/api/recipes/" + recipeId + "/versions")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"cloneFromVersionId\":\"" + v1 + "\"}"))
-                .andExpect(status().isCreated())
-                .andReturn();
-        String v2 = objectMapper.readTree(cloned.getResponse().getContentAsString()).get("id").asText();
-        RecipeM6RSupport.approve(admin2Mvc, v2);
-        supervisorMvc.perform(get("/api/recipes/" + recipeId))
-                .andExpect(jsonPath("$.live").value(false))
-                .andExpect(jsonPath("$.notLiveReason").value("VERSION_SUPERSEDED"));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RECIPE_APPROVED_EXISTS"));
+        supervisorMvc.perform(get("/api/recipes/" + recipeId)).andExpect(jsonPath("$.live").value(true));
     }
 
     @Test

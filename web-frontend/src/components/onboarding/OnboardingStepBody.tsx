@@ -1,9 +1,11 @@
 "use client";
 
 import { type ReactNode } from "react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import {
   Select,
   SelectContent,
@@ -16,6 +18,7 @@ import { resolveEntityLabels } from "@/lib/entityLabels";
 import type { SavedEntityLabels } from "@/components/registry/RegistryScopeLabelsForm";
 import type { Step1CreatePayload, Step1Mode } from "@/lib/onboardingStep1";
 import type { SiteInfo } from "@/lib/sites";
+import type { HelpTermId } from "@/lib/help/glossary";
 import type { SecurityMode } from "@/lib/types";
 import { invalidateFromStep2, type WizardState } from "@/lib/onboardingWizardState";
 
@@ -27,16 +30,24 @@ function OnboardingField({
   id,
   label,
   hint,
+  helpTermId,
   children,
 }: {
   id: string;
   label: string;
   hint?: string;
+  helpTermId?: HelpTermId;
   children: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      {helpTermId ? (
+        <LabelWithInfo termId={helpTermId} htmlFor={id}>
+          {label}
+        </LabelWithInfo>
+      ) : (
+        <Label htmlFor={id}>{label}</Label>
+      )}
       {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
       {children}
     </div>
@@ -109,6 +120,7 @@ export function OnboardingStepBody({
       <OnboardingField
         id="onb-endpoint"
         label="Endpoint URL"
+        helpTermId="onboarding.endpoint"
         hint="OPC UA discovery URL as seen from the plant edge (not the cloud UI)."
       >
         <Input
@@ -121,7 +133,7 @@ export function OnboardingStepBody({
         />
       </OnboardingField>
       <div className="flex flex-col gap-1.5">
-        <Label>Security mode</Label>
+        <LabelWithInfo termId="onboarding.security-mode">Security mode</LabelWithInfo>
         <p className="text-sm text-muted-foreground">
           Must match what the OPC UA server advertises (None for Prosys demo; Sign or SignAndEncrypt need PKI on the edge).
         </p>
@@ -142,9 +154,11 @@ export function OnboardingStepBody({
           </SelectContent>
         </Select>
       </div>
-      <Button disabled={locked} onClick={onProbe}>
-        Test connection
-      </Button>
+      <CommandButtonWithInfo termId="onboarding.probe">
+        <Button disabled={locked} onClick={onProbe}>
+          Test connection
+        </Button>
+      </CommandButtonWithInfo>
       {state.step2Passed ? (
         <p className="text-sm text-muted-foreground">
           Endpoint reachable. Open Tag Registry to import tags, probe them, and activate.

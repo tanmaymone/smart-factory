@@ -10,6 +10,10 @@ import {
 import { formatRelativeAgeMs } from "@/lib/format";
 import { useEffectiveAgeMs } from "@/hooks/useEffectiveAgeMs";
 import type { EdgeHealthState, EdgeHealthStatus } from "@/lib/types";
+import { BadgeWithInfo } from "@/components/help/BadgeWithInfo";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
+import type { HelpTermId } from "@/lib/help/glossary";
+import { resolveEdgeHealthHelpTerm } from "@/lib/help/resolveHelpTerm";
 import { cn } from "@/lib/utils";
 
 const STATUS_VARIANT: Record<
@@ -102,22 +106,28 @@ export function EdgeHealthBanner({
   const { status } = edgeHealth;
   const label = edgeHealthStatusLabel(status);
   const configTitle = edgeHealthConfigTooltip(edgeHealth);
+  const statusTerm = resolveEdgeHealthHelpTerm(status);
+  const bannerHelpTerms: HelpTermId[] = statusTerm
+    ? [statusTerm, "shell.edge-banner"]
+    : ["shell.edge-banner"];
 
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border bg-card px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-3">
-        {status === "ONLINE" ? (
-          <StatusLedBadge tone="good" className="font-medium">
-            {label}
-          </StatusLedBadge>
-        ) : (
-          <Badge
-            variant={STATUS_VARIANT[status]}
-            className={cn("font-medium", STATUS_GLOW[status])}
-          >
-            {label}
-          </Badge>
-        )}
+        <BadgeWithInfo termIds={bannerHelpTerms}>
+          {status === "ONLINE" ? (
+            <StatusLedBadge tone="good" className="font-medium">
+              {label}
+            </StatusLedBadge>
+          ) : (
+            <Badge
+              variant={STATUS_VARIANT[status]}
+              className={cn("font-medium", STATUS_GLOW[status])}
+            >
+              {label}
+            </Badge>
+          )}
+        </BadgeWithInfo>
         {edgeHealth.phase ? (
           <span className="text-sm text-muted-foreground">
             Phase{" "}
@@ -131,24 +141,29 @@ export function EdgeHealthBanner({
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <BufferUtilizationBar edgeHealth={edgeHealth} />
+        <div className="flex min-w-[10rem] flex-1 items-center gap-1">
+          <BufferUtilizationBar edgeHealth={edgeHealth} />
+          <InfoDisclosure termId="shell.edge-buffer" className="h-6 w-6 shrink-0" />
+        </div>
         {edgeHealth.appliedVersion != null ? (
           <Badge variant="slate" className="text-compact font-normal" title={configTitle}>
             Config v{edgeHealth.appliedVersion}
           </Badge>
         ) : null}
         {edgeHealth.bufferDroppedCount > 0 ? (
-          <Badge
-            variant="rose"
-            className={cn("font-medium font-mono tabular-nums glow-red")}
-            title={
-              edgeHealth.bufferLastDroppedAt
-                ? `Last drop ${edgeHealth.bufferLastDroppedAt}`
-                : undefined
-            }
-          >
-            Dropped {edgeHealth.bufferDroppedCount}
-          </Badge>
+          <BadgeWithInfo termId="shell.edge-dropped">
+            <Badge
+              variant="rose"
+              className={cn("font-medium font-mono tabular-nums glow-red")}
+              title={
+                edgeHealth.bufferLastDroppedAt
+                  ? `Last drop ${edgeHealth.bufferLastDroppedAt}`
+                  : undefined
+              }
+            >
+              Dropped {edgeHealth.bufferDroppedCount}
+            </Badge>
+          </BadgeWithInfo>
         ) : null}
       </div>
     </div>

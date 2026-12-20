@@ -12,6 +12,7 @@ import {
   switcherNoLinesPlaceholder,
   switcherNoSitesPlaceholder,
 } from "@/lib/entityLabels";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import type { SiteInfo } from "@/lib/sites";
 
 const COMPACT_TRIGGER =
@@ -41,6 +42,11 @@ export function SiteLineSwitcher({
 
   return (
     <div className="flex min-w-0 basis-full flex-col gap-2 sm:basis-auto sm:flex-row sm:items-center sm:gap-1.5">
+      <InfoDisclosure
+        termId="shell.site-line"
+        labels={{ siteLabel: labels.siteLabel, lineLabel: labels.lineLabel }}
+        className="hidden sm:inline-flex"
+      />
       <Select
         value={siteValue}
         onValueChange={onSiteChange}

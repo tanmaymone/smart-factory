@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { CommandStatusPanel } from "@/components/write/CommandStatusPanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/AuthProvider";
 import { submitCommand } from "@/lib/commands";
@@ -177,9 +179,13 @@ export function HmiWriteFieldConfirmToast({
         ) : null}
       </dl>
       <div className="mt-3 flex flex-col gap-1.5">
-        <Label htmlFor="hmi-write-field-reason" className="text-xs">
+        <LabelWithInfo
+          termId="write.logbook-reason"
+          htmlFor="hmi-write-field-reason"
+          labelClassName="text-xs"
+        >
           Logbook reason
-        </Label>
+        </LabelWithInfo>
         <Input
           id="hmi-write-field-reason"
           className="text-sm"
@@ -200,9 +206,22 @@ export function HmiWriteFieldConfirmToast({
         <Button type="button" variant="secondary" size="sm" onClick={cancel} disabled={phase === "submitting"}>
           Cancel
         </Button>
-        <Button type="button" size="sm" onClick={() => void onSave()} disabled={!ready || phase === "submitting"}>
-          Save
-        </Button>
+        <CommandButtonWithInfo
+          termIds={
+            row.critical
+              ? (["write.governed-modal", "write.request-approval"] as const)
+              : (["write.governed-modal", "write.submit-command"] as const)
+          }
+        >
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => void onSave()}
+            disabled={!ready || phase === "submitting"}
+          >
+            {row.critical ? "Request approval" : "Save"}
+          </Button>
+        </CommandButtonWithInfo>
       </div>
     </div>
   );

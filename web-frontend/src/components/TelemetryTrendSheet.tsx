@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import type { EChartsOption } from "echarts";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import {
   Dialog,
   DialogContent,
@@ -347,8 +348,9 @@ export function TelemetryTrendSheet({
       >
         <DialogHeader className="shrink-0 gap-2 border-b border-border px-4 py-3 pr-14">
           <div className="flex items-start justify-between gap-2">
-            <DialogTitle className="font-display text-2xl font-semibold tracking-wide">
+            <DialogTitle className="flex items-center gap-2 font-display text-2xl font-semibold tracking-wide">
               {row.tagCode}
+              <InfoDisclosure termId="trend.sheet" className="h-8 w-8" />
             </DialogTitle>
             <button
               type="button"

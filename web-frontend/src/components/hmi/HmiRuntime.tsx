@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { ConsoleHeader, ConsoleHeaderFallback } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { EdgeHealthBanner } from "@/components/EdgeHealthBanner";
 import { TelemetryTrendSheet } from "@/components/TelemetryTrendSheet";
 import { WriteCommandModal } from "@/components/WriteCommandModal";
@@ -72,7 +73,9 @@ export function HmiRuntimeFallback() {
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
-      <ConsolePageTitle>HMI</ConsolePageTitle>
+      <PageTitleWithInfo termId="hmi.runtime.title">
+        <ConsolePageTitle>HMI</ConsolePageTitle>
+      </PageTitleWithInfo>
       <p className="text-sm text-muted-foreground">Loading…</p>
     </div>
   );
@@ -276,7 +279,9 @@ export function HmiRuntime() {
         onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <PageTitleWithInfo termId="hmi.runtime.title">
         <ConsolePageTitle>HMI</ConsolePageTitle>
+      </PageTitleWithInfo>
         {runtime ? (
           <HmiScreenSwitcher
             screens={screens}

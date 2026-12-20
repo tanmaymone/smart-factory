@@ -2,8 +2,10 @@
 
 import type React from "react";
 import { useState } from "react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -13,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  MAX_GROUP_CHILDREN,
   createPredicateCondition,
   isGroupCondition,
   isPredicateCondition,
@@ -35,12 +38,14 @@ export function RecipePredicateEditor({
   tags,
   warnings,
   readOnly,
+  showJsonPreview = true,
 }: {
   condition: RuleCondition;
   onChange: (next: RuleCondition) => void;
   tags: TagMapping[];
   warnings: SignalCompatibilityWarningDto[];
   readOnly: boolean;
+  showJsonPreview?: boolean;
 }) {
   const [jsonOpen, setJsonOpen] = useState(false);
   const liveTags = tags.filter((t) =>
@@ -56,34 +61,75 @@ export function RecipePredicateEditor({
       {isGroupCondition(condition) ? (
         <div className="space-y-2">
           <Label>Group {condition.type}</Label>
-          {condition.conditions.map((child, index) => (
-            <RecipePredicateEditor
-              key={`${condition.type}-${index}`}
-              condition={child}
-              tags={tags}
-              warnings={warnings}
-              readOnly={readOnly}
-              onChange={(next) => {
-                const nextChildren = [...condition.conditions];
-                nextChildren[index] = next;
-                onChange({ type: condition.type, conditions: nextChildren });
-              }}
-            />
-          ))}
-          {!readOnly ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                onChange({
-                  type: condition.type,
-                  conditions: [...condition.conditions, createPredicateCondition()],
-                })
-              }
-            >
-              Add predicate
-            </Button>
+          {condition.conditions.map((child, index) =>
+            isPredicateCondition(child) ? (
+              <div
+                key={`${condition.type}-pred-${index}`}
+                className="space-y-2 rounded border border-border p-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    Predicate {index + 1}
+                  </span>
+                  {!readOnly && condition.conditions.length > 1 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger"
+                      aria-label={`Remove predicate ${index + 1}`}
+                      onClick={() => {
+                        const nextChildren = condition.conditions.filter((_, i) => i !== index);
+                        onChange({ type: condition.type, conditions: nextChildren });
+                      }}
+                    >
+                      Remove predicate
+                    </Button>
+                  ) : null}
+                </div>
+                <PredicateFields
+                  node={child}
+                  readOnly={readOnly}
+                  liveTags={liveTags}
+                  warnings={warnings}
+                  onChange={(next) => {
+                    const nextChildren = [...condition.conditions];
+                    nextChildren[index] = next;
+                    onChange({ type: condition.type, conditions: nextChildren });
+                  }}
+                />
+              </div>
+            ) : (
+              <RecipePredicateEditor
+                key={`${condition.type}-group-${index}`}
+                condition={child}
+                tags={tags}
+                warnings={warnings}
+                readOnly={readOnly}
+                showJsonPreview={false}
+                onChange={(next) => {
+                  const nextChildren = [...condition.conditions];
+                  nextChildren[index] = next;
+                  onChange({ type: condition.type, conditions: nextChildren });
+                }}
+              />
+            ),
+          )}
+          {!readOnly && condition.conditions.length < MAX_GROUP_CHILDREN ? (
+            <CommandButtonWithInfo termId="recipes.add-predicate" showDisclosure={false}>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  onChange({
+                    type: condition.type,
+                    conditions: [...condition.conditions, createPredicateCondition()],
+                  })
+                }
+              >
+                Add predicate
+              </Button>
+            </CommandButtonWithInfo>
           ) : null}
         </div>
       ) : isPredicateCondition(condition) ? (
@@ -95,13 +141,28 @@ export function RecipePredicateEditor({
           onChange={onChange}
         />
       ) : null}
-      <Button type="button" size="sm" variant="secondary" onClick={() => setJsonOpen((v) => !v)}>
-        {jsonOpen ? "Hide" : "Show"} JSON preview
-      </Button>
-      {jsonOpen ? (
-        <pre className="max-h-40 overflow-auto text-compact font-mono text-muted-foreground">
-          {JSON.stringify(condition, null, 2)}
-        </pre>
+      {showJsonPreview ? (
+        <>
+          <CommandButtonWithInfo
+            termId="recipes.json-preview"
+            showDisclosure={false}
+            triggerAriaLabel="Help for JSON preview"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setJsonOpen((v) => !v)}
+            >
+              {jsonOpen ? "Hide" : "Show"} JSON preview
+            </Button>
+          </CommandButtonWithInfo>
+          {jsonOpen ? (
+            <pre className="max-h-40 overflow-auto text-compact font-mono text-muted-foreground">
+              {JSON.stringify(condition, null, 2)}
+            </pre>
+          ) : null}
+        </>
       ) : null}
     </div>
   );
@@ -128,7 +189,7 @@ function PredicateFields({
   return (
     <div className="grid gap-2 sm:grid-cols-2" data-testid="predicate-editor">
       <div className="space-y-1">
-        <Label>Metric</Label>
+        <LabelWithInfo termId="recipes.metric-value-d1-d2">Metric</LabelWithInfo>
         <Select
           disabled={readOnly}
           value={node.metric}
@@ -154,7 +215,7 @@ function PredicateFields({
         </Select>
       </div>
       <div className="space-y-1">
-        <Label>Tag</Label>
+        <LabelWithInfo termId="logbook.linked-tag">Tag</LabelWithInfo>
         <Select
           disabled={readOnly}
           value={node.tagCode ?? ""}

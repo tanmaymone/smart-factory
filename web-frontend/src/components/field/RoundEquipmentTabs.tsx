@@ -5,6 +5,7 @@ import Link from "next/link";
 import { fetchEquipmentByQr, parseLogbookError } from "@/lib/logbookApi";
 import type { EquipmentByQrResponse } from "@/lib/logbookTypes";
 import { extractQrTokenFromScan, hasValidQrGrant } from "@/lib/roundQrGrant";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import { cn } from "@/lib/utils";
 import { RoundEnterTab } from "@/components/field/RoundEnterTab";
 import { RoundHistoryTab } from "@/components/field/RoundHistoryTab";
@@ -61,6 +62,9 @@ export function RoundEquipmentTabs({ qrToken: rawToken }: { qrToken: string }) {
         </div>
       ) : null}
 
+      <div className="flex items-center justify-end gap-1">
+        <InfoDisclosure termId="logbook.qr-grant" variant="field" side="left" />
+      </div>
       <nav className="grid grid-cols-3 gap-1 rounded-md border border-zinc-800 bg-zinc-900 p-1">
         {tabs.map((item) => (
           <button

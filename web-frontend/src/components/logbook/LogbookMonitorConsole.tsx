@@ -6,6 +6,8 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
 import { LogbookCorrectionRequestModal } from "@/components/logbook/LogbookCorrectionRequestModal";
@@ -18,6 +20,7 @@ import {
 } from "@/components/logbook/LogbookMonitorToolbar";
 import { LogbookParameterTrendSheet } from "@/components/logbook/LogbookParameterTrendSheet";
 import { windowFromPreset, windowSpanValid } from "@/components/logbook/logbookMonitorWindow";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { StatusLedBadge } from "@/components/ui/status-led-badge";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
@@ -182,7 +185,9 @@ export function LogbookMonitorConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Round logbook monitor</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.monitor.title">
+        <ConsolePageTitle>Round logbook monitor</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       <CatalogNotice
         catalogLoading={catalogLoading}
@@ -222,7 +227,12 @@ export function LogbookMonitorConsole() {
             ["No reading", summary.noReadingCount],
           ].map(([label, value]) => (
             <div key={label as string} className="rounded-md border border-border bg-card p-3">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dt className="flex items-center gap-1 text-xs text-muted-foreground">
+                {label}
+                {label === "Discrepancy" ? (
+                  <InfoDisclosure termId="logbook.discrepancy" className="h-6 w-6" />
+                ) : null}
+              </dt>
               <dd className="font-mono text-lg tabular-nums slashed-zero">{value}</dd>
             </div>
           ))}
@@ -281,9 +291,11 @@ export function LogbookMonitorConsole() {
                   {row.status.replaceAll("_", " ")}
                 </StatusLedBadge>
                 {canWrite ? (
-                  <Button type="button" size="sm" variant="secondary" onClick={() => setCorrReading(row)}>
-                    Request correction
-                  </Button>
+                  <CommandButtonWithInfo termId="logbook.request-correction" showDisclosure={false}>
+                    <Button type="button" size="sm" variant="secondary" onClick={() => setCorrReading(row)}>
+                      Request correction
+                    </Button>
+                  </CommandButtonWithInfo>
                 ) : null}
               </li>
             ))}

@@ -254,7 +254,7 @@ describe("SF-M72 WRITE_FIELD", () => {
     await user.tab();
     await waitFor(() => expect(screen.getByTestId("hmi-write-field-toast")).toBeInTheDocument());
     expect(submitCommand).not.toHaveBeenCalled();
-    await user.type(screen.getByLabelText(/Logbook reason/i), "Adjust setpoint");
+    await user.type(screen.getByRole("textbox", { name: "Logbook reason" }), "Adjust setpoint");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(submitCommand).toHaveBeenCalledTimes(1));
     expect(submitCommand.mock.calls[0]?.[0]).toMatchObject({

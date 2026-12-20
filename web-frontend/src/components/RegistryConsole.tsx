@@ -9,6 +9,7 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { RegistryScopeSettingsDialog } from "@/components/registry/RegistryScopeSettingsDialog";
 import { RegistryTagFilters } from "@/components/registry/RegistryTagFilters";
 import { RegistryTagForm } from "@/components/registry/RegistryTagForm";
@@ -189,7 +190,9 @@ export function RegistryConsole() {
         onSiteChange={(siteId) => replaceSelection(siteId, selection.lineId)}
         onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
       />
-      <ConsolePageTitle>Tag Registry</ConsolePageTitle>
+      <PageTitleWithInfo termId="registry.page.title">
+        <ConsolePageTitle>Tag Registry</ConsolePageTitle>
+      </PageTitleWithInfo>
       <CatalogNotice
         catalogLoading={catalogLoading}
         catalogError={catalogError}
@@ -298,7 +301,9 @@ export function RegistryConsoleFallback() {
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
-      <ConsolePageTitle>Tag Registry</ConsolePageTitle>
+      <PageTitleWithInfo termId="registry.page.title">
+        <ConsolePageTitle>Tag Registry</ConsolePageTitle>
+      </PageTitleWithInfo>
       <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
         Loading registry…
       </div>

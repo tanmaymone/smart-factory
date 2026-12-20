@@ -19,6 +19,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { useAuth } from "@/components/AuthProvider";
 import { submitCommand } from "@/lib/commands";
 import {
@@ -236,8 +239,9 @@ export function WriteCommandModal({
             </div>
           ) : null}
           {row?.critical ? (
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
-              Requires approver sign-off before PLC write.
+            <div className="flex items-start gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+              <span>Requires approver sign-off before PLC write.</span>
+              <InfoDisclosure termId="write.critical-approval" className="h-6 w-6 shrink-0" />
             </div>
           ) : null}
           <WriteSnapshotPanel snapshot={snapshot} liveDrift={liveDrift} />
@@ -247,13 +251,18 @@ export function WriteCommandModal({
             disabled={phase === "submitting"}
           />
           <div className="flex flex-col gap-1.5">
-            <Label>Operator</Label>
+            <div className="inline-flex items-center gap-1">
+              <Label>Operator</Label>
+              <InfoDisclosure termId="write.operator" className="h-6 w-6" />
+            </div>
             <p className="mono font-mono tabular-nums text-sm text-foreground">
               {operatorId || "—"}
             </p>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="reason">Logbook reason</Label>
+            <LabelWithInfo termId="write.logbook-reason" htmlFor="reason">
+              Logbook reason
+            </LabelWithInfo>
             <Input
               id="reason"
               value={reason}
@@ -262,18 +271,22 @@ export function WriteCommandModal({
               placeholder="Why is this write required?"
             />
           </div>
-          <label className="flex items-start gap-2 text-secondary-foreground">
+          <div className="flex items-start gap-2 text-secondary-foreground">
             <Checkbox
+              id="write-confirm-interlock"
               checked={confirmed}
               onCheckedChange={(value) => setConfirmed(value === true)}
               disabled={phase === "submitting"}
               className="mt-0.5"
             />
-            <span>
-              I confirm this write is within process limits and PLC interlocks remain
-              authoritative.
-            </span>
-          </label>
+            <div className="flex flex-1 items-start gap-1">
+              <label htmlFor="write-confirm-interlock" className="cursor-pointer text-sm">
+                I confirm this write is within process limits and PLC interlocks remain
+                authoritative.
+              </label>
+              <InfoDisclosure termId="write.confirm-interlock" className="mt-0.5 shrink-0" />
+            </div>
+          </div>
           <CommandStatusPanel
             phase={phase}
             commandId={commandId}
@@ -288,16 +301,24 @@ export function WriteCommandModal({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          <Button
-            onClick={() => void onSubmit()}
-            disabled={!ready || phase === "submitting"}
+          <CommandButtonWithInfo
+            termIds={
+              row?.critical
+                ? (["write.governed-modal", "write.request-approval"] as const)
+                : (["write.governed-modal", "write.submit-command"] as const)
+            }
           >
-            {phase === "submitting"
-              ? "Submitting…"
-              : row?.critical
-                ? "Request approval"
-                : "Submit command"}
-          </Button>
+            <Button
+              onClick={() => void onSubmit()}
+              disabled={!ready || phase === "submitting"}
+            >
+              {phase === "submitting"
+                ? "Submitting…"
+                : row?.critical
+                  ? "Request approval"
+                  : "Submit command"}
+            </Button>
+          </CommandButtonWithInfo>
         </DialogFooter>
       </DialogContent>
     </Dialog>

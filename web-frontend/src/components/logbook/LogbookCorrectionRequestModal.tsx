@@ -11,6 +11,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createCorrectionRequest, parseLogbookError } from "@/lib/logbookApi";
@@ -114,9 +116,14 @@ export function LogbookCorrectionRequestModal({
             </fieldset>
             {action === "UPDATE" ? (
               <div className="space-y-1">
-                <Label htmlFor="proposed" className={labelClass}>
+                <LabelWithInfo
+                  termId="logbook.correction-proposed"
+                  htmlFor="proposed"
+                  labelClassName={labelClass}
+                  variant={fieldTheme ? "field" : "console"}
+                >
                   Proposed value
-                </Label>
+                </LabelWithInfo>
                 <Input
                   id="proposed"
                   value={proposed}
@@ -126,9 +133,14 @@ export function LogbookCorrectionRequestModal({
               </div>
             ) : null}
             <div className="space-y-1">
-              <Label htmlFor="reason" className={labelClass}>
+              <LabelWithInfo
+                termId="logbook.correction-reason"
+                htmlFor="reason"
+                labelClassName={labelClass}
+                variant={fieldTheme ? "field" : "console"}
+              >
                 Reason
-              </Label>
+              </LabelWithInfo>
               <Textarea
                 id="reason"
                 value={reason}
@@ -141,9 +153,11 @@ export function LogbookCorrectionRequestModal({
           </div>
         ) : null}
         <DialogFooter>
-          <Button type="button" disabled={!canSubmit} onClick={() => void submit()}>
-            Submit request
-          </Button>
+          <CommandButtonWithInfo termId="logbook.submit-correction">
+            <Button type="button" disabled={!canSubmit} onClick={() => void submit()}>
+              Submit request
+            </Button>
+          </CommandButtonWithInfo>
         </DialogFooter>
       </DialogContent>
     </Dialog>

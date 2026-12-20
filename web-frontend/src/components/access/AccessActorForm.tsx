@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { upsertActor, type AccessErrorResponse } from "@/lib/accessApi";
@@ -122,9 +124,12 @@ export function AccessActorForm({
         </p>
       ) : null}
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm text-muted-foreground sm:col-span-2">
-          Actor id
+        <div className="flex flex-col gap-1 text-sm sm:col-span-2">
+          <LabelWithInfo termId="access.actor-id" htmlFor="access-form-actor-id">
+            Actor id
+          </LabelWithInfo>
           <Input
+            id="access-form-actor-id"
             className="font-mono"
             value={actorId}
             disabled={mode === "edit"}
@@ -134,16 +139,22 @@ export function AccessActorForm({
           {fieldErrors.actorId ? (
             <span className="text-compact text-rose-400">{fieldErrors.actorId}</span>
           ) : null}
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-muted-foreground sm:col-span-2">
-          Display name
-          <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        </div>
+        <div className="flex flex-col gap-1 text-sm sm:col-span-2">
+          <LabelWithInfo termId="access.display-name" htmlFor="access-form-display-name">
+            Display name
+          </LabelWithInfo>
+          <Input
+            id="access-form-display-name"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+          />
           {fieldErrors.displayName ? (
             <span className="text-compact text-rose-400">{fieldErrors.displayName}</span>
           ) : null}
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
-          Role
+        </div>
+        <div className="flex flex-col gap-1 text-sm">
+          <LabelWithInfo termId="access.role">Role</LabelWithInfo>
           <select
             className="rounded-md border border-border bg-card px-2 py-2 text-sm text-foreground"
             value={role}
@@ -159,9 +170,9 @@ export function AccessActorForm({
           {fieldErrors.role ? (
             <span className="text-compact text-rose-400">{fieldErrors.role}</span>
           ) : null}
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-muted-foreground">
-          Status
+        </div>
+        <div className="flex flex-col gap-1 text-sm">
+          <LabelWithInfo termId="access.enabled">Status</LabelWithInfo>
           <select
             className="rounded-md border border-border bg-card px-2 py-2 text-sm text-foreground"
             value={enabled ? "enabled" : "disabled"}
@@ -174,10 +185,13 @@ export function AccessActorForm({
           {fieldErrors.enabled ? (
             <span className="text-compact text-rose-400">{fieldErrors.enabled}</span>
           ) : null}
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-muted-foreground sm:col-span-2">
-          {mode === "create" ? "Password" : "New password (leave blank to keep)"}
+        </div>
+        <div className="flex flex-col gap-1 text-sm sm:col-span-2">
+          <LabelWithInfo termId="auth.password" htmlFor="access-form-password">
+            {mode === "create" ? "Password" : "New password (leave blank to keep)"}
+          </LabelWithInfo>
           <Input
+            id="access-form-password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -186,12 +200,14 @@ export function AccessActorForm({
           {fieldErrors.password ? (
             <span className="text-compact text-rose-400">{fieldErrors.password}</span>
           ) : null}
-        </label>
+        </div>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button type="button" size="sm" disabled={submitting} onClick={() => void submit(enabled)}>
-          {mode === "create" ? "Create actor" : "Save changes"}
-        </Button>
+        <CommandButtonWithInfo termId="access.save-actor">
+          <Button type="button" size="sm" disabled={submitting} onClick={() => void submit(enabled)}>
+            {mode === "create" ? "Create actor" : "Save changes"}
+          </Button>
+        </CommandButtonWithInfo>
         <Button type="button" size="sm" variant="ghost" disabled={submitting} onClick={onCancel}>
           Cancel
         </Button>
@@ -202,15 +218,17 @@ export function AccessActorForm({
                 Disabling revokes all active console sessions immediately. Login stays blocked until
                 re-enabled.
               </p>
-              <Button
-                type="button"
-                size="sm"
-                variant="danger"
-                disabled={submitting}
-                onClick={() => void submit(false)}
-              >
-                Confirm disable
-              </Button>
+              <CommandButtonWithInfo termId="access.disable-actor">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="danger"
+                  disabled={submitting}
+                  onClick={() => void submit(false)}
+                >
+                  Confirm disable
+                </Button>
+              </CommandButtonWithInfo>
               <Button
                 type="button"
                 size="sm"

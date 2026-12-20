@@ -170,6 +170,11 @@ public class RecipeService {
         if (recipeRepository.findDraft(recipeId).isPresent()) {
             throw conflict(RecipeErrorCode.RECIPE_DRAFT_EXISTS, "A draft version already exists");
         }
+        if (recipeRepository.findApproved(recipeId).isPresent()) {
+            throw conflict(
+                    RecipeErrorCode.RECIPE_APPROVED_EXISTS,
+                    "Archive the approved version before creating a new draft");
+        }
         RecipeVersion source = null;
         if (request != null && request.cloneFromVersionId() != null) {
             source = recipeRepository

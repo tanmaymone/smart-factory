@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { StatusLedBadge } from "@/components/ui/status-led-badge";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -13,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ColumnHeaderWithInfo } from "@/components/help/ColumnHeaderWithInfo";
 import {
   Table,
   TableBody,
@@ -77,12 +79,24 @@ export function RegistryTagTable({
           <TableHeader>
             <TableRow>
               <TableHead>Tag</TableHead>
-              <TableHead className="w-[6.5rem]">Status</TableHead>
-              <TableHead>Protocol</TableHead>
-              <TableHead>Address</TableHead>
-              <TableHead>Bounds</TableHead>
-              <TableHead>Deadband</TableHead>
-              <TableHead>Writable</TableHead>
+              <TableHead className="w-[6.5rem]">
+                <ColumnHeaderWithInfo termId="registry.status-column">Status</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="registry.protocol">Protocol</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="registry.external-address">Address</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="registry.bounds">Bounds</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="registry.deadband">Deadband</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="registry.writable">Writable</ColumnHeaderWithInfo>
+              </TableHead>
               <TableHead className="w-[5.5rem]" />
             </TableRow>
           </TableHeader>
@@ -185,9 +199,11 @@ export function RegistryTagTable({
             >
               Cancel
             </Button>
-            <Button variant="danger" disabled={busy} onClick={() => void confirmDelete()}>
-              {busy ? "Deleting…" : "Delete"}
-            </Button>
+            <CommandButtonWithInfo termId="registry.delete-tag">
+              <Button variant="danger" disabled={busy} onClick={() => void confirmDelete()}>
+                {busy ? "Deleting…" : "Delete"}
+              </Button>
+            </CommandButtonWithInfo>
           </DialogFooter>
         </DialogContent>
       </Dialog>

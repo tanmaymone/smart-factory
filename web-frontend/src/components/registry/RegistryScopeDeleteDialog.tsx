@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -222,13 +223,15 @@ export function RegistryScopeDeleteDialog({
           <Button variant="secondary" disabled={submitting} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button
-            variant="danger"
-            disabled={confirmDisabled}
-            onClick={() => void onConfirm()}
-          >
-            {submitting ? "Deleting…" : "Delete permanently"}
-          </Button>
+          <CommandButtonWithInfo termId="registry.scope-delete">
+            <Button
+              variant="danger"
+              disabled={confirmDisabled}
+              onClick={() => void onConfirm()}
+            >
+              {submitting ? "Deleting…" : "Delete permanently"}
+            </Button>
+          </CommandButtonWithInfo>
         </DialogFooter>
       </DialogContent>
     </Dialog>

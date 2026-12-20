@@ -17,12 +17,15 @@ public record RecipeStreamEvent(
         String outcome,
         UUID commandId,
         Instant capturedAt,
-        List<SignalSummary> signals) {
+        List<SignalSummary> signals,
+        String recipeCode,
+        String detail) {
 
     public static final class EventType {
         public static final String LIVE_CHANGED = "LIVE_CHANGED";
         public static final String EXECUTION = "EXECUTION";
         public static final String CIRCUIT_TRIPPED = "CIRCUIT_TRIPPED";
+        public static final String INTERVENTION_REQUIRED = "INTERVENTION_REQUIRED";
         public static final String SIGNAL_UPDATE = "SIGNAL_UPDATE";
 
         private EventType() {}
@@ -53,6 +56,8 @@ public record RecipeStreamEvent(
                 null,
                 null,
                 Instant.now(),
+                null,
+                null,
                 null);
     }
 
@@ -74,6 +79,8 @@ public record RecipeStreamEvent(
                 outcome,
                 commandId,
                 Instant.now(),
+                null,
+                null,
                 null);
     }
 
@@ -90,7 +97,32 @@ public record RecipeStreamEvent(
                 "CIRCUIT_TRIPPED",
                 null,
                 Instant.now(),
+                null,
+                null,
                 null);
+    }
+
+    public static RecipeStreamEvent interventionRequired(
+            String siteId,
+            String lineId,
+            UUID recipeId,
+            UUID recipeVersionId,
+            String recipeCode,
+            String detail) {
+        return new RecipeStreamEvent(
+                EventType.INTERVENTION_REQUIRED,
+                siteId,
+                lineId,
+                recipeId,
+                recipeVersionId,
+                true,
+                null,
+                RecipeExecutionOutcomeNames.INTERVENTION_REQUIRED,
+                null,
+                Instant.now(),
+                null,
+                recipeCode,
+                detail);
     }
 
     public static RecipeStreamEvent signalUpdate(
@@ -106,6 +138,15 @@ public record RecipeStreamEvent(
                 null,
                 null,
                 capturedAt,
-                signals);
+                signals,
+                null,
+                null);
+    }
+
+    /** Wire names without depending on the recipe module domain enum. */
+    private static final class RecipeExecutionOutcomeNames {
+        static final String INTERVENTION_REQUIRED = "INTERVENTION_REQUIRED";
+
+        private RecipeExecutionOutcomeNames() {}
     }
 }

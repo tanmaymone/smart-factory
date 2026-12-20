@@ -528,7 +528,7 @@ describe("SF-M45 TelemetryTrendSheet", () => {
     fireEvent.mouseEnter(bodyRows[0]!);
     expect(chartProbe.showTip).toHaveBeenCalled();
     const rowsBefore = within(table).getAllByRole("row").length;
-    fireEvent.click(screen.getByRole("button", { name: /Anomalies only/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Anomalies only$/i }));
     await waitFor(() => expect(within(table).getAllByRole("row").length).toBeLessThan(rowsBefore));
     fireEvent.click(screen.getByRole("button", { name: /Export CSV/i }));
     expect(linkClick).toHaveBeenCalled();

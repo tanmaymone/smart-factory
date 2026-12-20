@@ -8,6 +8,7 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
 import { BiometricCredentialPanel } from "@/components/access/BiometricCredentialPanel";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
@@ -64,7 +65,9 @@ export function LogbookFieldAccessConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Field access</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.admin-only">
+        <ConsolePageTitle>Field access</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       <p className="text-sm text-muted-foreground">
         <Link href={`/access${qs}`} className="text-foreground underline-offset-2 hover:underline">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { RegistryEquipmentTemplateBar } from "@/components/registry/RegistryEquipmentTemplateBar";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -244,20 +245,24 @@ export function RegistryTagImportDialog({
           <Button variant="secondary" disabled={busy} onClick={resetAndClose}>
             Cancel
           </Button>
-          <Button
-            variant="secondary"
-            disabled={busy || !testedEndpoint || drafts.length === 0 || parseError != null}
-            onClick={() => void probeDraftRows()}
-          >
-            {busy ? "Probing…" : "Probe these tags"}
-          </Button>
-          <Button
-            variant="default"
-            disabled={busy || !testedEndpoint || drafts.length === 0 || parseError != null}
-            onClick={() => void onSubmit()}
-          >
-            {busy ? "Importing…" : "Import"}
-          </Button>
+          <CommandButtonWithInfo termId="registry.commission-probe" showDisclosure={false}>
+            <Button
+              variant="secondary"
+              disabled={busy || !testedEndpoint || drafts.length === 0 || parseError != null}
+              onClick={() => void probeDraftRows()}
+            >
+              {busy ? "Probing…" : "Probe these tags"}
+            </Button>
+          </CommandButtonWithInfo>
+          <CommandButtonWithInfo termId="registry.import-tags">
+            <Button
+              variant="default"
+              disabled={busy || !testedEndpoint || drafts.length === 0 || parseError != null}
+              onClick={() => void onSubmit()}
+            >
+              {busy ? "Importing…" : "Import"}
+            </Button>
+          </CommandButtonWithInfo>
         </DialogFooter>
       </DialogContent>
     </Dialog>

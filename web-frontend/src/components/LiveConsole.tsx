@@ -10,6 +10,7 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { TelemetryTable, telemetryRowDomId } from "@/components/TelemetryTable";
 import { TelemetryTrendSheet } from "@/components/TelemetryTrendSheet";
 import { WriteCommandModal } from "@/components/WriteCommandModal";
@@ -57,7 +58,9 @@ export function LiveConsole() {
         onSiteChange={(siteId) => replaceSelection(siteId, selection.lineId)}
         onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
       />
-      <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
+      <PageTitleWithInfo termId="live.page.title">
+        <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
+      </PageTitleWithInfo>
       <CatalogNotice
         catalogLoading={catalogLoading}
         catalogError={catalogError}
@@ -202,7 +205,9 @@ export function LiveConsoleFallback() {
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
-      <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
+      <PageTitleWithInfo termId="live.page.title">
+        <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
+      </PageTitleWithInfo>
       <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
         Connecting to control plane…
       </div>

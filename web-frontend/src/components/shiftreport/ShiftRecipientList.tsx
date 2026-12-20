@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useShiftReportConsole } from "@/components/shiftreport/ShiftReportContext";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -157,7 +158,10 @@ export function ShiftRecipientList() {
 
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
-      <h3 className="font-display text-sm font-semibold uppercase tracking-wide">Recipients</h3>
+      <div className="flex items-center gap-1">
+        <h3 className="font-display text-sm font-semibold uppercase tracking-wide">Recipients</h3>
+        <InfoDisclosure termId="shift.recipients" className="h-6 w-6" />
+      </div>
       {!hasSchedule && ctx.pendingRecipientDrafts.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           Save the schedule or add draft recipients before create.

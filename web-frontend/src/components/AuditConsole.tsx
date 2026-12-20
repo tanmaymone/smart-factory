@@ -9,6 +9,7 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { Button } from "@/components/ui/button";
 import {
   type AuditDatePreset,
@@ -236,9 +237,11 @@ export function AuditConsole() {
           replaceSelection(selection.siteId, lineId);
         }}
       />
-      <ConsolePageTitle aside={loading && tab === "commands" ? "Loading…" : undefined}>
-        Command Audit Logbook
-      </ConsolePageTitle>
+      <PageTitleWithInfo termId="audit.page.title">
+        <ConsolePageTitle aside={loading && tab === "commands" ? "Loading…" : undefined}>
+          Command Audit Logbook
+        </ConsolePageTitle>
+      </PageTitleWithInfo>
       {showLogbookTab ? (
         <nav className="flex gap-2 border-b border-border pb-3">
           <button
@@ -353,7 +356,9 @@ export function AuditConsoleFallback() {
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
-      <ConsolePageTitle>Command Audit Logbook</ConsolePageTitle>
+      <PageTitleWithInfo termId="audit.page.title">
+        <ConsolePageTitle>Command Audit Logbook</ConsolePageTitle>
+      </PageTitleWithInfo>
       <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
         Loading audit log…
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -115,13 +116,15 @@ export function CreateRecipeDraftDialog({
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            onClick={() => void onSubmit()}
-            disabled={busy || !code.trim() || !name.trim()}
-          >
-            Create draft
-          </Button>
+          <CommandButtonWithInfo termId="recipes.create-draft">
+            <Button
+              type="button"
+              onClick={() => void onSubmit()}
+              disabled={busy || !code.trim() || !name.trim()}
+            >
+              Create draft
+            </Button>
+          </CommandButtonWithInfo>
         </DialogFooter>
       </DialogContent>
     </Dialog>

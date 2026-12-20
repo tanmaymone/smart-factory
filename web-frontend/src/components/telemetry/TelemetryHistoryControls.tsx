@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import { Button } from "@/components/ui/button";
 import type { TrendPreset } from "@/lib/telemetryHistoryModel";
 import { cn } from "@/lib/utils";
@@ -77,7 +78,10 @@ export function TelemetryHistoryControls({
           onApply={onApplyRange}
         />
         <label className="flex h-8 items-center gap-2 rounded-sm border border-border bg-background px-2 text-sm">
-          <span className="text-compact text-muted-foreground">Interval</span>
+          <span className="flex items-center gap-1 text-compact text-muted-foreground">
+            Interval
+            <InfoDisclosure termId="trend.interval" className="h-5 w-5" />
+          </span>
           <select
             className="h-7 max-w-[11rem] border-0 bg-transparent py-0 text-sm outline-none"
             value={interval}
@@ -105,7 +109,10 @@ export function TelemetryHistoryControls({
         <LayerChip label="Min–Max" on={layers.envelope} onToggle={() => onLayers({ envelope: !layers.envelope })} />
         <LayerChip label="±1σ" on={layers.sigma} onToggle={() => onLayers({ sigma: !layers.sigma })} />
         <LayerChip label="Limits" on={layers.limits} onToggle={() => onLayers({ limits: !layers.limits })} />
-        <LayerChip label="Anomalies only" on={anomaliesOnly} onToggle={() => onAnomaliesOnly(!anomaliesOnly)} />
+        <div className="flex items-center gap-1">
+          <LayerChip label="Anomalies only" on={anomaliesOnly} onToggle={() => onAnomaliesOnly(!anomaliesOnly)} />
+          <InfoDisclosure termId="trend.anomalies-only" className="h-6 w-6" />
+        </div>
       </div>
     </div>
   );
@@ -150,6 +157,7 @@ function AbsoluteRangeFields({
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="range-editor">
+      <InfoDisclosure termId="trend.range" className="h-6 w-6 shrink-0" />
       <label
         className="flex h-8 items-center gap-2 rounded-sm border border-border bg-background px-2 text-sm"
         htmlFor="telemetry-range-from"

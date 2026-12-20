@@ -37,9 +37,9 @@ describe("SF-M56 correction modal", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText(/reason/i), "  parallax  ");
-    await user.type(screen.getByLabelText(/Proposed value/i), "5.5");
-    await user.click(screen.getByRole("button", { name: /Submit request/i }));
+    await user.type(screen.getByRole("textbox", { name: "Reason" }), "  parallax  ");
+    await user.type(screen.getByRole("textbox", { name: "Proposed value" }), "5.5");
+    await user.click(screen.getByRole("button", { name: /^Submit request$/ }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [, init] = fetchMock.mock.calls[0]!;
@@ -70,9 +70,9 @@ describe("SF-M56 correction modal", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText(/reason/i), "again");
-    await user.type(screen.getByLabelText(/Proposed value/i), "6");
-    await user.click(screen.getByRole("button", { name: /Submit request/i }));
+    await user.type(screen.getByRole("textbox", { name: "Reason" }), "again");
+    await user.type(screen.getByRole("textbox", { name: "Proposed value" }), "6");
+    await user.click(screen.getByRole("button", { name: /^Submit request$/ }));
     expect(await screen.findByText(/duplicate/i)).toBeInTheDocument();
   });
 });

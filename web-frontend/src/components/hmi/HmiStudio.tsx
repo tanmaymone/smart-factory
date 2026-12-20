@@ -5,6 +5,8 @@ import Link from "next/link";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { ConsoleHeader, ConsoleHeaderFallback } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -39,7 +41,9 @@ export function HmiStudioFallback() {
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
-      <ConsolePageTitle>HMI Studio</ConsolePageTitle>
+      <PageTitleWithInfo termId="hmi.studio.page.title">
+        <ConsolePageTitle>HMI Studio</ConsolePageTitle>
+      </PageTitleWithInfo>
     </div>
   );
 }
@@ -383,7 +387,9 @@ export function HmiStudio() {
             onSiteChange={(siteId) => replaceSelection(siteId, selection.lineId)}
             onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
           />
-          <ConsolePageTitle>HMI Studio</ConsolePageTitle>
+          <PageTitleWithInfo termId="hmi.studio.page.title">
+        <ConsolePageTitle>HMI Studio</ConsolePageTitle>
+      </PageTitleWithInfo>
           <CatalogNotice
             catalogLoading={catalogLoading}
             catalogError={catalogError}
@@ -796,18 +802,20 @@ function HmiStudioDraftActions({
 }) {
   return (
     <div className="flex flex-col gap-2 border border-border px-2 py-2">
-      <Button
-        type="button"
-        size="sm"
-        disabled={!editor.canEdit || mutationsBlocked || editor.hasConflict || !editor.localDoc}
-        onClick={() =>
-          void (async () => {
-            if (await editor.saveDraft()) onDraftSaved();
-          })()
-        }
-      >
-        Save draft
-      </Button>
+      <CommandButtonWithInfo termId="hmi.save-draft" showDisclosure={false}>
+        <Button
+          type="button"
+          size="sm"
+          disabled={!editor.canEdit || mutationsBlocked || editor.hasConflict || !editor.localDoc}
+          onClick={() =>
+            void (async () => {
+              if (await editor.saveDraft()) onDraftSaved();
+            })()
+          }
+        >
+          Save draft
+        </Button>
+      </CommandButtonWithInfo>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">Background</span>
         <div className="flex flex-wrap items-center gap-2">
@@ -858,23 +866,25 @@ function HmiStudioDraftActions({
         </p>
       </div>
       {canPublish ? (
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          disabled={!mayPublish || mutationsBlocked}
-          onClick={() =>
-            void (async () => {
-              const ok =
-                editor.localDoc?.status === "ARCHIVED"
-                  ? await editor.republishArchivedVersion()
-                  : await editor.publishDraft();
-              if (ok) onPublished();
-            })()
-          }
-        >
-          Publish
-        </Button>
+        <CommandButtonWithInfo termId="hmi.publish-screen">
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            disabled={!mayPublish || mutationsBlocked}
+            onClick={() =>
+              void (async () => {
+                const ok =
+                  editor.localDoc?.status === "ARCHIVED"
+                    ? await editor.republishArchivedVersion()
+                    : await editor.publishDraft();
+                if (ok) onPublished();
+              })()
+            }
+          >
+            Publish
+          </Button>
+        </CommandButtonWithInfo>
       ) : null}
       {canStartDraft ? (
         <>
@@ -899,28 +909,32 @@ function HmiStudioDraftActions({
         </>
       ) : null}
       {editor.localDoc?.status === "DRAFT" ? (
-        <Button
-          type="button"
-          variant="danger"
-          size="sm"
-          disabled={!editor.canEdit || mutationsBlocked || editor.hasConflict}
-          onClick={() => void editor.deleteDraft()}
-        >
-          Delete draft
-        </Button>
+        <CommandButtonWithInfo termId="hmi.delete-draft" showDisclosure={false}>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            disabled={!editor.canEdit || mutationsBlocked || editor.hasConflict}
+            onClick={() => void editor.deleteDraft()}
+          >
+            Delete draft
+          </Button>
+        </CommandButtonWithInfo>
       ) : null}
       {editor.localDoc?.status === "ARCHIVED" && editor.canManageHmi ? (
         <>
           {canStartDraft ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={mutationsBlocked}
-              onClick={() => void editor.forkVersionIntoDraft()}
-            >
-              Draft from this version
-            </Button>
+            <CommandButtonWithInfo termId="hmi.fork-version" showDisclosure={false}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={mutationsBlocked}
+                onClick={() => void editor.forkVersionIntoDraft()}
+              >
+                Draft from this version
+              </Button>
+            </CommandButtonWithInfo>
           ) : null}
           <Button
             type="button"
@@ -975,9 +989,11 @@ function ScreenRowActions({
         Save name
       </Button>
       <DefaultScreenAction screen={screen} disabled={disabled} onSetDefault={onSetDefault} />
-      <Button type="button" size="sm" variant="danger" disabled={disabled} onClick={onDelete}>
-        Delete screen
-      </Button>
+      <CommandButtonWithInfo termId="hmi.delete-screen" showDisclosure={false}>
+        <Button type="button" size="sm" variant="danger" disabled={disabled} onClick={onDelete}>
+          Delete screen
+        </Button>
+      </CommandButtonWithInfo>
     </div>
   );
 }
@@ -1000,17 +1016,19 @@ function DefaultScreenAction({
     );
   }
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant="secondary"
-      disabled={disabled}
-      onClick={() => {
-        void onSetDefault();
-      }}
-    >
-      Set as default
-    </Button>
+    <CommandButtonWithInfo termId="hmi.set-default-screen" showDisclosure={false}>
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        disabled={disabled}
+        onClick={() => {
+          void onSetDefault();
+        }}
+      >
+        Set as default
+      </Button>
+    </CommandButtonWithInfo>
   );
 }
 
@@ -1037,28 +1055,30 @@ function ScreenCreateForm({
     <div className="mt-2 border-t border-border pt-2">
       <Input placeholder="screen_code" value={code} disabled={disabled} onChange={(e) => setCode(e.target.value)} />
       <Input placeholder="Name" value={name} disabled={disabled} onChange={(e) => setName(e.target.value)} className="mt-1" />
-      <Button
-        type="button"
-        size="sm"
-        className="mt-1 w-full"
-        disabled={disabled || !code.trim() || !name.trim()}
-        onClick={() => {
-          void onCreate({
-            siteId,
-            lineId,
-            screenCode: code.trim(),
-            name: name.trim(),
-            isDefault: false,
-          }).then((created) => {
-            if (created) {
-              setCode("");
-              setName("");
-            }
-          });
-        }}
-      >
-        Create new screen
-      </Button>
+      <CommandButtonWithInfo termId="hmi.create-screen" showDisclosure={false}>
+        <Button
+          type="button"
+          size="sm"
+          className="mt-1 w-full"
+          disabled={disabled || !code.trim() || !name.trim()}
+          onClick={() => {
+            void onCreate({
+              siteId,
+              lineId,
+              screenCode: code.trim(),
+              name: name.trim(),
+              isDefault: false,
+            }).then((created) => {
+              if (created) {
+                setCode("");
+                setName("");
+              }
+            });
+          }}
+        >
+          Create new screen
+        </Button>
+      </CommandButtonWithInfo>
     </div>
   );
 }

@@ -1,0 +1,35 @@
+import type { TelemetryRow } from "@/lib/types";
+
+export function helpTestTelemetryRow(overrides: Partial<TelemetryRow> = {}): TelemetryRow {
+  return {
+    tagId: "t1",
+    tagCode: "TEMP_1",
+    description: "Temp",
+    unit: "C",
+    deadband: 0.2,
+    registered: true,
+    writable: true,
+    critical: false,
+    dataType: "FLOAT",
+    minValue: 0,
+    maxValue: 100,
+    warningLow: null,
+    warningHigh: null,
+    criticalLow: null,
+    criticalHigh: null,
+    value: 10,
+    quality: "GOOD",
+    timestamp: new Date().toISOString(),
+    severity: "NONE",
+    direction: null,
+    alarmFrozen: false,
+    alarmValue: null,
+    alarmTimestamp: null,
+    observedDataType: null,
+    nodeWritable: true,
+    hasSample: true,
+    lifecycle: "ACTIVE",
+    stale: false,
+    ...overrides,
+  };
+}

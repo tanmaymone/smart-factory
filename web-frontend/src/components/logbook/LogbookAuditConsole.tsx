@@ -5,6 +5,7 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { LogbookAuditFeedPanel } from "@/components/logbook/LogbookAuditFeedPanel";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
@@ -39,7 +40,9 @@ export function LogbookAuditConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Logbook audit</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.admin-only">
+        <ConsolePageTitle>Logbook audit</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       <LogbookAuditFeedPanel siteId={selection.siteId} lineId={selection.lineId} enabled />
     </div>

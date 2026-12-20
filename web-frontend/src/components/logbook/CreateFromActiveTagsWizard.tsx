@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -130,9 +131,11 @@ export function CreateFromActiveTagsWizard({
         ))}
       </ul>
       <div className="flex gap-2">
-        <Button type="button" size="sm" disabled={busy} onClick={() => void submit()}>
-          Create parameters
-        </Button>
+        <CommandButtonWithInfo termId="logbook.wizard-create-equipment">
+          <Button type="button" size="sm" disabled={busy} onClick={() => void submit()}>
+            Create parameters
+          </Button>
+        </CommandButtonWithInfo>
       </div>
       {message ? <p className="mt-2 text-sm text-muted-foreground">{message}</p> : null}
     </div>

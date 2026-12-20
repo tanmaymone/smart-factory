@@ -6,6 +6,7 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { LogbookApprovalQueueCard } from "@/components/logbook/LogbookApprovalQueueCard";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
 import { Button } from "@/components/ui/button";
@@ -90,7 +91,9 @@ export function LogbookApprovalsConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Correction approvals</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.admin-only">
+        <ConsolePageTitle>Correction approvals</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       <div className="flex flex-wrap gap-2">
         {STATUSES.map((s) => (

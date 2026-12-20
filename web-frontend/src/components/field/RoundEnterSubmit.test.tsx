@@ -115,14 +115,14 @@ describe("SF-M54-05 Round enter submit", () => {
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(fileInput, file);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Submit readings/i })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: /^Submit readings$/ })).toBeEnabled(),
     );
   }
 
   it("blocks submit until each non-blank row has photo evidence", async () => {
     const user = userEvent.setup();
     render(<RoundEnterTab equipment={equipment} qrToken="tok-abc" />);
-    const submit = screen.getByRole("button", { name: /Submit readings/i });
+    const submit = screen.getByRole("button", { name: /^Submit readings$/ });
     expect(submit).toBeDisabled();
     await user.type(screen.getByLabelText(/Steam pressure/i), "15");
     expect(submit).toBeDisabled();
@@ -138,7 +138,7 @@ describe("SF-M54-05 Round enter submit", () => {
     await user.type(screen.getByLabelText(/Steam pressure/i), "25");
     await uploadFirstEvidence(user);
     expect(screen.getByText(/outside configured range/i)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Submit readings/i }));
+    await user.click(screen.getByRole("button", { name: /^Submit readings$/ }));
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -171,9 +171,9 @@ describe("SF-M54-05 Round enter submit", () => {
     const fileInputs = document.querySelectorAll('input[type="file"]');
     await user.upload(fileInputs[fileInputs.length - 1] as HTMLInputElement, file);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Submit readings/i })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: /^Submit readings$/ })).toBeEnabled(),
     );
-    await user.click(screen.getByRole("button", { name: /Submit readings/i }));
+    await user.click(screen.getByRole("button", { name: /^Submit readings$/ }));
     const form = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as FormData;
     const payload = JSON.parse(form.get("payload") as string);
     expect(payload.entries).toHaveLength(2);
@@ -197,7 +197,7 @@ describe("SF-M54-05 Round enter submit", () => {
     const steam = screen.getByLabelText(/Steam pressure/i);
     await user.type(steam, "18");
     await uploadFirstEvidence(user);
-    await user.click(screen.getByRole("button", { name: /Submit readings/i }));
+    await user.click(screen.getByRole("button", { name: /^Submit readings$/ }));
     expect(steam).toHaveValue("18");
     const link = screen.getByRole("link", { name: /Verify biometrics to continue/i });
     expect(link).toHaveAttribute(

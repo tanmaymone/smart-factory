@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Label } from "@/components/ui/label";
 import { StatusLedBadge } from "@/components/ui/status-led-badge";
 import { dryRunShiftReport, runShiftReport, ShiftReportApiError } from "@/lib/shiftReportApi";
@@ -168,7 +169,9 @@ export function ShiftManualRunDialog() {
             ) : null}
             <div className="grid gap-2 sm:grid-cols-2">
               <div>
-                <Label htmlFor="sr-win-start">Custom start (site local)</Label>
+                <LabelWithInfo termId="shift.manual-window" htmlFor="sr-win-start">
+                  Custom start (site local)
+                </LabelWithInfo>
                 <Input
                   id="sr-win-start"
                   type="datetime-local"
@@ -178,7 +181,9 @@ export function ShiftManualRunDialog() {
                 />
               </div>
               <div>
-                <Label htmlFor="sr-win-end">Custom end (site local)</Label>
+                <LabelWithInfo termId="shift.manual-window" htmlFor="sr-win-end">
+                  Custom end (site local)
+                </LabelWithInfo>
                 <Input
                   id="sr-win-end"
                   type="datetime-local"

@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RoundLinkedTelemetryHint } from "@/components/field/RoundLinkedTelemetryHint";
@@ -251,14 +252,16 @@ export function RoundEnterTab({
             />
           );
         })}
-      <Button
-        type="button"
-        className="min-h-12 bg-amber-500 text-zinc-950 hover:bg-amber-400"
-        disabled={status === "sending" || !canSubmit}
-        onClick={() => void submit()}
-      >
-        Submit readings
-      </Button>
+      <CommandButtonWithInfo termId="logbook.submit-readings" variant="field">
+        <Button
+          type="button"
+          className="min-h-12 w-full bg-amber-500 text-zinc-950 hover:bg-amber-400"
+          disabled={status === "sending" || !canSubmit}
+          onClick={() => void submit()}
+        >
+          Submit readings
+        </Button>
+      </CommandButtonWithInfo>
       {message ? (
         <div className="text-sm text-zinc-300" role="status">
           {message}

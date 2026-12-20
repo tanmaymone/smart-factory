@@ -6,6 +6,7 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
 import { LogbookTimelineEventRow } from "@/components/logbook/LogbookTimelineEventRow";
@@ -88,7 +89,9 @@ export function LogbookShiftTimelineConsole() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Shift timeline</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.monitor.title">
+        <ConsolePageTitle>Shift timeline</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       <CatalogNotice
         catalogLoading={catalogLoading}

@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { ConsoleHeader, ConsoleHeaderFallback } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { LogbookConsoleNav } from "@/components/logbook/LogbookConsoleNav";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusLedBadge } from "@/components/ui/status-led-badge";
@@ -120,7 +122,9 @@ export function ReportFormatWizard() {
           showStream={false}
         />
       )}
-      <ConsolePageTitle>Report format wizard</ConsolePageTitle>
+      <PageTitleWithInfo termId="logbook.admin-only">
+        <ConsolePageTitle>Report format wizard</ConsolePageTitle>
+      </PageTitleWithInfo>
       <LogbookConsoleNav />
       {!hasValidLineSelection ? (
         <p className="text-sm text-muted-foreground">Select site and line.</p>
@@ -153,9 +157,11 @@ export function ReportFormatWizard() {
                 <option value="COMBINED">Combined</option>
               </select>
             </label>
-            <Button type="button" onClick={() => void createDraft()}>
-              Create draft
-            </Button>
+            <CommandButtonWithInfo termId="logbook.report-format-draft" showDisclosure={false}>
+              <Button type="button" onClick={() => void createDraft()}>
+                Create draft
+              </Button>
+            </CommandButtonWithInfo>
           </div>
           <div className="flex flex-wrap gap-2">
             <Input value={newAreaName} onChange={(e) => setNewAreaName(e.target.value)} placeholder="New area name" className="max-w-xs" />
@@ -166,9 +172,11 @@ export function ReportFormatWizard() {
           <div className="flex flex-wrap gap-3">
             <Input value={docNo} onChange={(e) => setDocNo(e.target.value)} className="max-w-xs" />
             <Input type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} className="max-w-xs" />
-            <Button type="button" onClick={() => void publishDraft()}>
-              Publish draft
-            </Button>
+            <CommandButtonWithInfo termId="logbook.report-format-publish">
+              <Button type="button" onClick={() => void publishDraft()}>
+                Publish draft
+              </Button>
+            </CommandButtonWithInfo>
           </div>
           {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
           <ul className="space-y-2 text-sm">

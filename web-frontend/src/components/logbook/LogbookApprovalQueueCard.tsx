@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { approveCorrectionRequest, rejectCorrectionRequest } from "@/lib/logbookApi";
 import { EvidenceReviewLine } from "@/components/logbook/EvidenceReviewLine";
@@ -80,12 +81,21 @@ export function LogbookApprovalQueueCard({ row, currentActorId, onReviewed }: Pr
           ) : null}
           {error ? <p className="mt-2 text-sm text-rose-300">{error}</p> : null}
           <div className="mt-3 flex gap-2">
-            <Button size="sm" disabled={busy || selfReview} onClick={() => void runReview("approve")}>
-              Approve
-            </Button>
-            <Button size="sm" variant="secondary" disabled={busy || selfReview} onClick={() => void runReview("reject")}>
-              Reject
-            </Button>
+            <CommandButtonWithInfo termId="logbook.approve-correction" showDisclosure={false}>
+              <Button size="sm" disabled={busy || selfReview} onClick={() => void runReview("approve")}>
+                Approve
+              </Button>
+            </CommandButtonWithInfo>
+            <CommandButtonWithInfo termId="logbook.reject-correction" showDisclosure={false}>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy || selfReview}
+                onClick={() => void runReview("reject")}
+              >
+                Reject
+              </Button>
+            </CommandButtonWithInfo>
           </div>
         </>
       ) : null}

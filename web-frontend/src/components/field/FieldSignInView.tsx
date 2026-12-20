@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { Button } from "@/components/ui/button";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
+import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Input } from "@/components/ui/input";
 import { sanitizeFieldNextPath } from "@/lib/fieldAuthPaths";
 import {
@@ -104,9 +107,11 @@ export function FieldSignInView() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="font-display text-2xl font-semibold uppercase tracking-wide text-amber-400">
-          Operator sign-in
-        </h1>
+        <PageTitleWithInfo termId="round.sign-in.title" variant="field">
+          <h1 className="font-display text-2xl font-semibold uppercase tracking-wide text-amber-400">
+            Operator sign-in
+          </h1>
+        </PageTitleWithInfo>
         <p className="mt-2 text-sm text-zinc-400">
           Biometric unlock is required before entering round readings. Face camera fallback is not
           configured in this release.
@@ -130,28 +135,46 @@ export function FieldSignInView() {
       ) : null}
 
       {enrollToken ? (
-        <Button type="button" className="min-h-12 w-full" disabled={status === "working"} onClick={() => void runEnroll()}>
-          Enroll this phone
-        </Button>
+        <CommandButtonWithInfo
+          termIds={["field.enroll-phone", "auth.enrollment-token"]}
+          variant="field"
+        >
+          <Button
+            type="button"
+            className="min-h-12 w-full"
+            disabled={status === "working"}
+            onClick={() => void runEnroll()}
+          >
+            Enroll this phone
+          </Button>
+        </CommandButtonWithInfo>
       ) : (
         <>
-          <label className="flex flex-col gap-1.5 text-sm text-zinc-400">
-            Actor ID (optional)
+          <div className="flex flex-col gap-1.5">
+            <LabelWithInfo termId="auth.user-id" htmlFor="field-actor-id" variant="field" labelClassName="text-sm text-zinc-400">
+              Actor ID (optional)
+            </LabelWithInfo>
             <Input
+              id="field-actor-id"
               value={actorId}
               onChange={(e) => setActorId(e.target.value)}
               className="min-h-12 border-zinc-700 bg-zinc-900"
               placeholder="operator@factory.com"
             />
-          </label>
-          <Button
-            type="button"
-            className="min-h-12 w-full bg-amber-500 text-zinc-950 hover:bg-amber-400"
-            disabled={status === "working"}
-            onClick={() => void runSignIn()}
+          </div>
+          <CommandButtonWithInfo
+            termIds={["field.biometric-unlock", "logbook.field.webauthn-stepup"]}
+            variant="field"
           >
-            Unlock with biometrics
-          </Button>
+            <Button
+              type="button"
+              className="min-h-12 w-full bg-amber-500 text-zinc-950 hover:bg-amber-400"
+              disabled={status === "working"}
+              onClick={() => void runSignIn()}
+            >
+              Unlock with biometrics
+            </Button>
+          </CommandButtonWithInfo>
         </>
       )}
 

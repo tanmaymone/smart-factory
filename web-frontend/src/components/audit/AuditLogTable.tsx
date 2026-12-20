@@ -3,6 +3,7 @@
 import { CommandStatusPill } from "@/components/audit/CommandStatusPill";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ColumnHeaderWithInfo } from "@/components/help/ColumnHeaderWithInfo";
 import {
   Table,
   TableBody,
@@ -60,9 +61,13 @@ export function AuditLogTable({
               <TableHead>{entityColumnHeader(entityLabels)}</TableHead>
               <TableHead>Tag</TableHead>
               <TableHead>Value</TableHead>
-              <TableHead>Origin</TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="audit.origin">Origin</ColumnHeaderWithInfo>
+              </TableHead>
               <TableHead>Actor</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="audit.status-column">Status</ColumnHeaderWithInfo>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

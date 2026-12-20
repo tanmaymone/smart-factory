@@ -25,6 +25,17 @@ export function createGroupCondition(type: "ALL" | "ANY"): RuleCondition {
   return { type, conditions: [createPredicateCondition()] };
 }
 
+/** Wrap legacy root PREDICATE nodes so the group editor can add/remove siblings. */
+export function normalizeConditionForEdit(
+  condition: RuleCondition | null | undefined,
+): RuleCondition {
+  if (condition == null) return createGroupCondition("ALL");
+  if (isPredicateCondition(condition)) {
+    return { type: "ALL", conditions: [condition] };
+  }
+  return condition;
+}
+
 export function createPredicateCondition(): RuleCondition {
   return {
     type: "PREDICATE",
