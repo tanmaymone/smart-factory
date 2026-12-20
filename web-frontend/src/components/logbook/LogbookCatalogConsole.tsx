@@ -33,8 +33,16 @@ import {
 import type { AreaSummaryResponse } from "@/lib/reportTypes";
 import type { LogbookEquipmentResponse, LogbookParameterResponse } from "@/lib/logbookTypes";
 import { resolveEntityLabels } from "@/lib/entityLabels";
+import { buildLogbookHref } from "@/lib/logbookConsoleRoutes";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+
+function catalogStepperStorageKey(siteId: string, lineId: string) {
+  return `logbook-catalog-stepper-dismissed:${siteId}:${lineId}`;
+}
 
 export function LogbookCatalogConsole() {
+  const searchParams = useSearchParams();
   const {
     selection,
     catalog,
@@ -55,6 +63,19 @@ export function LogbookCatalogConsole() {
   const [renameAreaName, setRenameAreaName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [editParam, setEditParam] = useState<LogbookParameterResponse | null>(null);
+  const [stepperDismissed, setStepperDismissed] = useState(false);
+
+  useEffect(() => {
+    if (!admin || !hasValidLineSelection || typeof window === "undefined") return;
+    try {
+      setStepperDismissed(
+        window.localStorage.getItem(catalogStepperStorageKey(selection.siteId, selection.lineId)) ===
+          "1",
+      );
+    } catch {
+      setStepperDismissed(false);
+    }
+  }, [admin, hasValidLineSelection, selection.lineId, selection.siteId]);
 
   const reload = useCallback(async () => {
     if (!admin || !hasValidLineSelection) return;
@@ -261,6 +282,43 @@ export function LogbookCatalogConsole() {
         />
       ) : null}
       {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
+      {hasValidLineSelection && rows.length === 0 && !stepperDismissed ? (
+        <div className="rounded-md border border-border bg-card p-4">
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
+            <li>Import equipment and parameters</li>
+            <li>
+              Print and paste QR stickers —{" "}
+              <Link href={buildLogbookHref("/logbook/qr", searchParams)} className="text-foreground underline">
+                QR assets
+              </Link>
+            </li>
+            <li>
+              Enroll field operators —{" "}
+              <Link
+                href={buildLogbookHref("/logbook/field-access", searchParams)}
+                className="text-foreground underline"
+              >
+                Field access
+              </Link>
+            </li>
+          </ol>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="mt-3"
+            onClick={() => {
+              window.localStorage.setItem(
+                catalogStepperStorageKey(selection.siteId, selection.lineId),
+                "1",
+              );
+              setStepperDismissed(true);
+            }}
+          >
+            Dismiss
+          </Button>
+        </div>
+      ) : null}
       <EquipmentTable
         rows={rows}
         onEdit={setEditParam}
@@ -376,7 +434,25 @@ function EquipmentTable({
                     </div>
                   ) : null}
                 </td>
-                <td className="p-2">{param.name}</td>
+                <td className="p-2">
+                  <div className="flex flex-col gap-1">
+                    <span>{param.name}</span>
+                    {param.linkedTagCode || param.discrepancyDelta != null ? (
+                      <span className="inline-flex flex-wrap gap-1">
+                        {param.linkedTagCode ? (
+                          <span className="rounded border border-border px-1.5 py-0.5 font-mono text-compact text-cyan-400">
+                            {param.linkedTagCode}
+                          </span>
+                        ) : null}
+                        {param.discrepancyDelta != null ? (
+                          <span className="rounded border border-border px-1.5 py-0.5 font-mono text-compact text-muted-foreground">
+                            Δ {param.discrepancyDelta}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </div>
+                </td>
                 <td className="p-2 font-mono text-compact">
                   {param.minValue ?? "—"} – {param.maxValue ?? "—"} {param.unit ?? ""}
                 </td>

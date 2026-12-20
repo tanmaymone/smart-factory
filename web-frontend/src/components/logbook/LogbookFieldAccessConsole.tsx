@@ -16,6 +16,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { canAdminLogbook } from "@/lib/authPolicy";
 import { listAccessActors } from "@/lib/logbookApi";
 import type { AccessActorResponse } from "@/lib/logbookTypes";
+import { EnrollmentHandoffModal } from "@/components/logbook/EnrollmentHandoffModal";
 
 export function LogbookFieldAccessConsole() {
   const searchParams = useSearchParams();
@@ -26,6 +27,9 @@ export function LogbookFieldAccessConsole() {
   const [actors, setActors] = useState<AccessActorResponse[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [handoffUrl, setHandoffUrl] = useState<string | null>(null);
+  const [handoffExpiresAt, setHandoffExpiresAt] = useState<string | null>(null);
+  const [handoffOpen, setHandoffOpen] = useState(false);
 
   const qs =
     selection.siteId && selection.lineId
@@ -85,6 +89,18 @@ export function LogbookFieldAccessConsole() {
         onSelectId={setSelectedId}
         webAuthnTarget="FIELD"
         faceTarget="CONSOLE"
+        onEnrollmentIssued={({ enrollUrl, expiresAt, purpose }) => {
+          if (purpose !== "WEBAUTHN") return;
+          setHandoffUrl(enrollUrl);
+          setHandoffExpiresAt(expiresAt);
+          setHandoffOpen(true);
+        }}
+      />
+      <EnrollmentHandoffModal
+        open={handoffOpen}
+        onOpenChange={setHandoffOpen}
+        enrollmentUrl={handoffUrl}
+        expiresAt={handoffExpiresAt}
       />
       {message ? <p className="text-sm text-rose-400">{message}</p> : null}
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AuditEntryDetailDialog } from "@/components/audit/AuditEntryDetailDialog";
 import { AuditFilters } from "@/components/audit/AuditFilters";
 import { AuditLogTable } from "@/components/audit/AuditLogTable";
@@ -42,10 +43,15 @@ const PAGE_SIZE = 50;
 type AuditTab = "commands" | "logbook";
 
 export function AuditConsole() {
+  const router = useRouter();
+  const urlSearchParams = useSearchParams();
   const { state } = useAuth();
+  const authReady = state.status !== "loading";
   const role = state.status === "authenticated" ? state.user.role : null;
-  const showLogbookTab = canAdminLogbook(role);
+  const showLogbookTab = authReady && canAdminLogbook(role);
   const [tab, setTab] = useState<AuditTab>("commands");
+  const tabHydratedRef = useRef(false);
+  const [commandsRefetchNonce, setCommandsRefetchNonce] = useState(0);
   const {
     selection,
     catalog,
@@ -90,6 +96,49 @@ export function AuditConsole() {
       customTo,
     }),
     [tagCode, statusFilter, actor, datePreset, customFrom, customTo],
+  );
+
+  useEffect(() => {
+    if (!authReady) return;
+    const requested = urlSearchParams.get("tab");
+    if (requested === "logbook" && showLogbookTab) {
+      setTab("logbook");
+    } else if (requested === "logbook" && !showLogbookTab) {
+      setTab("commands");
+    } else if (requested === "commands") {
+      setTab("commands");
+    }
+    tabHydratedRef.current = true;
+  }, [authReady, urlSearchParams, showLogbookTab]);
+
+  const syncTabInUrl = useCallback(
+    (next: AuditTab) => {
+      const params = new URLSearchParams(urlSearchParams.toString());
+      if (next === "logbook") {
+        params.set("tab", "logbook");
+      } else {
+        params.delete("tab");
+      }
+      const qs = params.toString();
+      router.replace(qs ? `/audit?${qs}` : "/audit", { scroll: false });
+    },
+    [router, urlSearchParams],
+  );
+
+  const selectTab = useCallback(
+    (next: AuditTab) => {
+      if (next === "logbook" && !showLogbookTab) {
+        return;
+      }
+      if (tab === "logbook" && next === "commands") {
+        setCommandsRefetchNonce((n) => n + 1);
+      }
+      setTab(next);
+      if (authReady && tabHydratedRef.current) {
+        syncTabInUrl(next);
+      }
+    },
+    [authReady, showLogbookTab, syncTabInUrl, tab],
   );
 
   const buildQuery = (pageIndex: number): AuditQuery => ({
@@ -153,6 +202,7 @@ export function AuditConsole() {
     catalogError,
     hasValidLineSelection,
     tab,
+    commandsRefetchNonce,
   ]);
 
   useEffect(() => {
@@ -252,9 +302,9 @@ export function AuditConsole() {
                 ? "border-border-emphasis bg-muted text-foreground"
                 : "border-transparent text-muted-foreground",
             )}
-            onClick={() => setTab("commands")}
+            onClick={() => selectTab("commands")}
           >
-            Governed commands
+            Commands
           </button>
           <button
             type="button"
@@ -264,7 +314,7 @@ export function AuditConsole() {
                 ? "border-border-emphasis bg-muted text-foreground"
                 : "border-transparent text-muted-foreground",
             )}
-            onClick={() => setTab("logbook")}
+            onClick={() => selectTab("logbook")}
           >
             Round logbook
           </button>
@@ -278,7 +328,7 @@ export function AuditConsole() {
         entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
-      {tab === "logbook" && showLogbookTab ? (
+      {tab === "logbook" && showLogbookTab && authReady ? (
         <LogbookAuditFeedPanel
           siteId={selection.siteId}
           lineId={selection.lineId}

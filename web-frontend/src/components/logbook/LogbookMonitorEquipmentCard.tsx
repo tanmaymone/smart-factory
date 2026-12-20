@@ -1,11 +1,13 @@
 "use client";
 
-import Link from "next/link";
+import { useState } from "react";
 import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { StatusLedBadge, type StatusLedTone } from "@/components/ui/status-led-badge";
 import { EvidenceReviewLine } from "@/components/logbook/EvidenceReviewLine";
+import { LogbookEvidenceLightbox } from "@/components/logbook/LogbookEvidenceLightbox";
 import { LogbookUnregisteredBadge } from "@/components/logbook/LogbookUnregisteredBadge";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import type { MonitorEquipmentItem, MonitorParameterLatest } from "@/lib/logbookTypes";
 import { formatStaleReasonLabel } from "@/lib/logbookDiscrepancy";
 
@@ -26,6 +28,10 @@ export function LogbookMonitorEquipmentCard({
   onRequestCorrection: (parameter: MonitorParameterLatest) => void;
   canRequestCorrection: boolean;
 }) {
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [lightboxReview, setLightboxReview] =
+    useState<MonitorParameterLatest["evidenceReview"]>(null);
+
   return (
     <article className="rounded-md border border-border bg-card p-4">
       <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -52,11 +58,27 @@ export function LogbookMonitorEquipmentCard({
                 </StatusLedBadge>
               </div>
               <p className="font-mono text-sm text-cyan-400 tabular-nums slashed-zero">
-                {param.latestValueText ?? "—"}
-                {param.unit && param.latestValueText ? ` ${param.unit}` : ""}
+                {param.unregistered && !param.latestValueText ? (
+                  <span
+                    className="text-muted-foreground"
+                    title="Ad-hoc parameter: no SCADA link or trend"
+                  >
+                    —
+                  </span>
+                ) : (
+                  <>
+                    {param.latestValueText ?? "—"}
+                    {param.unit && param.latestValueText ? ` ${param.unit}` : ""}
+                  </>
+                )}
               </p>
               <EvidenceReviewLine review={param.evidenceReview} />
-              {param.unregistered ? null : param.liveTelemetry ? (
+              {param.unregistered ? (
+                <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                  <span title="Ad-hoc parameter: no SCADA link or trend">—</span>
+                  <InfoDisclosure termId="logbook.adhoc-parameter" className="h-5 w-5" />
+                </p>
+              ) : param.liveTelemetry ? (
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span className="font-mono">{param.liveTelemetry.tagCode}</span>
                   <span className="font-mono text-cyan-400 tabular-nums slashed-zero">
@@ -89,12 +111,21 @@ export function LogbookMonitorEquipmentCard({
               <p className="text-xs text-muted-foreground">
                 {param.minValue ?? "—"} – {param.maxValue ?? "—"}
                 {param.hasEvidence && param.evidenceUrl ? (
-                  <>
-                    {" · "}
-                    <Link href={param.evidenceUrl} className="underline" target="_blank" rel="noreferrer">
-                      Evidence
-                    </Link>
-                  </>
+                  <button
+                    type="button"
+                    className="mt-1 block"
+                    onClick={() => {
+                      setLightboxUrl(param.evidenceUrl ?? null);
+                      setLightboxReview(param.evidenceReview);
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={param.evidenceUrl}
+                      alt="Evidence"
+                      className="max-h-16 rounded border border-border object-contain"
+                    />
+                  </button>
                 ) : null}
               </p>
             </div>
@@ -120,6 +151,17 @@ export function LogbookMonitorEquipmentCard({
           </li>
         ))}
       </ul>
+      <LogbookEvidenceLightbox
+        open={Boolean(lightboxUrl)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setLightboxUrl(null);
+            setLightboxReview(null);
+          }
+        }}
+        evidenceUrl={lightboxUrl}
+        evidenceReview={lightboxReview}
+      />
     </article>
   );
 }

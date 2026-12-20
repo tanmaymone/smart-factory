@@ -59,6 +59,9 @@ describe("SF-M54 QR console", () => {
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).includes("/admin/correction-requests")) {
+        return { ok: true, json: async () => ({ content: [], totalElements: 0 }) };
+      }
       if (String(url).includes("/admin/equipment")) {
         return {
           ok: true,
@@ -98,13 +101,14 @@ describe("SF-M54 QR console", () => {
   it("groups equipment by area and saves the area ZIP", async () => {
     const user = userEvent.setup();
     render(<LogbookQrConsole />);
-    expect(await screen.findByRole("heading", { name: "Boiler" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Cooling" })).toBeInTheDocument();
+    expect((await screen.findAllByText("EQ-1")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Boiler").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Cooling").length).toBeGreaterThan(0);
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Area" }), "Boiler");
-    expect(screen.queryByRole("heading", { name: "Cooling" })).not.toBeInTheDocument();
+    expect(screen.queryByText("EQ-2")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Download Boiler ZIP" }));
+    await user.click(screen.getByRole("button", { name: "Download ZIP" }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         expect.stringContaining("/api/logbook/admin/qr/batch?"),
@@ -120,7 +124,7 @@ describe("SF-M54 QR console", () => {
   it("saves a single PNG through a blob download", async () => {
     const user = userEvent.setup();
     render(<LogbookQrConsole />);
-    await screen.findByText("EQ-1");
+    expect((await screen.findAllByText("EQ-1")).length).toBeGreaterThan(0);
     const pngButtons = screen.getAllByRole("button", { name: "PNG" });
     await user.click(pngButtons[0]!);
     await waitFor(() =>

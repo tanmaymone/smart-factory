@@ -20,7 +20,8 @@ import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection
 import { useAuth } from "@/components/AuthProvider";
 import { canReadLogbook } from "@/lib/authPolicy";
 import { fetchShiftTimeline } from "@/lib/logbookApi";
-import type { ShiftTimelinePageResponse } from "@/lib/logbookTypes";
+import type { ShiftTimelineEventType, ShiftTimelinePageResponse } from "@/lib/logbookTypes";
+import { cn } from "@/lib/utils";
 import { resolveEntityLabels } from "@/lib/entityLabels";
 
 export function LogbookShiftTimelineConsole() {
@@ -41,6 +42,7 @@ export function LogbookShiftTimelineConsole() {
   const [customTo, setCustomTo] = useState("");
   const [page, setPage] = useState(0);
   const [data, setData] = useState<ShiftTimelinePageResponse | null>(null);
+  const [eventFilter, setEventFilter] = useState<ShiftTimelineEventType | "ALL">("ALL");
   const [error, setError] = useState<string | null>(null);
   const entityLabels = resolveEntityLabels(selection.site);
   const scopeReady = Boolean(selection.siteId) && (allLines || hasValidLineSelection);
@@ -125,14 +127,59 @@ export function LogbookShiftTimelineConsole() {
         showFilters={false}
       />
       {error ? <p className="text-sm text-rose-400">{error}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["All", "ALL"],
+            ["Governed commands", "COMMAND_AUDIT"],
+            ["Round readings", "ROUND_READING"],
+            ["Approved corrections", "READING_CORRECTION"],
+          ] as const
+        ).map(([label, value]) => (
+          <button
+            key={value}
+            type="button"
+            className={cn(
+              "rounded-md border px-3 py-1.5 text-sm font-medium",
+              eventFilter === value
+                ? "border-border-emphasis bg-muted text-foreground"
+                : "border-transparent text-muted-foreground hover:bg-accent",
+            )}
+            onClick={() => setEventFilter(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       {data ? (
         <p className="text-sm text-muted-foreground">
           {data.totalElements} events · page {data.page + 1} of {Math.max(data.totalPages, 1)}
+          {eventFilter !== "ALL" ? (
+            <>
+              {" "}
+              · showing{" "}
+              {
+                data.items.filter((item) => item.eventType === eventFilter).length
+              }{" "}
+              of {data.items.length} on this page
+            </>
+          ) : null}
         </p>
       ) : null}
       <ul className="rounded-md border border-border bg-card px-4">
-        {data?.items.map((item) => <LogbookTimelineEventRow key={`${item.eventId}-${item.eventType}`} item={item} />)}
+        {data?.items
+          .filter((item) => eventFilter === "ALL" || item.eventType === eventFilter)
+          .map((item) => (
+            <LogbookTimelineEventRow key={`${item.eventId}-${item.eventType}`} item={item} />
+          ))}
       </ul>
+      {data &&
+      data.items.filter((item) => eventFilter === "ALL" || item.eventType === eventFilter).length ===
+        0 ? (
+        <p className="text-sm text-muted-foreground">
+          No matching events on this page — check other pages.
+        </p>
+      ) : null}
       <div className="flex gap-2">
         <Button type="button" size="sm" variant="secondary" disabled={page <= 0} onClick={() => setPage((p) => p - 1)}>
           Previous

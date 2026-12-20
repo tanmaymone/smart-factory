@@ -13,7 +13,7 @@ import {
   type ConsoleNavItem,
 } from "@/lib/consoleNav";
 import { useAuth } from "@/components/AuthProvider";
-import { canManageActors, canWriteHmi } from "@/lib/authPolicy";
+import { canAdminLogbook, canManageActors, canWriteHmi } from "@/lib/authPolicy";
 import { NavItemWithInfo } from "@/components/help/NavItemWithInfo";
 import { CONSOLE_NAV_HELP_BY_LABEL } from "@/lib/help/consoleNavHelp";
 import { cn } from "@/lib/utils";
@@ -139,6 +139,8 @@ export function ConsoleSidebar() {
     authState.status === "authenticated" && canManageActors(authState.user.role);
   const writeHmi =
     authState.status === "authenticated" && canWriteHmi(authState.user.role);
+  const adminLogbook =
+    authState.status === "authenticated" && canAdminLogbook(authState.user.role);
   const { collapsed, toggle } = useSidebarCollapsed();
   const siteId = searchParams.get("siteId")?.trim() ?? "";
   const lineId = searchParams.get("lineId")?.trim() ?? "";
@@ -182,6 +184,7 @@ export function ConsoleSidebar() {
             )}
             {group.items.map((item) => {
               if (item.adminOnly && !manageActors) return null;
+              if (item.logbookAdminOnly && !adminLogbook) return null;
               if (item.hmiWriteOnly && !writeHmi) return null;
               const active = item.href
                 ? isConsoleNavActive(pathname, item.href)

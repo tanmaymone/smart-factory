@@ -54,15 +54,28 @@ export function LogbookApprovalQueueCard({ row, currentActorId, onReviewed }: Pr
           {row.status}
         </Badge>
       </div>
-      <p className="mt-2 font-mono text-lg tabular-nums slashed-zero text-cyan-400">
-        {prior} → {after}
-      </p>
-      <p className="mt-1 text-sm text-muted-foreground">Reason: {row.reason}</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-md border border-border bg-background p-3">
+          <p className="text-compact text-muted-foreground">Before</p>
+          <p className="font-mono text-lg tabular-nums slashed-zero text-foreground">{prior}</p>
+        </div>
+        <div className="rounded-md border border-border bg-background p-3">
+          <p className="text-compact text-muted-foreground">After</p>
+          <p className="font-mono text-lg tabular-nums slashed-zero text-cyan-400">{after}</p>
+        </div>
+      </div>
+      {row.action === "DELETE" ? (
+        <p className="mt-3 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">
+          Approving delete removes the live reading but keeps the correction snapshot and MinIO photo in audit
+          history.
+        </p>
+      ) : null}
+      <p className="mt-2 text-sm text-muted-foreground">Reason: {row.reason}</p>
       <p className="font-mono text-xs text-muted-foreground">Requested by {row.requestedBy}</p>
       {row.evidenceUrl ? (
         <div className="mt-2 flex flex-col gap-1">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={row.evidenceUrl} alt="Evidence" className="max-h-28 rounded border border-border" />
+          <img src={row.evidenceUrl} alt="Evidence" className="max-h-36 rounded border border-border object-contain" />
           <EvidenceReviewLine review={row.evidenceReview} />
         </div>
       ) : null}

@@ -24,6 +24,7 @@ type Props = {
   onSelectId: (id: string) => void;
   webAuthnTarget: TargetDefault;
   faceTarget: TargetDefault;
+  onEnrollmentIssued?: (payload: { enrollUrl: string; expiresAt: string; purpose: "WEBAUTHN" | "FACE" }) => void;
 };
 
 export function BiometricCredentialPanel({
@@ -32,6 +33,7 @@ export function BiometricCredentialPanel({
   onSelectId,
   webAuthnTarget,
   faceTarget,
+  onEnrollmentIssued,
 }: Props) {
   const [details, setDetails] = useState<BiometricCredentialsResponse | null>(null);
   const [tokens, setTokens] = useState<EnrollmentTokenSummary[]>([]);
@@ -64,6 +66,11 @@ export function BiometricCredentialPanel({
       return;
     }
     setIssuedUrl(result.data.enrollUrl);
+    onEnrollmentIssued?.({
+      enrollUrl: result.data.enrollUrl,
+      expiresAt: result.data.expiresAt,
+      purpose,
+    });
     setMessage(`Issued ${purpose} token (prefix ${result.data.tokenPrefix}).`);
     await reload();
   };

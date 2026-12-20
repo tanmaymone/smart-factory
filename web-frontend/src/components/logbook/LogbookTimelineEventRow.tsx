@@ -22,8 +22,17 @@ export function LogbookTimelineEventRow({ item }: { item: ShiftTimelineItem }) {
           ? `${item.correction.priorValueText} → ${item.correction.newValueText ?? "deleted"}`
           : null;
 
+  const accent =
+    item.eventType === "COMMAND_AUDIT"
+      ? "border-l-zinc-500"
+      : item.eventType === "READING_CORRECTION"
+        ? "border-l-amber-500"
+        : "border-l-emerald-500";
+
   return (
-    <li className="flex flex-col gap-1 border-b border-border py-3 text-sm last:border-b-0">
+    <li
+      className={`flex flex-col gap-1 border-b border-border border-l-4 py-3 pl-3 text-sm last:border-b-0 ${accent}`}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <StatusLedBadge tone={eventTone(item.eventType)} className="text-compact uppercase">
           {item.eventType.replaceAll("_", " ")}

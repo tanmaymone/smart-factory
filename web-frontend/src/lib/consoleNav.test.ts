@@ -21,8 +21,11 @@ describe("SF-UX-NAV isConsoleNavActive", () => {
     expect(item?.disabled).toBeFalsy();
   });
 
-  it("highlights logbook sub-routes from monitor nav item", () => {
-    expect(isConsoleNavActive("/logbook/catalog", "/logbook/monitor")).toBe(true);
+  it("highlights operations logbook routes from Round logbook nav item only", () => {
+    expect(isConsoleNavActive("/logbook/monitor", "/logbook/monitor")).toBe(true);
+    expect(isConsoleNavActive("/logbook/timeline", "/logbook/monitor")).toBe(true);
+    expect(isConsoleNavActive("/logbook/catalog", "/logbook/monitor")).toBe(false);
+    expect(isConsoleNavActive("/logbook/catalog", "/logbook/catalog")).toBe(true);
     expect(isConsoleNavActive("/round", "/logbook/monitor")).toBe(false);
   });
 

@@ -7,11 +7,13 @@ import {
   Mail,
   Monitor,
   PencilRuler,
+  Settings2,
   ShieldCheck,
   SlidersHorizontal,
   Tags,
   Waypoints,
 } from "lucide-react";
+import { isLogbookOperationsPath, isLogbookSetupPath } from "@/lib/logbookConsoleRoutes";
 
 export type ConsoleNavItem = {
   href?: string;
@@ -20,6 +22,7 @@ export type ConsoleNavItem = {
   disabled?: boolean;
   disabledReason?: string;
   adminOnly?: boolean;
+  logbookAdminOnly?: boolean;
   hmiWriteOnly?: boolean;
 };
 
@@ -51,6 +54,12 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
       { href: "/onboarding", label: "Onboarding", icon: Waypoints },
       { href: "/recipes", label: "Recipes", icon: SlidersHorizontal },
       {
+        href: "/logbook/catalog",
+        label: "Logbook Setup",
+        icon: Settings2,
+        logbookAdminOnly: true,
+      },
+      {
         href: "/hmi/studio",
         label: "HMI Studio",
         icon: PencilRuler,
@@ -62,7 +71,8 @@ export const CONSOLE_NAV_GROUPS: ConsoleNavGroup[] = [
 
 export function isConsoleNavActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
-  if (href === "/logbook/monitor") return pathname.startsWith("/logbook/");
+  if (href === "/logbook/monitor") return isLogbookOperationsPath(pathname);
+  if (href === "/logbook/catalog") return isLogbookSetupPath(pathname);
   if (href === "/hmi") return pathname === "/hmi" || pathname.startsWith("/hmi/");
   return pathname.startsWith(href);
 }

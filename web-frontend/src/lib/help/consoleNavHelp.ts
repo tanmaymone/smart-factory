@@ -12,18 +12,21 @@ export const CONSOLE_NAV_HELP_BY_LABEL: Record<string, HelpTermId> = {
   Onboarding: "shell.nav.onboarding",
   Recipes: "shell.nav.recipes",
   "HMI Studio": "shell.nav.hmi-studio",
+  "Logbook Setup": "logbook.admin-only",
 };
 
 export const LOGBOOK_NAV_HELP_BY_LABEL: Record<string, HelpTermId> = {
   Monitor: "logbook.nav.monitor",
-  "Area reports": "logbook.monitor.title",
-  "Report formats": "logbook.admin-only",
   "Shift timeline": "logbook.monitor.title",
+  Approvals: "logbook.admin-only",
+  "Reports & Export": "logbook.area-reports.title",
+  "Area reports": "logbook.area-reports.title",
   "Export CSV": "logbook.admin-only",
+  "Catalog & QR": "logbook.admin-only",
   Catalog: "logbook.admin-only",
   "QR assets": "logbook.admin-only",
+  "Field Team": "logbook.admin-only",
   "Field access": "logbook.admin-only",
-  Approvals: "logbook.admin-only",
   Assignments: "logbook.admin-only",
-  Audit: "logbook.admin-only",
+  "Report formats": "logbook.admin-only",
 };
