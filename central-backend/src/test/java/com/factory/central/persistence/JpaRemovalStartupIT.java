@@ -84,7 +84,7 @@ class JpaRemovalStartupIT {
     }
 
     @Test
-    void flywayValidatesThroughV28AndModulithBoundariesHold() {
+    void flywayValidatesThroughV30AndModulithBoundariesHold() {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         Integer versions = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = true AND version IS NOT NULL",
@@ -92,8 +92,8 @@ class JpaRemovalStartupIT {
         String latest = jdbc.queryForObject(
                 "SELECT version FROM flyway_schema_history WHERE success = true AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1",
                 String.class);
-        assertThat(versions).isEqualTo(28);
-        assertThat(latest).isEqualTo("28");
+        assertThat(versions).isEqualTo(30);
+        assertThat(latest).isEqualTo("30");
         ApplicationModules.of(CentralBackendApplication.class).verify();
     }
 }
