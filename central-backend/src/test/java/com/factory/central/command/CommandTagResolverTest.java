@@ -34,10 +34,7 @@ class CommandTagResolverTest {
                 "GYP_FEED_SP_KGH",
                 NullNode.getInstance(),
                 null,
-                "reason",
-                null,
-                null,
-                null);
+                "reason");
 
         assertThatThrownBy(() -> resolver.resolve(request))
                 .isInstanceOf(CommandException.class)
@@ -51,7 +48,7 @@ class CommandTagResolverTest {
     @Test
     void rejectsWhenNeitherTagIdNorTagCodeProvided() {
         CommandRequest request = new CommandRequest(
-                "INDORE", "LINE-01", null, null, NullNode.getInstance(), null, "reason", null, null, null);
+                "INDORE", "LINE-01", null, null, NullNode.getInstance(), null, "reason");
 
         assertThatThrownBy(() -> resolver.resolve(request))
                 .isInstanceOf(CommandException.class)

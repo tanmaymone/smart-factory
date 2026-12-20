@@ -1,11 +1,8 @@
-import type {
-  RuleExecutionMode,
-  RuleExecutionOutcome,
-  SignalMetric,
-  SignalRole,
-} from "@/lib/recipeTypes";
+import type { RecipeExecutionOutcome, SignalMetric } from "@/lib/recipeTypes";
 
 const DEFAULT_MIN_R2 = 0.7;
+
+export type RuleExecutionMode = "SHADOW" | "ALERT" | "PROPOSE_COMMAND" | "AUTO_COMMAND";
 
 export function executionModeLabel(mode: RuleExecutionMode): string {
   switch (mode) {
@@ -30,25 +27,8 @@ export function signalMetricLabel(metric: SignalMetric): string {
       return "Rate of Change";
     case "D2":
       return "Acceleration";
-    case "PHASE_ELAPSED_SEC":
-      return "phase elapsed";
-    case "DELTA_FROM_SETPOINT":
-      return "delta from SP";
     default:
       return metric;
-  }
-}
-
-export function signalRoleLabel(role: SignalRole): string {
-  switch (role) {
-    case "PV":
-      return "Sensor (Read)";
-    case "MV":
-      return "Control (Write)";
-    case "SP":
-      return "Target (Setpoint)";
-    default:
-      return role;
   }
 }
 
@@ -72,10 +52,6 @@ export function maxAutoBatchLabel(value: number): string {
   return `Max auto-writes per batch (${value})`;
 }
 
-export function downgradedOutcomeLabel(): string {
-  return "Needs Approval (Auto-Control is Off)";
-}
-
 export function signalStabilityLabel(valid: boolean, r2: number | null): string {
   if (!valid || r2 == null) return "Signal Noisy";
   return r2 >= DEFAULT_MIN_R2 ? "Signal Stable" : "Signal Noisy";
@@ -83,15 +59,9 @@ export function signalStabilityLabel(valid: boolean, r2: number | null): string 
 
 export type OutcomeGroup = "sent" | "waiting" | "skipped";
 
-export function outcomeGroup(outcome: RuleExecutionOutcome): OutcomeGroup {
+export function outcomeGroup(outcome: RecipeExecutionOutcome): OutcomeGroup {
   if (outcome === "AUTO_DISPATCHED") return "sent";
-  if (
-    outcome === "PROPOSAL_CREATED" ||
-    outcome === "PROPOSAL_DEDUPLICATED" ||
-    outcome === "DOWNGRADED_TO_PROPOSAL"
-  ) {
-    return "waiting";
-  }
+  if (outcome === "MATCHED_DWELL_WAIT") return "waiting";
   return "skipped";
 }
 
@@ -100,7 +70,7 @@ export function outcomeGroupHeading(group: OutcomeGroup): string {
     case "sent":
       return "Sent";
     case "waiting":
-      return "Waiting for Approval";
+      return "Waiting";
     case "skipped":
       return "Skipped for Safety";
   }
@@ -127,39 +97,32 @@ export function autoDispatchedStatusLine(
 }
 
 export function skippedOutcomeLine(
-  outcome: RuleExecutionOutcome,
+  outcome: RecipeExecutionOutcome,
   detail: string | null,
 ): string {
   switch (outcome) {
-    case "SHADOW_MATCHED":
-      return "Test Only — condition matched, no write sent";
-    case "ALERT_EMITTED":
-      return "Notify Only — alert raised, no write sent";
+    case "MATCHED_DWELL_WAIT":
+      return "Condition met — waiting for dwell";
     case "SKIPPED_IN_FLIGHT":
       return "Waiting for previous write";
+    case "SKIPPED_COOLDOWN":
+      return "Cooldown active";
     case "BLOCKED_STEP_LIMIT":
       return "Requested jump exceeds step limit";
-    case "BLOCKED_RATE_CAP":
-      return "Max auto-writes reached";
-    case "BLOCKED_CIRCUIT_OPEN":
-      return "Paused after 3 failed writes";
+    case "BLOCKED_EDGE_OFFLINE":
+      return "Plant edge is offline";
     case "BLOCKED_SIGNAL_INVALID":
       if (detail === "edge") return "Plant edge is offline";
       if (detail === "target") return "Could not compute a safe target";
-      return "Sensor or tag not ready";
+      return detail?.trim() || "Sensor or tag not ready";
     case "BLOCKED_CRITICAL_TAG":
       return "Blocked: critical tag requires human approval";
     case "AUTO_REJECTED_COMMAND":
       return detail?.trim()
         ? `Write rejected by safety checks, ${detail}`
         : "Write rejected by safety checks";
-    case "DOWNGRADED_TO_PROPOSAL":
-      return downgradedOutcomeLabel();
-    case "PROPOSAL_CREATED":
-    case "PROPOSAL_DEDUPLICATED":
-      return outcome === "PROPOSAL_CREATED"
-        ? "Operator approval requested"
-        : "Duplicate approval request suppressed";
+    case "CIRCUIT_TRIPPED":
+      return "Paused after repeated failed writes";
     case "AUTO_DISPATCHED":
       return autoDispatchedStatusLine(null);
     default:
@@ -167,10 +130,10 @@ export function skippedOutcomeLine(
   }
 }
 
-export function waitingOutcomeLine(outcome: RuleExecutionOutcome): string {
-  if (outcome === "DOWNGRADED_TO_PROPOSAL") return downgradedOutcomeLabel();
-  if (outcome === "PROPOSAL_CREATED") return "Operator approval requested";
-  if (outcome === "PROPOSAL_DEDUPLICATED") return "Duplicate approval request suppressed";
+export function waitingOutcomeLine(outcome: RecipeExecutionOutcome): string {
+  if (outcome === "MATCHED_DWELL_WAIT") {
+    return "Condition met — waiting for dwell";
+  }
   return executionModeLabel("PROPOSE_COMMAND");
 }
 

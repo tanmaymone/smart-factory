@@ -11,4 +11,11 @@ public record Recipe(
         String name,
         String description,
         String ownerActorId,
-        Instant createdAt) {}
+        Instant createdAt,
+        boolean live,
+        UUID liveVersionId,
+        long liveEpoch,
+        String liveChangedBy,
+        Instant liveChangedAt,
+        String notLiveReason,
+        int consecutiveAutoFailures) {}

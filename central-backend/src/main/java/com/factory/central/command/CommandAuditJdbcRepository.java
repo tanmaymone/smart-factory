@@ -25,8 +25,9 @@ public class CommandAuditJdbcRepository {
             INSERT INTO command_audit_logs (
                 command_id, site_id, line_id, tag_code, requested_value, previous_value,
                 requested_by, reason, status, rejection_reason, applied_value, created_at, acked_at,
-                origin_type, batch_run_id, recipe_rule_id, proposal_id, ai_suggestion_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                origin_type, batch_run_id, recipe_rule_id, proposal_id, ai_suggestion_id,
+                recipe_id, recipe_version_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """;
 
     private final JdbcTemplate jdbc;
@@ -98,23 +99,11 @@ public class CommandAuditJdbcRepository {
                 this::mapRow);
     }
 
-    public List<UUID> findAckedRecipeRuleIdsAmong(
-            Collection<UUID> recipeRuleIds, Collection<CommandOriginType> originTypes) {
-        if (recipeRuleIds == null || recipeRuleIds.isEmpty()) {
-            return List.of();
-        }
-        List<String> origins = originTypes.stream().map(CommandOriginType::name).toList();
-        return named.query(
-                """
-                SELECT DISTINCT recipe_rule_id FROM command_audit_logs
-                 WHERE recipe_rule_id IN (:recipeRuleIds)
-                   AND status = 'ACKED'
-                   AND origin_type IN (:originTypes)
-                """,
-                new MapSqlParameterSource()
-                        .addValue("recipeRuleIds", recipeRuleIds)
-                        .addValue("originTypes", origins),
-                (rs, rowNum) -> (UUID) rs.getObject("recipe_rule_id"));
+    public void acquireTagWriteLock(String siteId, String lineId, String tagCode) {
+        jdbc.queryForObject(
+                "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+                Object.class,
+                siteId + "|" + lineId + "|" + tagCode);
     }
 
     public List<CommandAuditLog> findFiltered(
@@ -169,49 +158,18 @@ public class CommandAuditJdbcRepository {
         return Boolean.TRUE.equals(exists);
     }
 
-    public long countRecipeAutoSince(UUID batchRunId, UUID recipeRuleId, Instant since) {
+    public long countRecipeAutoSince(UUID recipeVersionId, Instant since) {
         Long count = named.queryForObject(
                 """
                 SELECT COUNT(*) FROM command_audit_logs
-                 WHERE batch_run_id = :batchRunId AND recipe_rule_id = :recipeRuleId
+                 WHERE recipe_version_id = :recipeVersionId
                    AND origin_type = 'RECIPE_AUTO' AND created_at >= :since
                 """,
                 new MapSqlParameterSource()
-                        .addValue("batchRunId", batchRunId)
-                        .addValue("recipeRuleId", recipeRuleId)
+                        .addValue("recipeVersionId", recipeVersionId)
                         .addValue("since", Timestamp.from(since)),
                 Long.class);
         return count == null ? 0L : count;
-    }
-
-    public long countRecipeAutoInBatch(UUID batchRunId, UUID recipeRuleId) {
-        Long count = named.queryForObject(
-                """
-                SELECT COUNT(*) FROM command_audit_logs
-                 WHERE batch_run_id = :batchRunId AND recipe_rule_id = :recipeRuleId
-                   AND origin_type = 'RECIPE_AUTO'
-                """,
-                new MapSqlParameterSource("batchRunId", batchRunId).addValue("recipeRuleId", recipeRuleId),
-                Long.class);
-        return count == null ? 0L : count;
-    }
-
-    public List<CommandAuditLog> findRecipeAutoTerminalSince(UUID batchRunId, Instant since, int limit) {
-        return named.query(
-                """
-                SELECT * FROM command_audit_logs
-                 WHERE batch_run_id = :batchRunId
-                   AND origin_type = 'RECIPE_AUTO'
-                   AND created_at >= :since
-                   AND status IN ('ACKED','REJECTED_VALIDATION','REJECTED_INTERLOCK','FAILED_EDGE','TIMEOUT')
-                 ORDER BY created_at DESC
-                 LIMIT :limit
-                """,
-                new MapSqlParameterSource()
-                        .addValue("batchRunId", batchRunId)
-                        .addValue("since", Timestamp.from(since))
-                        .addValue("limit", limit),
-                this::mapRow);
     }
 
     public List<CommandAuditLog> findExpiredDispatched(Instant cutoff, int limit) {
@@ -333,16 +291,20 @@ public class CommandAuditJdbcRepository {
         ps.setObject(16, log.getRecipeRuleId());
         ps.setObject(17, log.getProposalId());
         ps.setObject(18, log.getAiSuggestionId());
+        ps.setObject(19, log.getRecipeId());
+        ps.setObject(20, log.getRecipeVersionId());
     }
 
     private CommandAuditLog mapRow(ResultSet rs, int rowNum) throws SQLException {
         CommandProvenance provenance =
-                new CommandProvenance(
+                CommandProvenance.historical(
                         CommandOriginType.valueOf(rs.getString("origin_type")),
                         (UUID) rs.getObject("batch_run_id"),
                         (UUID) rs.getObject("recipe_rule_id"),
                         (UUID) rs.getObject("proposal_id"),
-                        (UUID) rs.getObject("ai_suggestion_id"));
+                        (UUID) rs.getObject("ai_suggestion_id"),
+                        (UUID) rs.getObject("recipe_id"),
+                        (UUID) rs.getObject("recipe_version_id"));
         CommandAuditLog log =
                 new CommandAuditLog(
                         (UUID) rs.getObject("command_id"),

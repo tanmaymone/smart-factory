@@ -114,7 +114,7 @@ public final class ShiftReportDtos {
             TelemetrySection telemetry,
             CommandsSection commands,
             LogbookSection logbook,
-            List<BatchSection> batches) {}
+            List<RecipeSection> recipes) {}
 
     public record TelemetrySection(
             List<TagStats> tags, long badQualityCount, boolean truncated, List<AlarmNow> alarmsNow) {}
@@ -165,15 +165,10 @@ public final class ShiftReportDtos {
     public record CorrectionItem(
             UUID correctionId, String action, String name, Instant correctedAt) {}
 
-    public record BatchSection(
-            UUID batchId,
-            String batchCode,
-            String status,
-            String outcomeGrade,
-            String phaseCode,
-            List<RuleOutcomeCount> ruleOutcomes) {}
+    public record RecipeSection(
+            UUID recipeId, String recipeCode, boolean live, List<OutcomeCount> outcomes) {}
 
-    public record RuleOutcomeCount(String mode, String outcome, long count) {}
+    public record OutcomeCount(String outcome, long count) {}
 
     public record ShiftReportAiSummary(
             String executiveSummary,

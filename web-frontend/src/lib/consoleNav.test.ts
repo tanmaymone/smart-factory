@@ -42,12 +42,9 @@ describe("SF-UX-NAV isConsoleNavActive", () => {
     expect(isConsoleNavActive("/shift-reports/runs", "/shift-reports")).toBe(true);
   });
 
-  it("SF-M66 includes Batches and Recipes nav entries", () => {
-    const operations = CONSOLE_NAV_GROUPS.find((g) => g.id === "operations")?.items ?? [];
+  it("SF-M6R includes Recipes in configuration", () => {
     const config = CONSOLE_NAV_GROUPS.find((g) => g.id === "configuration")?.items ?? [];
-    expect(operations.some((e) => e.href === "/batches" && e.label === "Batches")).toBe(true);
     expect(config.some((e) => e.href === "/recipes" && e.label === "Recipes")).toBe(true);
-    expect(isConsoleNavActive("/batches", "/batches")).toBe(true);
     expect(isConsoleNavActive("/recipes", "/recipes")).toBe(true);
   });
 });

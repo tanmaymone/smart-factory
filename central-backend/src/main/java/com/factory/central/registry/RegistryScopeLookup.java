@@ -49,5 +49,6 @@ public interface RegistryScopeLookup {
             Double maxValue,
             double deadband,
             boolean writable,
+            boolean critical,
             RegistryLifecycle lifecycle) {}
 }

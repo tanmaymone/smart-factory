@@ -82,12 +82,14 @@ class AccessRouteTest {
                         "/api/logbook/admin/areas/550e8400-e29b-41d4-a716-446655440000"))
                 .contains(AccessAction.LOGBOOK_ADMIN);
 
-        assertThat(AccessRoute.classify("GET", "/api/recipes/context/lines/INDORE/LINE-01"))
+        assertThat(AccessRoute.classify("GET", "/api/recipes"))
                 .contains(AccessAction.RECIPE_READ);
-        assertThat(AccessRoute.classify("PUT", "/api/recipes/context/lines/INDORE/LINE-01"))
+        assertThat(AccessRoute.classify("PUT", "/api/recipes/550e8400-e29b-41d4-a716-446655440000/live"))
                 .contains(AccessAction.RECIPE_WRITE);
         assertThat(AccessRoute.classify("POST", "/api/recipes/versions/550e8400-e29b-41d4-a716-446655440000/approve"))
                 .contains(AccessAction.RECIPE_APPROVE);
+        assertThat(AccessRoute.classify("GET", "/api/batches")).isEmpty();
+        assertThat(AccessRoute.classify("GET", "/api/batch-ai/golden-profiles")).isEmpty();
         assertThat(AccessRoute.classify("GET", "/api/hmi/screens")).contains(AccessAction.HMI_READ);
         assertThat(AccessRoute.classify("POST", "/api/hmi/screens")).contains(AccessAction.HMI_WRITE);
         assertThat(AccessRoute.classify(
@@ -98,33 +100,6 @@ class AccessRouteTest {
                         "POST",
                         "/api/hmi/screens/550e8400-e29b-41d4-a716-446655440000/versions/660e8400-e29b-41d4-a716-446655440001/republish"))
                 .contains(AccessAction.HMI_PUBLISH);
-        assertThat(AccessRoute.classify("GET", "/api/batch-ai/golden-profiles")).contains(AccessAction.BATCH_AI_READ);
-        assertThat(AccessRoute.classify(
-                        "POST",
-                        "/api/batch-ai/batches/550e8400-e29b-41d4-a716-446655440000/phase-summaries/extract"))
-                .contains(AccessAction.BATCH_AI_ADMIN);
-        assertThat(AccessRoute.classify("POST", "/api/batch-ai/golden-profiles"))
-                .contains(AccessAction.BATCH_AI_ADMIN);
-        assertThat(AccessRoute.classify(
-                        "POST",
-                        "/api/batch-ai/golden-profiles/550e8400-e29b-41d4-a716-446655440000/activate"))
-                .contains(AccessAction.BATCH_AI_ADMIN);
-
-        assertThat(AccessRoute.classify("POST", "/api/batches")).contains(AccessAction.BATCH_OPERATE);
-        assertThat(AccessRoute.classify("GET", "/api/batches/550e8400-e29b-41d4-a716-446655440000"))
-                .contains(AccessAction.RECIPE_READ);
-        assertThat(AccessRoute.classify(
-                        "GET",
-                        "/api/batches/550e8400-e29b-41d4-a716-446655440000/signals/live"))
-                .contains(AccessAction.RECIPE_READ);
-        assertThat(AccessRoute.classify("PUT", "/api/recipes/automation-policy/INDORE/LINE-01"))
-                .contains(AccessAction.AUTOMATION_POLICY_WRITE);
-        assertThat(AccessRoute.classify("PUT", "/api/batches/550e8400-e29b-41d4-a716-446655440000/automation"))
-                .contains(AccessAction.BATCH_OPERATE);
-        assertThat(AccessRoute.classify(
-                        "GET",
-                        "/api/batches/550e8400-e29b-41d4-a716-446655440000/rule-executions"))
-                .contains(AccessAction.RECIPE_READ);
     }
 
     @Test

@@ -32,6 +32,9 @@ export type RegistryDeletePreview = {
   activeEdgeTokenCount: number;
   edgeOnline: boolean;
   logbookReadingCount: number;
+  hmiScreenCount: number;
+  shiftReportScheduleCount: number;
+  recipeCount: number;
   blockers: string[];
 };
 export type SiteStatus = "ONLINE" | "DEGRADED" | "OFFLINE";

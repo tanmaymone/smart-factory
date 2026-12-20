@@ -21,7 +21,9 @@ public record CommandAuditResponse(
         UUID batchRunId,
         UUID recipeRuleId,
         UUID proposalId,
-        UUID aiSuggestionId) {
+        UUID aiSuggestionId,
+        UUID recipeId,
+        UUID recipeVersionId) {
 
     static CommandAuditResponse from(CommandAuditLog log) {
         return new CommandAuditResponse(
@@ -42,6 +44,8 @@ public record CommandAuditResponse(
                 log.getBatchRunId(),
                 log.getRecipeRuleId(),
                 log.getProposalId(),
-                log.getAiSuggestionId());
+                log.getAiSuggestionId(),
+                log.getRecipeId(),
+                log.getRecipeVersionId());
     }
 }

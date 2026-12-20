@@ -2,14 +2,10 @@ package com.factory.central.command.read;
 
 import com.factory.central.command.CommandAuditLog;
 import com.factory.central.command.CommandAuditJdbcRepository;
-import com.factory.central.command.CommandOriginType;
-import com.factory.central.command.CommandStatus;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -37,15 +33,5 @@ public class RecipeCommandAuditReadService implements RecipeCommandAuditReadPort
                             row.getRejectionReason()));
         }
         return out;
-    }
-
-    @Override
-    public Set<UUID> findAckedRecipeRuleIds(Collection<UUID> recipeRuleIds) {
-        if (recipeRuleIds == null || recipeRuleIds.isEmpty()) {
-            return Set.of();
-        }
-        List<UUID> ids = auditLogRepository.findAckedRecipeRuleIdsAmong(
-                recipeRuleIds, List.of(CommandOriginType.RECIPE_PROPOSED, CommandOriginType.RECIPE_AUTO));
-        return new HashSet<>(ids);
     }
 }

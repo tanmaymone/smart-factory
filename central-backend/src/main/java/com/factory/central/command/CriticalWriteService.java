@@ -7,7 +7,6 @@ import com.factory.central.command.CriticalWriteDtos.CriticalWritePage;
 import com.factory.central.command.CriticalWriteDtos.CriticalWriteRejectRequest;
 import com.factory.central.command.CriticalWriteDtos.CriticalWriteRejectResponse;
 import com.factory.central.command.CriticalWriteDtos.CriticalWriteSummary;
-import com.factory.central.command.ai.CommandAiSuggestionHook;
 import com.factory.central.registry.TagMapping;
 import com.factory.central.registry.TagMappingRepository;
 import java.time.Clock;
@@ -15,9 +14,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,8 +31,6 @@ public class CriticalWriteService {
     private final CommandService commandService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
-    private final Optional<CommandProposalHook> proposalHook;
-    private final Optional<CommandAiSuggestionHook> aiSuggestionHook;
     private final TransactionTemplate transactionTemplate;
 
     public CriticalWriteService(
@@ -44,16 +39,12 @@ public class CriticalWriteService {
             CommandService commandService,
             ObjectMapper objectMapper,
             Clock clock,
-            ObjectProvider<CommandProposalHook> proposalHook,
-            ObjectProvider<CommandAiSuggestionHook> aiSuggestionHook,
             TransactionTemplate transactionTemplate) {
         this.repository = repository;
         this.tagMappingRepository = tagMappingRepository;
         this.commandService = commandService;
         this.objectMapper = objectMapper;
         this.clock = clock;
-        this.proposalHook = Optional.ofNullable(proposalHook.getIfAvailable());
-        this.aiSuggestionHook = Optional.ofNullable(aiSuggestionHook.getIfAvailable());
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -93,13 +84,6 @@ public class CriticalWriteService {
         TagMapping tag = requireTag(row);
         CommandProvenance provenance = provenanceFrom(row);
         CommandRequest request = toCommandRequest(row, targetJson(tag, row.requestedValue()));
-
-        try {
-            runProposalAiInspect(row, tag, now);
-        } catch (CommandException ex) {
-            finalizeValidationRejection(row, approver, now, provenance, ex.getMessage());
-            throw ex;
-        }
 
         CommandService.GovernedResult evaluation =
                 commandService.evaluateGoverned(request, row.requestedBy(), now, provenance);
@@ -181,40 +165,6 @@ public class CriticalWriteService {
         if (cas != 1) {
             throw new ApprovalNotPendingException();
         }
-        if (row.proposalId() != null && proposalHook.isPresent()) {
-            CommandProposalHook.ProposalClaim claim = new CommandProposalHook.ProposalClaim(
-                    row.proposalId(),
-                    audit.getCommandId(),
-                    row.requestedBy(),
-                    evaluation.target().stored(),
-                    evaluation.tag().getDataType().name(),
-                    now);
-            if (proposalHook.get().claimInTransaction(claim) != 1) {
-                throw new CommandException(
-                        CommandErrorCode.PROPOSAL_NOT_PENDING,
-                        "Proposal is no longer pending",
-                        HttpStatus.CONFLICT);
-            }
-        }
-        if (row.aiSuggestionId() != null && aiSuggestionHook.isPresent()) {
-            CommandAiSuggestionHook.SuggestionClaim claim =
-                    new CommandAiSuggestionHook.SuggestionClaim(
-                            row.aiSuggestionId(),
-                            row.aiSuggestionActionIndex() == null ? 0 : row.aiSuggestionActionIndex(),
-                            audit.getCommandId(),
-                            row.requestedBy(),
-                            evaluation.target().stored(),
-                            evaluation.tag().getDataType().name(),
-                            now);
-            CommandAiSuggestionHook.ClaimResult claimResult =
-                    aiSuggestionHook.get().claimInTransaction(claim);
-            if (claimResult instanceof CommandAiSuggestionHook.ClaimResult.NotClaimed notClaimed) {
-                throw new CommandException(
-                        notClaimed.code(),
-                        notClaimed.message(),
-                        HttpStatus.valueOf(notClaimed.httpStatus()));
-            }
-        }
         return audit;
     }
 
@@ -263,40 +213,6 @@ public class CriticalWriteService {
                 row, approver, now, provenance, CommandStatus.REJECTED_VALIDATION, message);
     }
 
-    private void runProposalAiInspect(CriticalWriteRow row, TagMapping tag, Instant now) {
-        if (row.proposalId() != null) {
-            if (proposalHook.isEmpty()) {
-                throw new CommandException(
-                        CommandErrorCode.PROPOSAL_NOT_FOUND,
-                        "Recipe proposal integration unavailable",
-                        HttpStatus.NOT_FOUND);
-            }
-            proposalHook.get().inspectForCommand(
-                    row.proposalId(), tag.getSiteId(), tag.getLineId(), tag.getTagCode(), now);
-        }
-        if (row.aiSuggestionId() != null) {
-            if (aiSuggestionHook.isEmpty()) {
-                throw new CommandException(
-                        CommandErrorCode.AI_SUGGESTION_NOT_FOUND,
-                        "AI suggestion integration unavailable",
-                        HttpStatus.NOT_FOUND);
-            }
-            CommandAiSuggestionHook.SuggestionInspectionResult inspectResult =
-                    aiSuggestionHook.get().inspectForCommand(
-                            row.aiSuggestionId(),
-                            row.aiSuggestionActionIndex(),
-                            tag.getSiteId(),
-                            tag.getLineId(),
-                            tag.getTagCode(),
-                            now);
-            if (inspectResult
-                    instanceof CommandAiSuggestionHook.SuggestionInspectionResult.Rejected rejected) {
-                throw new CommandException(
-                        rejected.code(), rejected.message(), HttpStatus.valueOf(rejected.httpStatus()));
-            }
-        }
-    }
-
     private JsonNode targetJson(TagMapping tag, String stored) {
         CommandTargetValue.Parsed parsed = CommandTargetValue.fromStored(tag, stored);
         return objectMapper.valueToTree(parsed.value());
@@ -310,19 +226,18 @@ public class CriticalWriteService {
                 null,
                 target,
                 row.requestedBy(),
-                row.reason(),
-                row.proposalId(),
-                row.aiSuggestionId(),
-                row.aiSuggestionActionIndex());
+                row.reason());
     }
 
     private static CommandProvenance provenanceFrom(CriticalWriteRow row) {
-        return new CommandProvenance(
+        return CommandProvenance.historical(
                 row.originType(),
                 row.batchRunId(),
                 row.recipeRuleId(),
                 row.proposalId(),
-                row.aiSuggestionId());
+                row.aiSuggestionId(),
+                null,
+                null);
     }
 
     private CriticalWriteSummary toSummary(CriticalWriteRow row) {

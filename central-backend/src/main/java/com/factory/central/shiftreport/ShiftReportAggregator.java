@@ -6,13 +6,13 @@ import com.factory.central.ingestion.read.ShiftTelemetryReadPort.TagTimestampKey
 import com.factory.central.logbook.shiftread.ShiftLogbookWindowPort;
 import com.factory.central.recipe.shiftread.ShiftRecipeWindowPort;
 import com.factory.central.shiftreport.ShiftReportDtos.AlarmNow;
-import com.factory.central.shiftreport.ShiftReportDtos.BatchSection;
 import com.factory.central.shiftreport.ShiftReportDtos.CommandFailure;
 import com.factory.central.shiftreport.ShiftReportDtos.CommandsSection;
 import com.factory.central.shiftreport.ShiftReportDtos.CorrectionItem;
 import com.factory.central.shiftreport.ShiftReportDtos.LogbookSection;
+import com.factory.central.shiftreport.ShiftReportDtos.OutcomeCount;
 import com.factory.central.shiftreport.ShiftReportDtos.ReadingItem;
-import com.factory.central.shiftreport.ShiftReportDtos.RuleOutcomeCount;
+import com.factory.central.shiftreport.ShiftReportDtos.RecipeSection;
 import com.factory.central.shiftreport.ShiftReportDtos.ShiftReportSnapshot;
 import com.factory.central.shiftreport.ShiftReportDtos.TagStats;
 import com.factory.central.shiftreport.ShiftReportDtos.TelemetrySection;
@@ -95,17 +95,15 @@ public class ShiftReportAggregator {
                     r.recordedAt()));
         }
         int adhoc = (int) readings.stream().filter(ShiftLogbookWindowPort.ShiftLogbookReadingRow::adhoc).count();
-        List<BatchSection> batches = recipe
+        List<RecipeSection> recipes = recipe
                 .summarize(siteId, lineId, windowStart, windowEnd, properties.getMaxBatches(), 1000)
                 .stream()
-                .map(b -> new BatchSection(
-                        b.batchId(),
-                        b.batchCode(),
-                        b.status(),
-                        b.outcomeGrade(),
-                        b.phaseCode(),
-                        b.ruleOutcomes().stream()
-                                .map(ro -> new RuleOutcomeCount(ro.mode(), ro.outcome(), ro.count()))
+                .map(r -> new RecipeSection(
+                        r.recipeId(),
+                        r.recipeCode(),
+                        r.live(),
+                        r.outcomes().stream()
+                                .map(o -> new OutcomeCount(o.outcome(), o.count()))
                                 .toList()))
                 .toList();
         return new ShiftReportSnapshot(
@@ -154,7 +152,7 @@ public class ShiftReportAggregator {
                                 .map(c -> new CorrectionItem(
                                         c.correctionId(), c.action(), pii.scrub(c.name()), c.correctedAt()))
                                 .toList()),
-                batches);
+                recipes);
     }
 
     public ZoneId requireZone(String timezone) {

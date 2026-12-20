@@ -1,34 +1,44 @@
 "use client";
 
-import type React from "react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DeadbandCompatibilityWarningsCard } from "@/components/recipe/DeadbandCompatibilityWarningsCard";
-import { RecipePhaseEditorDialog } from "@/components/recipe/RecipePhaseEditorDialog";
-import { RecipeRuleBuilderDialog } from "@/components/recipe/RecipeRuleBuilderDialog";
-import { RecipeRulesSection } from "@/components/recipe/RecipeRulesSection";
+import { RecipePredicateEditor } from "@/components/recipe/RecipePredicateEditor";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { StatusLedBadge } from "@/components/ui/status-led-badge";
-import { RecipeRulePromoteDialog } from "@/components/recipe/RecipeRulePromoteDialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   approveRecipeVersion,
   archiveRecipeVersion,
-  createRecipePhase,
-  createRecipeRule,
-  runRecipeBacktest,
-  updateRecipePhase,
-  updateRecipeRule,
-  deleteRecipeRule,
+  createRecipeVersion,
+  listRecipeExecutions,
+  toggleRecipeLive,
+  updateRecipeVersion,
   type RecipeApiError,
 } from "@/lib/recipeApi";
+import {
+  createDefaultAction,
+  createGroupCondition,
+  validateDwellCooldown,
+  validateRuleAction,
+  validateRuleCondition,
+} from "@/lib/recipeRuleAst";
 import type {
-  RecipePhaseRequest,
-  RecipePhaseResponse,
-  RecipeRuleRequest,
-  RecipeRuleResponse,
+  ExecutionLogItem,
   RecipeVersionDetailResponse,
   RecipeVersionStatus,
+  RuleAction,
+  RuleCondition,
 } from "@/lib/recipeTypes";
 import type { TagMapping } from "@/lib/types";
+import { isRegistryLive } from "@/lib/registryLiveness";
 
 function statusTone(status: RecipeVersionStatus): "good" | "idle" | "warn" {
   if (status === "APPROVED") return "good";
@@ -57,254 +67,321 @@ export function RecipeVersionDetailPanel({
 }) {
   const readOnly = version.status !== "DRAFT";
   const selfApproval = version.createdBy === actorId;
-  const [phaseOpen, setPhaseOpen] = useState(false);
-  const [editingPhase, setEditingPhase] = useState<RecipePhaseResponse | null>(null);
-  const [ruleOpen, setRuleOpen] = useState(false);
-  const [editingRule, setEditingRule] = useState<RecipeRuleResponse | null>(null);
+  const [condition, setCondition] = useState<RuleCondition>(
+    version.condition ?? createGroupCondition("ALL"),
+  );
+  const [action, setAction] = useState<RuleAction>(version.action ?? createDefaultAction());
+  const [dwellSeconds, setDwellSeconds] = useState(version.dwellSeconds);
+  const [cooldownSeconds, setCooldownSeconds] = useState(version.cooldownSeconds);
   const [actionError, setActionError] = useState<RecipeApiError | null>(null);
-  const [promoteOpen, setPromoteOpen] = useState(false);
-  const [promoteRule, setPromoteRule] = useState<RecipeRuleResponse | null>(null);
-  const [backtestBatchRunId, setBacktestBatchRunId] = useState<string | null>(null);
-  const [backtestReadyRuleId, setBacktestReadyRuleId] = useState<string | null>(null);
-  const [deletingRuleId, setDeletingRuleId] = useState<string | null>(null);
+  const [executions, setExecutions] = useState<ExecutionLogItem[]>([]);
+  const [execLoading, setExecLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const savePhase = async (body: RecipePhaseRequest) => {
+  useEffect(() => {
+    setCondition(version.condition ?? createGroupCondition("ALL"));
+    setAction(version.action ?? createDefaultAction());
+    setDwellSeconds(version.dwellSeconds);
+    setCooldownSeconds(version.cooldownSeconds);
+  }, [version]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setExecLoading(true);
+    void listRecipeExecutions(version.recipeId, 0, 15)
+      .then((page) => {
+        if (!cancelled) setExecutions(page.items);
+      })
+      .catch(() => {
+        if (!cancelled) setExecutions([]);
+      })
+      .finally(() => {
+        if (!cancelled) setExecLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [version.recipeId, version.liveEpoch]);
+
+  const numericTags = useMemo(
+    () =>
+      tags.filter(
+        (t) =>
+          isRegistryLive({
+            siteLifecycle: "ACTIVE",
+            lineLifecycle: "ACTIVE",
+            tagLifecycle: t.lifecycle,
+          }) && (t.dataType === "FLOAT" || t.dataType === "INT"),
+      ),
+    [tags],
+  );
+
+  const writableNumericTags = useMemo(
+    () => numericTags.filter((t) => t.writable && !t.critical),
+    [numericTags],
+  );
+
+  const saveDraft = async () => {
+    const fieldErrors = [
+      ...validateRuleCondition(condition),
+      ...validateRuleAction(action),
+      ...validateDwellCooldown(dwellSeconds, cooldownSeconds),
+    ];
+    if (fieldErrors.length > 0) {
+      setActionError({
+        code: "VALIDATION_FAILED",
+        message: fieldErrors[0]?.message ?? "Validation failed",
+        fieldErrors,
+        status: 400,
+      });
+      return;
+    }
+    setBusy(true);
+    setActionError(null);
     try {
-      if (editingPhase) {
-        await updateRecipePhase(version.id, editingPhase.id, body);
-      } else {
-        await createRecipePhase(version.id, body);
-      }
-      setPhaseOpen(false);
+      await updateRecipeVersion(version.id, {
+        condition,
+        action,
+        dwellSeconds,
+        cooldownSeconds,
+      });
       onRefresh();
     } catch (e) {
       setActionError(e as RecipeApiError);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const saveRule = async (body: RecipeRuleRequest) => {
+  const runApprove = async () => {
+    setBusy(true);
+    setActionError(null);
     try {
-      if (editingRule) {
-        await updateRecipeRule(version.id, editingRule.id, body);
-      } else {
-        await createRecipeRule(version.id, body);
-      }
-      setRuleOpen(false);
+      await approveRecipeVersion(version.id);
       onRefresh();
     } catch (e) {
       setActionError(e as RecipeApiError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runArchive = async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await archiveRecipeVersion(version.id);
+      onRefresh();
+    } catch (e) {
+      setActionError(e as RecipeApiError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runNewDraft = async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await createRecipeVersion(version.recipeId, { cloneFromVersionId: version.id });
+      onRefresh();
+    } catch (e) {
+      setActionError(e as RecipeApiError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runLiveToggle = async (live: boolean) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await toggleRecipeLive(version.recipeId, { live });
+      onRefresh();
+    } catch (e) {
+      setActionError(e as RecipeApiError);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <VersionPanel data-testid="version-detail">
+    <div className="rounded-lg border border-border bg-card p-4" data-testid="version-detail">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-display tracking-wide">
-          {version.recipeCode === "QUICK"
-            ? `Quick Rules · v${version.versionNumber}`
-            : `v${version.versionNumber} · ${version.recipeCode}`}
+          v{version.versionNumber} · {version.recipeCode}
         </h2>
         <StatusLedBadge tone={statusTone(version.status)}>{version.status}</StatusLedBadge>
+        {version.live ? (
+          <StatusLedBadge tone="good" data-testid="recipe-live-badge">
+            Live
+          </StatusLedBadge>
+        ) : version.notLiveReason ? (
+          <span className="text-compact text-amber-400">{version.notLiveReason}</span>
+        ) : null}
       </div>
+
       <DeadbandCompatibilityWarningsCard
         warnings={version.signalWarnings}
         siteId={siteId}
         lineId={lineId}
       />
-      <section className="mt-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-medium">Phases</h3>
-          {canWrite && !readOnly ? (
+
+      {actionError ? (
+        <p className="mt-3 text-sm text-rose-400" role="alert">
+          {actionError.message}
+        </p>
+      ) : null}
+
+      <section className="mt-4 space-y-3">
+        <h3 className="text-sm font-medium">Condition</h3>
+        <RecipePredicateEditor
+          condition={condition}
+          onChange={setCondition}
+          tags={numericTags}
+          warnings={version.signalWarnings}
+          readOnly={readOnly}
+        />
+      </section>
+
+      <section className="mt-6 grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1 sm:col-span-2">
+          <Label>Target tag</Label>
+          <Select
+            value={action.targetTagCode || undefined}
+            onValueChange={(v) => setAction((a) => ({ ...a, targetTagCode: v }))}
+            disabled={readOnly}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Writable numeric tag" />
+            </SelectTrigger>
+            <SelectContent>
+              {writableNumericTags.map((t) => (
+                <SelectItem key={t.id} value={t.tagCode}>
+                  {t.tagCode}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="target-value">Target value</Label>
+          <Input
+            id="target-value"
+            type="number"
+            value={action.targetValue}
+            disabled={readOnly}
+            onChange={(e) =>
+              setAction((a) => ({ ...a, targetValue: Number(e.target.value) }))
+            }
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="max-delta">Max delta / command</Label>
+          <Input
+            id="max-delta"
+            type="number"
+            value={action.maxDeltaPerCommand ?? ""}
+            disabled={readOnly}
+            placeholder="Optional"
+            onChange={(e) => {
+              const raw = e.target.value.trim();
+              setAction((a) => ({
+                ...a,
+                maxDeltaPerCommand: raw === "" ? null : Number(raw),
+              }));
+            }}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="dwell">Dwell (sec)</Label>
+          <Input
+            id="dwell"
+            type="number"
+            min={0}
+            value={dwellSeconds}
+            disabled={readOnly}
+            onChange={(e) => setDwellSeconds(Number(e.target.value))}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="cooldown">Cooldown (sec)</Label>
+          <Input
+            id="cooldown"
+            type="number"
+            min={0}
+            value={cooldownSeconds}
+            disabled={readOnly}
+            onChange={(e) => setCooldownSeconds(Number(e.target.value))}
+          />
+        </div>
+      </section>
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        {canWrite && !readOnly ? (
+          <Button type="button" size="sm" onClick={() => void saveDraft()} disabled={busy}>
+            Save draft
+          </Button>
+        ) : null}
+        {canApprove && version.status === "DRAFT" && !selfApproval ? (
+          <Button type="button" size="sm" variant="secondary" onClick={() => void runApprove()} disabled={busy}>
+            Approve
+          </Button>
+        ) : null}
+        {canWrite && version.status === "APPROVED" ? (
+          <>
             <Button
               type="button"
               size="sm"
-              onClick={() => {
-                setEditingPhase(null);
-                setPhaseOpen(true);
-              }}
+              onClick={() => void runLiveToggle(!version.live)}
+              disabled={busy}
             >
-              Add phase
+              {version.live ? "Not live" : "Go live"}
             </Button>
-          ) : null}
-        </div>
-        <ul className="text-sm">
-          {version.phases.map((phase) => (
-            <li key={phase.id} className="border-t border-border py-2">
-              {phase.sequenceOrder}. {phase.phaseCode} — {phase.name}
-              {canWrite && !readOnly ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="ml-2"
-                  onClick={() => {
-                    setEditingPhase(phase);
-                    setPhaseOpen(true);
-                  }}
-                >
-                  Edit
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <RecipeRulesSection
-        rules={version.rules}
-        readOnly={readOnly || !canWrite}
-        canPromote={canWrite}
-        backtestReadyRuleId={backtestReadyRuleId}
-        onAdd={() => {
-          setEditingRule(null);
-          setRuleOpen(true);
-        }}
-        onEdit={(rule) => {
-          setEditingRule(rule);
-          setRuleOpen(true);
-        }}
-        onPromote={(rule) => {
-          setPromoteRule(rule);
-          setPromoteOpen(true);
-        }}
-        onBacktest={(rule) => {
-          const batchRunId = window.prompt("Completed batch run ID for backtest");
-          if (!batchRunId?.trim()) return;
-          void runRecipeBacktest(version.id, batchRunId.trim())
-            .then(() => {
-              setBacktestBatchRunId(batchRunId.trim());
-              setBacktestReadyRuleId(rule.id);
-            })
-            .catch((e) => setActionError(e as RecipeApiError));
-        }}
-        deletingRuleId={deletingRuleId}
-        onDelete={(rule) => {
-          setActionError(null);
-          setDeletingRuleId(rule.id);
-          void deleteRecipeRule(version.id, rule.id)
-            .then(() => {
-              if (backtestReadyRuleId === rule.id) {
-                setBacktestReadyRuleId(null);
-                setBacktestBatchRunId(null);
-              }
-              onRefresh();
-            })
-            .catch((e) => setActionError(e as RecipeApiError))
-            .finally(() => setDeletingRuleId(null));
-        }}
-      />
-      <VersionActions
-        version={version}
-        canWrite={canWrite}
-        canApprove={canApprove}
-        selfApproval={selfApproval}
-        onError={setActionError}
-        onRefresh={onRefresh}
-      />
-      {actionError ? (
-        <p className="mt-2 text-sm text-rose-400" role="alert">
-          {actionError.code}: {actionError.message}
-        </p>
-      ) : null}
-      <RecipePhaseEditorDialog
-        open={phaseOpen}
-        phase={editingPhase}
-        readOnly={readOnly}
-        onOpenChange={setPhaseOpen}
-        onSave={(body) => void savePhase(body)}
-      />
-      <RecipeRuleBuilderDialog
-        open={ruleOpen}
-        rule={editingRule}
-        phases={version.phases}
-        tags={tags}
-        warnings={version.signalWarnings}
-        actorId={actorId}
-        readOnly={readOnly}
-        onOpenChange={setRuleOpen}
-        onSave={(body) => void saveRule(body)}
-      />
-      <RecipeRulePromoteDialog
-        open={promoteOpen}
-        versionId={version.id}
-        rule={promoteRule}
-        backtestBatchRunId={
-          promoteRule && backtestReadyRuleId === promoteRule.id ? backtestBatchRunId : null
-        }
-        onOpenChange={setPromoteOpen}
-        onPromoted={onRefresh}
-      />
-    </VersionPanel>
-  );
-}
-
-function VersionPanel({
-  children,
-  ...rest
-}: React.ComponentProps<"div">) {
-  return (
-    <div className="rounded-lg border border-border bg-card p-4" {...rest}>
-      {children}
-    </div>
-  );
-}
-
-function VersionActions({
-  version,
-  canWrite,
-  canApprove,
-  selfApproval,
-  onError,
-  onRefresh,
-}: {
-  version: RecipeVersionDetailResponse;
-  canWrite: boolean;
-  canApprove: boolean;
-  selfApproval: boolean;
-  onError: (e: RecipeApiError) => void;
-  onRefresh: () => void;
-}) {
-  if (version.status !== "DRAFT" && version.status !== "APPROVED") return null;
-  return (
-    <div className="mt-4 flex flex-wrap gap-2">
-      {version.status === "DRAFT" && canApprove ? (
-        <div className="flex flex-col gap-1">
-          <Button
-            type="button"
-            disabled={selfApproval}
-            title={
-              selfApproval
-                ? "Requires a different ONBOARDING_ADMIN than the draft creator."
-                : undefined
-            }
-            data-testid="approve-version"
-            onClick={() =>
-              void approveRecipeVersion(version.id)
-                .then(onRefresh)
-                .catch((e) => onError(e as RecipeApiError))
-            }
-          >
-            Approve version
+            <Button type="button" size="sm" variant="secondary" onClick={() => void runNewDraft()} disabled={busy}>
+              New draft
+            </Button>
+            <Button type="button" size="sm" variant="secondary" onClick={() => void runArchive()} disabled={busy}>
+              Archive
+            </Button>
+          </>
+        ) : null}
+        {canWrite && version.status === "ARCHIVED" ? (
+          <Button type="button" size="sm" variant="secondary" onClick={() => void runNewDraft()} disabled={busy}>
+            New draft from archive
           </Button>
-          {selfApproval ? (
-            <p className="text-sm text-muted-foreground">
-              Requires a different ONBOARDING_ADMIN than the draft creator.
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-      {canWrite && version.status === "DRAFT" ? (
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() =>
-            void archiveRecipeVersion(version.id)
-              .then(onRefresh)
-              .catch((e) => onError(e as RecipeApiError))
-          }
-        >
-          Archive
-        </Button>
-      ) : null}
+        ) : null}
+      </div>
+
+      <section className="mt-8">
+        <h3 className="mb-2 text-sm font-medium">Recent executions</h3>
+        {execLoading ? (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : executions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No executions yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-compact text-muted-foreground">
+                <tr>
+                  <th className="pb-2 pr-4 font-medium">Time</th>
+                  <th className="pb-2 pr-4 font-medium">Outcome</th>
+                  <th className="pb-2 font-medium">Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                {executions.map((row) => (
+                  <tr key={row.id} className="border-t border-border">
+                    <td className="py-2 pr-4 font-mono text-compact">{row.triggeredAt}</td>
+                    <td className="py-2 pr-4">{row.outcome}</td>
+                    <td className="py-2 text-muted-foreground">{row.detail ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

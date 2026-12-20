@@ -4,9 +4,6 @@ import com.factory.central.recipe.RecipeProperties;
 import com.factory.central.recipe.domain.RecipeErrorCode;
 import com.factory.central.recipe.domain.RecipeErrorResponse;
 import com.factory.central.recipe.domain.RecipeException;
-import com.factory.central.recipe.domain.RuleExecutionMode;
-import com.factory.central.registry.RegistryScopeLookup;
-import com.factory.central.registry.RegistryScopeLookup.LineTagInfo;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -34,96 +31,38 @@ public class RuleAstValidator {
     }
 
     public void validateCondition(RuleCondition condition) {
+        if (condition == null) {
+            throw new RecipeException(
+                    RecipeErrorCode.INVALID_CONDITION_AST,
+                    "Condition AST is required",
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
         List<RecipeErrorResponse.FieldErrorDetail> fields = new ArrayList<>();
         validateConditionNode(condition, 1, "condition", fields);
         if (!fields.isEmpty()) {
             throw new RecipeException(
-                    RecipeErrorCode.INVALID_RULE_AST, "Invalid rule condition AST", HttpStatus.UNPROCESSABLE_ENTITY, fields);
+                    RecipeErrorCode.INVALID_CONDITION_AST,
+                    "Invalid condition AST",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    fields);
         }
     }
 
-    public void validateAction(
-            RuleExecutionMode mode,
-            RuleAction action,
-            String siteId,
-            String lineId,
-            RegistryScopeLookup scopeLookup,
-            List<String> phaseAllowedManipulated) {
+    public void validateAction(RuleAction action) {
         List<RecipeErrorResponse.FieldErrorDetail> fields = new ArrayList<>();
         if (action == null) {
             fields.add(field("action", "must not be null"));
             throwInvalidAction(fields);
         }
-        switch (mode) {
-            case SHADOW, ALERT -> {
-                if (action.targetTagCode() != null && !action.targetTagCode().isBlank()) {
-                    fields.add(field("action.targetTagCode", "must be null for " + mode));
-                }
-            }
-            case PROPOSE_COMMAND, AUTO_COMMAND -> {
-                if (action.targetTagCode() == null || action.targetTagCode().isBlank()) {
-                    fields.add(field("action.targetTagCode", "required"));
-                }
-                if (action.calculationMode() == null) {
-                    fields.add(field("action.calculationMode", "required"));
-                }
-                if (action.value() == null || !Double.isFinite(action.value())) {
-                    fields.add(field("action.value", "required finite number"));
-                }
-                if (action.reasonTemplate() == null || action.reasonTemplate().isBlank()) {
-                    fields.add(field("action.reasonTemplate", "required"));
-                } else if (action.reasonTemplate().length() > 500) {
-                    fields.add(field("action.reasonTemplate", "max 500 characters"));
-                }
-                if (action.proposalTtlSeconds() != null) {
-                    int ttl = action.proposalTtlSeconds();
-                    if (ttl < 15 || ttl > 3600) {
-                        fields.add(field("action.proposalTtlSeconds", "must be between 15 and 3600"));
-                    }
-                }
-                if (action.targetTagCode() != null && !action.targetTagCode().isBlank()) {
-                    LineTagInfo tag =
-                            scopeLookup.findLineTagByCode(siteId, lineId, action.targetTagCode().trim()).orElse(null);
-                    if (tag == null) {
-                        fields.add(field("action.targetTagCode", "tag not found"));
-                    } else if (!isNumeric(tag)) {
-                        fields.add(field("action.targetTagCode", "tag must be FLOAT or INT"));
-                    } else if ("INT".equalsIgnoreCase(tag.dataType())) {
-                        if (action.value() != null && action.value() % 1 != 0) {
-                            fields.add(field("action.value", "must be integral for INT tag"));
-                        }
-                    }
-                    if (phaseAllowedManipulated != null
-                            && !phaseAllowedManipulated.isEmpty()
-                            && tag != null
-                            && phaseAllowedManipulated.stream()
-                                    .noneMatch(t -> t.equalsIgnoreCase(tag.tagCode()))) {
-                        fields.add(field("action.targetTagCode", "not in phase allowedManipulatedTags"));
-                    }
-                }
-            }
+        if (action.targetTagCode() == null || action.targetTagCode().isBlank()) {
+            fields.add(field("action.targetTagCode", "required"));
         }
-        if (mode == RuleExecutionMode.ALERT && action.alertMessage() != null && action.alertMessage().length() > 500) {
-            fields.add(field("action.alertMessage", "max 500 characters"));
+        if (action.targetValue() == null || !Double.isFinite(action.targetValue())) {
+            fields.add(field("action.targetValue", "required finite number"));
         }
-        if (!fields.isEmpty()) {
-            throwInvalidAction(fields);
-        }
-    }
-
-  public void validateAutoLimits(Double maxDelta, Integer maxHour, Integer maxBatch, RuleExecutionMode mode) {
-        if (mode != RuleExecutionMode.AUTO_COMMAND) {
-            return;
-        }
-        List<RecipeErrorResponse.FieldErrorDetail> fields = new ArrayList<>();
-        if (maxDelta == null || maxDelta <= 0 || !Double.isFinite(maxDelta)) {
-            fields.add(field("maxDeltaPerCommand", "required positive finite for AUTO_COMMAND"));
-        }
-        if (maxHour == null || maxHour < 1) {
-            fields.add(field("maxAutoCommandsPerHour", "required >= 1 for AUTO_COMMAND"));
-        }
-        if (maxBatch == null || maxBatch < 1) {
-            fields.add(field("maxAutoCommandsPerBatch", "required >= 1 for AUTO_COMMAND"));
+        if (action.maxDeltaPerCommand() != null
+                && (!Double.isFinite(action.maxDeltaPerCommand()) || action.maxDeltaPerCommand() <= 0)) {
+            fields.add(field("action.maxDeltaPerCommand", "must be a positive finite number"));
         }
         if (!fields.isEmpty()) {
             throwInvalidAction(fields);
@@ -171,11 +110,7 @@ public class RuleAstValidator {
             fields.add(field(path + ".metric", "required"));
             return;
         }
-        if (pred.metric() == SignalMetric.PHASE_ELAPSED_SEC) {
-            if (pred.tagCode() != null && !pred.tagCode().isBlank()) {
-                fields.add(field(path + ".tagCode", "must be null for PHASE_ELAPSED_SEC"));
-            }
-        } else if (pred.tagCode() == null || pred.tagCode().isBlank()) {
+        if (pred.tagCode() == null || pred.tagCode().isBlank()) {
             fields.add(field(path + ".tagCode", "required"));
         }
         if (pred.operator() == null) {
@@ -199,8 +134,8 @@ public class RuleAstValidator {
                         || pred.high() == null
                         || !Double.isFinite(pred.low())
                         || !Double.isFinite(pred.high())
-                        || pred.low() >= pred.high()) {
-                    fields.add(field(path + ".low", "finite low < high required"));
+                        || pred.low() > pred.high()) {
+                    fields.add(field(path + ".low", "finite low <= high required"));
                 }
             }
         }
@@ -225,17 +160,12 @@ public class RuleAstValidator {
         }
     }
 
-    private static boolean isNumeric(LineTagInfo tag) {
-        String dt = tag.dataType();
-        return "FLOAT".equalsIgnoreCase(dt) || "INT".equalsIgnoreCase(dt);
-    }
-
     private static RecipeErrorResponse.FieldErrorDetail field(String name, String message) {
         return new RecipeErrorResponse.FieldErrorDetail(name, message);
     }
 
     private static void throwInvalidAction(List<RecipeErrorResponse.FieldErrorDetail> fields) {
         throw new RecipeException(
-                RecipeErrorCode.INVALID_RULE_ACTION, "Invalid rule action", HttpStatus.UNPROCESSABLE_ENTITY, fields);
+                RecipeErrorCode.INVALID_ACTION, "Invalid recipe action", HttpStatus.UNPROCESSABLE_ENTITY, fields);
     }
 }

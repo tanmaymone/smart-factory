@@ -120,6 +120,7 @@ public class RegistryScopeLookupService implements RegistryScopeLookup {
                 tag.getMaxValue(),
                 tag.getDeadband(),
                 tag.isWritable(),
+                tag.isCritical(),
                 tag.getLifecycle());
     }
 }

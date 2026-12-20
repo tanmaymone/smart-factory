@@ -13,4 +13,5 @@ public record RegistryDeletePreviewResponse(
         long logbookReadingCount,
         long hmiScreenCount,
         long shiftReportScheduleCount,
+        long recipeCount,
         List<String> blockers) {}

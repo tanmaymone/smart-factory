@@ -22,13 +22,13 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @Service
 public class TelemetryStreamHub
-        implements TelemetryStreamSink, CommandStreamSink, BatchStreamSink, CriticalWriteStreamSink {
+        implements TelemetryStreamSink, CommandStreamSink, RecipeStreamSink, CriticalWriteStreamSink {
 
     static final String EVENT_TAG_UPDATE = "TAG_UPDATE";
     static final String EVENT_ALARM = "ALARM_EVENT";
     static final String EVENT_COMMAND = "COMMAND_UPDATE";
     static final String EVENT_EDGE_STATUS = "EDGE_STATUS";
-    static final String EVENT_BATCH = "BATCH_EVENT";
+    static final String EVENT_RECIPE = "RECIPE_EVENT";
     static final String EVENT_CRITICAL_WRITE = "CRITICAL_WRITE_UPDATE";
 
     private final StreamProperties properties;
@@ -140,23 +140,20 @@ public class TelemetryStreamHub
     }
 
     @Override
-    public void publishBatchEvent(BatchStreamEvent event) {
+    public void publishRecipeEvent(RecipeStreamEvent event) {
         if (event == null) {
-            throw new IllegalArgumentException("batch event must not be null");
+            throw new IllegalArgumentException("recipe event must not be null");
         }
         if (event.eventType() == null || event.eventType().isBlank()) {
-            throw new IllegalArgumentException("batch eventType must not be blank");
+            throw new IllegalArgumentException("recipe eventType must not be blank");
         }
         if (event.siteId() == null || event.siteId().isBlank()) {
-            throw new IllegalArgumentException("batch siteId must not be blank");
+            throw new IllegalArgumentException("recipe siteId must not be blank");
         }
         if (event.lineId() == null || event.lineId().isBlank()) {
-            throw new IllegalArgumentException("batch lineId must not be blank");
+            throw new IllegalArgumentException("recipe lineId must not be blank");
         }
-        if (event.batchRunId() == null) {
-            throw new IllegalArgumentException("batch batchRunId must not be null");
-        }
-        fanOut(event.siteId(), event.lineId(), sub -> sub.enqueueBatchEvent(event));
+        fanOut(event.siteId(), event.lineId(), sub -> sub.enqueueRecipeEvent(event));
     }
 
     @Override

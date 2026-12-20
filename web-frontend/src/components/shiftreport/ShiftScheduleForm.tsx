@@ -213,7 +213,7 @@ export function ShiftScheduleForm() {
     <div className="flex flex-col gap-4 rounded-md border border-border bg-card p-4">
       <p className="text-xs text-muted-foreground">{siteClockCaption(ctx.siteTimezone)}</p>
       <p className="text-sm text-muted-foreground">
-        Report sections: telemetry, commands, logbook, and batches (fixed).
+        Report sections: telemetry, commands, logbook, and recipe executions (fixed).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">

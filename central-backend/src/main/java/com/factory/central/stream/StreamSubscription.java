@@ -4,14 +4,13 @@ import com.factory.central.cache.EdgeHealthView;
 import com.factory.central.cache.LatestTagState;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
 final class StreamSubscription {
 
-    static final int MAX_BATCH_EVENTS = 32;
+    static final int MAX_RECIPE_EVENTS = 32;
     static final int MAX_CRITICAL_WRITE_EVENTS = 32;
 
     private final StreamSession session;
@@ -25,9 +24,9 @@ final class StreamSubscription {
     private final AtomicBoolean snapshotRequested = new AtomicBoolean(false);
     private final AtomicBoolean removed = new AtomicBoolean(false);
     private final ReentrantLock sendLock = new ReentrantLock();
-    private final Deque<BatchStreamEvent> pendingBatchEvents = new ArrayDeque<>();
+    private final Deque<RecipeStreamEvent> pendingRecipeEvents = new ArrayDeque<>();
     private final Deque<CriticalWriteUpdateEvent> pendingCriticalWriteEvents = new ArrayDeque<>();
-    private final Object batchQueueLock = new Object();
+    private final Object recipeQueueLock = new Object();
     private final Object criticalQueueLock = new Object();
 
     StreamSubscription(StreamSession session, String siteId, String lineId) {
@@ -75,38 +74,38 @@ final class StreamSubscription {
         pendingEdge.set(view);
     }
 
-    void enqueueBatchEvent(BatchStreamEvent event) {
-        synchronized (batchQueueLock) {
-            if (BatchStreamEvent.EventType.SIGNAL_UPDATE.equals(event.eventType())) {
-                UUID batchRunId = event.batchRunId();
-                for (BatchStreamEvent queued : pendingBatchEvents) {
-                    if (BatchStreamEvent.EventType.SIGNAL_UPDATE.equals(queued.eventType())
-                            && queued.batchRunId().equals(batchRunId)) {
-                        pendingBatchEvents.remove(queued);
+    void enqueueRecipeEvent(RecipeStreamEvent event) {
+        synchronized (recipeQueueLock) {
+            if (RecipeStreamEvent.EventType.SIGNAL_UPDATE.equals(event.eventType())) {
+                for (RecipeStreamEvent queued : pendingRecipeEvents) {
+                    if (RecipeStreamEvent.EventType.SIGNAL_UPDATE.equals(queued.eventType())
+                            && queued.siteId().equals(event.siteId())
+                            && queued.lineId().equals(event.lineId())) {
+                        pendingRecipeEvents.remove(queued);
                         break;
                     }
                 }
             }
-            while (pendingBatchEvents.size() >= MAX_BATCH_EVENTS) {
-                boolean removed = false;
-                for (BatchStreamEvent queued : pendingBatchEvents) {
-                    if (BatchStreamEvent.EventType.SIGNAL_UPDATE.equals(queued.eventType())) {
-                        pendingBatchEvents.remove(queued);
-                        removed = true;
+            while (pendingRecipeEvents.size() >= MAX_RECIPE_EVENTS) {
+                boolean removedOldestSignal = false;
+                for (RecipeStreamEvent queued : pendingRecipeEvents) {
+                    if (RecipeStreamEvent.EventType.SIGNAL_UPDATE.equals(queued.eventType())) {
+                        pendingRecipeEvents.remove(queued);
+                        removedOldestSignal = true;
                         break;
                     }
                 }
-                if (!removed) {
-                    pendingBatchEvents.pollFirst();
+                if (!removedOldestSignal) {
+                    pendingRecipeEvents.pollFirst();
                 }
             }
-            pendingBatchEvents.addLast(event);
+            pendingRecipeEvents.addLast(event);
         }
     }
 
-    BatchStreamEvent takeNextBatchEvent() {
-        synchronized (batchQueueLock) {
-            return pendingBatchEvents.pollFirst();
+    RecipeStreamEvent takeNextRecipeEvent() {
+        synchronized (recipeQueueLock) {
+            return pendingRecipeEvents.pollFirst();
         }
     }
 
@@ -158,21 +157,21 @@ final class StreamSubscription {
     }
 
     boolean hasPending() {
-        synchronized (batchQueueLock) {
+        synchronized (recipeQueueLock) {
             return pendingTag.get() != null
                     || pendingAlarm.get() != null
                     || pendingCommand.get() != null
                     || pendingEdge.get() != null
-                    || !pendingBatchEvents.isEmpty()
+                    || !pendingRecipeEvents.isEmpty()
                     || !pendingCriticalWriteEvents.isEmpty()
                     || heartbeatRequested.get()
                     || snapshotRequested.get();
         }
     }
 
-    boolean hasPendingBatchEvents() {
-        synchronized (batchQueueLock) {
-            return !pendingBatchEvents.isEmpty();
+    boolean hasPendingRecipeEvents() {
+        synchronized (recipeQueueLock) {
+            return !pendingRecipeEvents.isEmpty();
         }
     }
 

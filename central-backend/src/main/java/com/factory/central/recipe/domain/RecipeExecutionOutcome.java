@@ -1,0 +1,14 @@
+package com.factory.central.recipe.domain;
+
+public enum RecipeExecutionOutcome {
+    MATCHED_DWELL_WAIT,
+    SKIPPED_IN_FLIGHT,
+    SKIPPED_COOLDOWN,
+    BLOCKED_SIGNAL_INVALID,
+    BLOCKED_EDGE_OFFLINE,
+    BLOCKED_STEP_LIMIT,
+    BLOCKED_CRITICAL_TAG,
+    AUTO_DISPATCHED,
+    AUTO_REJECTED_COMMAND,
+    CIRCUIT_TRIPPED
+}

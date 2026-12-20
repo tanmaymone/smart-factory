@@ -18,6 +18,7 @@ import com.factory.central.cache.AlarmSeverity;
 import com.factory.central.cache.LatestTagCache;
 import com.factory.central.cache.LatestTagState;
 import com.factory.central.command.InletValveOpenInterlockRule;
+import com.factory.central.command.RecipeCommandResult;
 import com.factory.central.registry.TagMappingRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -582,21 +583,27 @@ class CriticalWriteApprovalIT {
                 .findBySiteIdAndLineIdAndTagCode("INDORE", "LINE-01", "VALVE_101_POS")
                 .orElseThrow()
                 .getId();
+        jdbcTemplate.update(
+                """
+                UPDATE command_audit_logs
+                   SET status = 'ACKED', applied_value = requested_value, acked_at = now()
+                 WHERE site_id = 'INDORE' AND line_id = 'LINE-01' AND tag_code = 'VALVE_101_POS'
+                   AND status = 'VALIDATED_DISPATCHED'
+                """);
         markCriticalQuiet("VALVE_101_POS", true);
         try {
-            RecipeCommandExecutionResult result = commandService.executeRecipeCommand(
+            RecipeCommandResult result = commandService.executeRecipeCommand(
                     new RecipeCommandRequest(
                             "INDORE",
                             "LINE-01",
                             tagId,
                             "VALVE_101_POS",
                             JsonNodeFactory.instance.numberNode(50),
-                            "system:recipe:test:v1:rule",
+                            "system:recipe:test:v1",
                             "auto",
-                            new CommandProvenance(CommandOriginType.RECIPE_AUTO, null, null, null, null),
+                            CommandProvenance.recipeAuto(UUID.randomUUID(), UUID.randomUUID()),
                             Instant.parse("2026-11-19T12:00:00Z")));
-            assertThat(result.commandId()).isNull();
-            assertThat(result.errorCode()).isEqualTo(CommandErrorCode.CRITICAL_TAG_AUTO_FORBIDDEN);
+            assertThat(result).isInstanceOf(RecipeCommandResult.BlockedCriticalTag.class);
         } finally {
             markCriticalQuiet("VALVE_101_POS", false);
         }

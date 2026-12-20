@@ -120,15 +120,13 @@ export type LogbookSection = {
   corrections: CorrectionItem[];
 };
 
-export type RuleOutcomeCount = { mode: string; outcome: string; count: number };
+export type RecipeOutcomeCount = { outcome: string; count: number };
 
-export type BatchSection = {
-  batchId: string;
-  batchCode: string;
-  status: string;
-  outcomeGrade: string | null;
-  phaseCode: string | null;
-  ruleOutcomes: RuleOutcomeCount[];
+export type RecipeSection = {
+  recipeId: string;
+  recipeCode: string;
+  live: boolean;
+  outcomes: RecipeOutcomeCount[];
 };
 
 export type ShiftReportSnapshot = {
@@ -141,7 +139,7 @@ export type ShiftReportSnapshot = {
   telemetry: TelemetrySection;
   commands: CommandsSection;
   logbook: LogbookSection;
-  batches: BatchSection[];
+  recipes: RecipeSection[];
 };
 
 export type AnomalyItem = { statement: string; evidenceKeys: string[] };

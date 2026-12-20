@@ -3,10 +3,8 @@
         allowedDependencies = {
             "registry",
             "access",
-            "logbook",
             "cache",
             "ingestion",
-            "ingestion :: telemetry-read",
             "stream",
             "quality",
             "command",

@@ -1,9 +1,4 @@
-import type {
-  ComparisonOperator,
-  RuleAction,
-  RuleCondition,
-  RuleExecutionMode,
-} from "@/lib/recipeTypes";
+import type { ComparisonOperator, RuleAction, RuleCondition } from "@/lib/recipeTypes";
 import { isGroupCondition, isPredicateCondition } from "@/lib/recipeRuleAst";
 
 export type SentenceComparator =
@@ -19,7 +14,6 @@ export type RuleSentenceForm = {
   dwellSeconds: number;
   targetTagCode: string;
   targetValue: number;
-  executionMode: Extract<RuleExecutionMode, "SHADOW" | "PROPOSE_COMMAND">;
   cooldownSeconds: number;
   maxDeltaPerCommand: number | null;
   maxAutoCommandsPerHour: number | null;
@@ -58,13 +52,9 @@ function optionalD2Predicate(
 }
 
 export function canRoundTripToSentence(input: {
-  executionMode: RuleExecutionMode;
   condition: RuleCondition;
   action: RuleAction;
 }): boolean {
-  if (input.executionMode === "ALERT" || input.executionMode === "AUTO_COMMAND") {
-    return false;
-  }
   const primary = primaryPredicate(input.condition);
   if (!primary) return false;
   if (primary.metric !== "VALUE" && primary.metric !== "D1") return false;
@@ -72,7 +62,7 @@ export function canRoundTripToSentence(input: {
   const op = primary.operator;
   if (op === "BETWEEN" || op === "OUTSIDE" || op === "GTE" || op === "LTE") return false;
   if (!input.action.targetTagCode?.trim()) return false;
-  if (input.action.calculationMode !== "ABSOLUTE" || input.action.value == null) return false;
+  if (input.action.targetValue == null) return false;
   if (isGroupCondition(input.condition)) {
     const extra = input.condition.conditions.filter(
       (c) => !(isPredicateCondition(c) && c === primary),
@@ -86,7 +76,6 @@ export function canRoundTripToSentence(input: {
 }
 
 export function sentenceFromRule(input: {
-  executionMode: RuleExecutionMode;
   condition: RuleCondition;
   action: RuleAction;
   dwellSeconds: number;
@@ -106,8 +95,7 @@ export function sentenceFromRule(input: {
     threshold: displayThreshold(primary, comparator),
     dwellSeconds: input.dwellSeconds,
     targetTagCode: input.action.targetTagCode!,
-    targetValue: input.action.value!,
-    executionMode: input.executionMode as "SHADOW" | "PROPOSE_COMMAND",
+    targetValue: input.action.targetValue,
     cooldownSeconds: input.cooldownSeconds,
     maxDeltaPerCommand: input.maxDeltaPerCommand,
     maxAutoCommandsPerHour: input.maxAutoCommandsPerHour,
@@ -221,11 +209,6 @@ function predicateFromSentence(
 export function buildActionFromSentence(form: RuleSentenceForm): RuleAction {
   return {
     targetTagCode: form.targetTagCode,
-    calculationMode: "ABSOLUTE",
-    value: form.targetValue,
-    proposalTtlSeconds: 300,
-    reasonTemplate: "Auto rule {ruleKey} proposes {proposedValue} on {targetTagCode}",
-    alertSeverity: null,
-    alertMessage: null,
+    targetValue: form.targetValue,
   };
 }

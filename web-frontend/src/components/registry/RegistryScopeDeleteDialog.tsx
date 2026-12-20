@@ -93,6 +93,10 @@ export function RegistryScopeDeleteDialog({
               (indore?.activeEdgeTokenCount ?? 0) + (pune?.activeEdgeTokenCount ?? 0),
             edgeOnline: Boolean(indore?.edgeOnline || pune?.edgeOnline),
             logbookReadingCount: 0,
+            hmiScreenCount: (indore?.hmiScreenCount ?? 0) + (pune?.hmiScreenCount ?? 0),
+            shiftReportScheduleCount:
+              (indore?.shiftReportScheduleCount ?? 0) + (pune?.shiftReportScheduleCount ?? 0),
+            recipeCount: (indore?.recipeCount ?? 0) + (pune?.recipeCount ?? 0),
             blockers,
           };
           setPreview(merged);
@@ -171,6 +175,21 @@ export function RegistryScopeDeleteDialog({
                 entityLabels,
               )}
             </p>
+            {preview.recipeCount > 0 ||
+            preview.hmiScreenCount > 0 ||
+            preview.shiftReportScheduleCount > 0 ? (
+              <p className="text-muted-foreground">
+                Also purges {preview.recipeCount} recipe
+                {preview.recipeCount === 1 ? "" : "s"}
+                {preview.hmiScreenCount > 0
+                  ? `, ${preview.hmiScreenCount} HMI screen${preview.hmiScreenCount === 1 ? "" : "s"}`
+                  : ""}
+                {preview.shiftReportScheduleCount > 0
+                  ? `, ${preview.shiftReportScheduleCount} shift report schedule${preview.shiftReportScheduleCount === 1 ? "" : "s"}`
+                  : ""}
+                .
+              </p>
+            ) : null}
             {preview.blockers.length > 0 ? (
               <ul className="list-inside list-disc text-amber-300">
                 {preview.edgeOnline ? <li>{edgeOnlineForScopeMessage(entityLabels)}</li> : null}

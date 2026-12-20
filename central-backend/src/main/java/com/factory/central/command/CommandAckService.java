@@ -112,8 +112,8 @@ public class CommandAckService {
         CommandAuditLog row = auditWriter.require(commandId);
         outcomeNotifier.notifyTerminal(new CommandOutcomeEvent(
                 row.getCommandId(),
-                row.getBatchRunId(),
-                row.getRecipeRuleId(),
+                row.getRecipeId(),
+                row.getRecipeVersionId(),
                 row.getOriginType(),
                 next,
                 row.getCreatedAt()));

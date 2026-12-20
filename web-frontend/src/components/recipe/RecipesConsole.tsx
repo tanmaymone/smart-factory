@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { CatalogNotice } from "@/components/CatalogNotice";
 import { resolveEntityLabels } from "@/lib/entityLabels";
 import {
@@ -9,47 +9,24 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
-import { LineProcessProfileForm } from "@/components/recipe/LineProcessProfileForm";
 import { CreateRecipeDraftDialog } from "@/components/recipe/CreateRecipeDraftDialog";
-import { QuickRulesPanel } from "@/components/recipe/QuickRulesPanel";
 import { RecipeVersionDetailPanel } from "@/components/recipe/RecipeVersionDetailPanel";
-import { TagSemanticsPanel } from "@/components/recipe/TagSemanticsPanel";
 import { Button } from "@/components/ui/button";
+import { StatusLedBadge } from "@/components/ui/status-led-badge";
 import { useAuth } from "@/components/AuthProvider";
 import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
-import {
-  canApproveRecipes,
-  canReadRecipes,
-  canWriteRecipes,
-} from "@/lib/authPolicy";
-import { findQuickDraftVersionId } from "@/lib/quickRules";
+import { canApproveRecipes, canReadRecipes, canWriteRecipes } from "@/lib/authPolicy";
 import { consoleMountState } from "@/lib/catalogSelection";
 import { listRegistryTags } from "@/lib/registryApi";
 import {
-  fetchLineProcessProfile,
-  fetchRecipeDemoStatus,
+  fetchLiveRecipeSignals,
   fetchRecipeVersionDetail,
   listRecipes,
-  listTagSemantics,
-  seedRecipeDemo,
-  upsertLineProcessProfile,
   type RecipeApiError,
 } from "@/lib/recipeApi";
-import type {
-  LineProcessProfileUpsertRequest,
-  RecipeResponse,
-  RecipeVersionDetailResponse,
-  TagProcessSemanticsResponse,
-} from "@/lib/recipeTypes";
+import type { LiveSignalDto, RecipeResponse, RecipeVersionDetailResponse } from "@/lib/recipeTypes";
+import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
 import type { TagMapping } from "@/lib/types";
-
-const emptyProfile = (): LineProcessProfileUpsertRequest => ({
-  processType: "",
-  unitOperations: null,
-  utilitiesSummary: null,
-  vesselConstraints: null,
-  safetyNotes: null,
-});
 
 export function RecipesConsoleFallback() {
   return (
@@ -62,8 +39,8 @@ export function RecipesConsoleFallback() {
 
 export function RecipesConsole() {
   const searchParams = useSearchParams();
-  const router = useRouter();
-  const tab = searchParams.get("tab") === "recipes" ? "recipes" : "context";
+  const siteId = searchParams.get("siteId") ?? "";
+  const lineId = searchParams.get("lineId") ?? "";
   const {
     selection,
     catalog,
@@ -84,207 +61,138 @@ export function RecipesConsole() {
   const scopeSite = sites.find((entry) => entry.id === selection.siteId);
   const entityLabels = resolveEntityLabels(scopeSite);
 
-  const [profile, setProfile] = useState<LineProcessProfileUpsertRequest>(emptyProfile());
-  const [profileMissing, setProfileMissing] = useState(false);
-  const [semantics, setSemantics] = useState<TagProcessSemanticsResponse[]>([]);
   const [tags, setTags] = useState<TagMapping[]>([]);
   const [recipes, setRecipes] = useState<RecipeResponse[]>([]);
   const [versionDetail, setVersionDetail] = useState<RecipeVersionDetailResponse | null>(null);
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
-  const [profileError, setProfileError] = useState<RecipeApiError | null>(null);
-  const [savingProfile, setSavingProfile] = useState(false);
+  const [loadError, setLoadError] = useState<RecipeApiError | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [demoSeedEnabled, setDemoSeedEnabled] = useState(false);
-  const [demoSeedError, setDemoSeedError] = useState<RecipeApiError | null>(null);
-  const [demoSeedBusy, setDemoSeedBusy] = useState(false);
-  const [quickVersionDetail, setQuickVersionDetail] = useState<RecipeVersionDetailResponse | null>(
-    null,
-  );
-  const loadGen = useRef(0);
-  const selectionRef = useRef(selection);
-  selectionRef.current = selection;
+  const [liveSignals, setLiveSignals] = useState<LiveSignalDto[]>([]);
 
-  const setTab = (next: "context" | "recipes") => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("siteId", selection.siteId);
-    params.set("lineId", selection.lineId);
-    if (next === "recipes") params.set("tab", "recipes");
-    else params.delete("tab");
-    router.replace(`/recipes?${params}`);
-  };
+  const effectiveSiteId = selection.siteId || siteId;
+  const effectiveLineId = selection.lineId || lineId;
 
-  const reloadContext = useCallback(
-    async (signal: AbortSignal, gen: number) => {
-      if (!hasValidLineSelection || !canRead) return;
-      const { siteId, lineId } = selectionRef.current;
-      const prof = await fetchLineProcessProfile(siteId, lineId, signal);
-      if (loadGen.current !== gen) return;
-      if (prof) {
-        setProfile(prof);
-        setProfileMissing(false);
-      } else {
-        setProfile(emptyProfile());
-        setProfileMissing(true);
-      }
-      const [sem, tagList, recipeList] = await Promise.all([
-        listTagSemantics(siteId, lineId, signal),
-        listRegistryTags({ siteId, lineId }, signal),
-        listRecipes(siteId, lineId, signal),
-      ]);
-      if (loadGen.current !== gen) return;
-      setSemantics(sem);
-      setTags(tagList);
-      setRecipes(recipeList);
-    },
-    [hasValidLineSelection, canRead],
-  );
-
-  useEffect(() => {
-    const gen = ++loadGen.current;
-    const controller = new AbortController();
-    setSelectedRecipeId(null);
-    setSelectedVersionId(null);
-    setQuickVersionDetail(null);
-    void reloadContext(controller.signal, gen);
-    return () => controller.abort();
-  }, [reloadContext, selection.siteId, selection.lineId]);
-
-  useEffect(() => {
-    if (!selectedVersionId || !canRead) {
-      setVersionDetail(null);
-      return;
-    }
-    const gen = loadGen.current;
-    const controller = new AbortController();
-    void fetchRecipeVersionDetail(selectedVersionId, controller.signal)
-      .then((detail) => {
-        if (loadGen.current === gen) setVersionDetail(detail);
-      })
-      .catch(() => {
-        if (loadGen.current === gen) setVersionDetail(null);
-      });
-    return () => controller.abort();
-  }, [selectedVersionId, canRead]);
-
-  const stageRecipes = useMemo(
-    () => recipes.filter((r) => r.code !== "QUICK"),
-    [recipes],
-  );
-
-  const versionOptionsForRecipe = useMemo(() => {
-    if (!selectedRecipeId) return [];
-    const recipe = stageRecipes.find((r) => r.id === selectedRecipeId);
-    if (!recipe) return [];
-    return [...recipe.versions]
-      .sort((a, b) => b.versionNumber - a.versionNumber)
-      .map((v) => ({
-        id: v.id,
-        label: `v${v.versionNumber} (${v.status})`,
-      }));
-  }, [stageRecipes, selectedRecipeId]);
-
-  const applySelectedVersion = useCallback((recipeList: RecipeResponse[], versionId: string) => {
-    for (const recipe of recipeList) {
-      if (recipe.code === "QUICK") continue;
-      if (recipe.versions.some((v) => v.id === versionId)) {
-        setSelectedRecipeId(recipe.id);
-        setSelectedVersionId(versionId);
+  const refreshRecipes = useCallback(async () => {
+    if (!effectiveSiteId || !effectiveLineId) return;
+    setLoadError(null);
+    try {
+      const list = await listRecipes(effectiveSiteId, effectiveLineId);
+      setRecipes(list);
+      if (list.length === 0) {
+        setSelectedRecipeId(null);
+        setSelectedVersionId(null);
+        setVersionDetail(null);
         return;
       }
+      const recipe =
+        list.find((r) => r.id === selectedRecipeId) ??
+        list.find((r) => r.live) ??
+        list[0];
+      setSelectedRecipeId(recipe.id);
+      const versionId =
+        selectedVersionId && recipe.versions.some((v) => v.id === selectedVersionId)
+          ? selectedVersionId
+          : (recipe.versions.find((v) => v.status === "DRAFT")?.id ??
+            recipe.versions.find((v) => v.status === "APPROVED")?.id ??
+            recipe.versions[0]?.id);
+      if (versionId) {
+        setSelectedVersionId(versionId);
+        const detail = await fetchRecipeVersionDetail(versionId);
+        setVersionDetail(detail);
+      }
+    } catch (e) {
+      setLoadError(e as RecipeApiError);
     }
-    setSelectedVersionId(versionId);
-  }, []);
+  }, [effectiveSiteId, effectiveLineId, selectedRecipeId, selectedVersionId]);
 
   useEffect(() => {
-    if (!selectedRecipeId) return;
-    const recipe = stageRecipes.find((r) => r.id === selectedRecipeId);
-    if (!recipe) {
-      setSelectedRecipeId(null);
-      setSelectedVersionId(null);
-      return;
-    }
-    if (selectedVersionId && !recipe.versions.some((v) => v.id === selectedVersionId)) {
-      setSelectedVersionId(null);
-    }
-  }, [stageRecipes, selectedRecipeId, selectedVersionId]);
-
-  const writableTags = useMemo(
-    () => tags.filter((t) => t.writable).map((t) => t.tagCode),
-    [tags],
-  );
-  const sensorTags = useMemo(() => tags.map((t) => t.tagCode), [tags]);
-  const quickDraftVersionId = useMemo(
-    () => findQuickDraftVersionId(recipes, actorId),
-    [recipes, actorId],
-  );
-
-  const loadQuickVersionDetail = useCallback(async (versionId: string) => {
-    const detail = await fetchRecipeVersionDetail(versionId);
-    setQuickVersionDetail(detail);
-  }, []);
-
-  const refreshVersion = () => {
-    if (!selectedVersionId) return;
-    const id = selectedVersionId;
-    void fetchRecipeVersionDetail(id).then(setVersionDetail);
-  };
-
-  const refreshRecipeList = useCallback(async (): Promise<RecipeResponse[]> => {
-    const { siteId, lineId } = selectionRef.current;
-    const recipeList = await listRecipes(siteId, lineId);
-    if (
-      selectionRef.current.siteId === siteId &&
-      selectionRef.current.lineId === lineId
-    ) {
-      setRecipes(recipeList);
-    }
-    return recipeList;
-  }, []);
+    if (!effectiveSiteId || !effectiveLineId || !canRead) return;
+    void listRegistryTags({ siteId: effectiveSiteId, lineId: effectiveLineId })
+      .then(setTags)
+      .catch(() => setTags([]));
+    void refreshRecipes();
+  }, [effectiveSiteId, effectiveLineId, canRead, refreshRecipes]);
 
   useEffect(() => {
-    if (!canApprove) {
-      setDemoSeedEnabled(false);
-      return;
-    }
-    const controller = new AbortController();
-    void fetchRecipeDemoStatus(controller.signal)
-      .then((s) => setDemoSeedEnabled(s.enabled))
-      .catch(() => setDemoSeedEnabled(false));
-    return () => controller.abort();
-  }, [canApprove]);
-
-  const runDemoSeed = () => {
-    if (demoSeedBusy) return;
-    setDemoSeedError(null);
-    const { siteId, lineId } = selection;
-    setDemoSeedBusy(true);
-    void seedRecipeDemo(siteId, lineId)
-      .then(async (result) => {
-        const list = await refreshRecipeList();
-        applySelectedVersion(list, result.versionId);
-        if (tab !== "recipes") {
-          setTab("recipes");
+    if (!effectiveSiteId || !effectiveLineId) return;
+  const loadSignals = () => {
+      void fetchLiveRecipeSignals(effectiveSiteId, effectiveLineId)
+        .then((r) => setLiveSignals(r.signals))
+        .catch(() => setLiveSignals([]));
+    };
+    loadSignals();
+    const unsub = subscribeTelemetryStream({
+      onRecipeEvent: (event) => {
+        if (event.eventType === "SIGNAL_UPDATE" && event.signals?.length) {
+          setLiveSignals(
+            event.signals.map((s) => ({
+              tagCode: s.tagCode,
+              unit: null,
+              status: s.status,
+              value: s.value,
+              d1: s.d1,
+              d2: s.d2,
+              r2: s.r2,
+              sampleCount: s.sampleCount,
+              windowSec: s.windowSec,
+              valid: s.valid,
+              lastSampleAt: null,
+              resetReason: s.resetReason,
+            })),
+          );
         }
-      })
-      .catch((e) => setDemoSeedError(e as RecipeApiError))
-      .finally(() => setDemoSeedBusy(false));
+        if (
+          event.eventType === "LIVE_CHANGED" ||
+          event.eventType === "EXECUTION" ||
+          event.eventType === "CIRCUIT_TRIPPED"
+        ) {
+          void refreshRecipes();
+        }
+      },
+    });
+    const timer = setInterval(loadSignals, 5000);
+    return () => {
+      clearInterval(timer);
+      unsub();
+    };
+  }, [effectiveSiteId, effectiveLineId, refreshRecipes]);
+
+  const selectVersion = async (recipeId: string, versionId: string) => {
+    setSelectedRecipeId(recipeId);
+    setSelectedVersionId(versionId);
+    try {
+      const detail = await fetchRecipeVersionDetail(versionId);
+      setVersionDetail(detail);
+    } catch (e) {
+      setLoadError(e as RecipeApiError);
+    }
   };
 
   if (!canRead) {
-    return <p className="text-sm text-rose-400">Recipes require RECIPE_READ access.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">Sign in with recipe read access.</p>
+    );
+  }
+
+  if (mount !== "body") {
+    return <RecipesConsoleFallback />;
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <ConsoleHeader
-        catalog={catalog}
-        siteId={selection.siteId}
-        lineId={selection.lineId}
-        onSiteChange={(siteId) => replaceSelection(siteId, selection.lineId)}
-        onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
-      />
-      <ConsolePageTitle>Recipes &amp; Process Context</ConsolePageTitle>
+      {catalogLoading ? (
+        <ConsoleHeaderFallback />
+      ) : (
+        <ConsoleHeader
+          catalog={catalog}
+          siteId={selection.siteId}
+          lineId={selection.lineId}
+          onSiteChange={(nextSiteId) => replaceSelection(nextSiteId, selection.lineId)}
+          onLineChange={(nextLineId) => replaceSelection(selection.siteId, nextLineId)}
+          showStream
+        />
+      )}
       <CatalogNotice
         catalogLoading={catalogLoading}
         catalogError={catalogError}
@@ -293,197 +201,107 @@ export function RecipesConsole() {
         entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
-      {mount === "body" && hasValidLineSelection ? (
-        <>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant={tab === "context" ? "default" : "secondary"}
-              onClick={() => setTab("context")}
-            >
-              Process Context
-            </Button>
-            <Button
-              type="button"
-              variant={tab === "recipes" ? "default" : "secondary"}
-              onClick={() => setTab("recipes")}
-            >
-              Recipes &amp; Rules
-            </Button>
-          </div>
-          {tab === "context" ? (
-            <div className="flex flex-col gap-4">
-              <LineProcessProfileForm
-                profile={profile}
-                notConfigured={profileMissing}
-                canWrite={canWrite}
-                saving={savingProfile}
-                saveError={profileError}
-                entityLabels={entityLabels}
-                onSave={(body) => {
-                  setSavingProfile(true);
-                  setProfileError(null);
-                  void upsertLineProcessProfile(selection.siteId, selection.lineId, body)
-                    .then((saved) => {
-                      setProfile(saved);
-                      setProfileMissing(false);
-                    })
-                    .catch((e) => setProfileError(e as RecipeApiError))
-                    .finally(() => setSavingProfile(false));
-                }}
-              />
-              <TagSemanticsPanel
-                siteId={selection.siteId}
-                lineId={selection.lineId}
-                semantics={semantics}
-                tags={tags}
-                canWrite={canWrite}
-                onReload={() => {
-                  const gen = loadGen.current;
-                  void reloadContext(new AbortController().signal, gen);
-                }}
-              />
-            </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center gap-2">
-                {canWrite ? (
-                  <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-                    New recipe &amp; draft v1
-                  </Button>
-                ) : null}
-                {canApprove && demoSeedEnabled ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={demoSeedBusy}
-                    onClick={runDemoSeed}
-                  >
-                    {demoSeedBusy ? "Seeding…" : "Seed commissioning preset"}
-                  </Button>
-                ) : null}
-              </div>
-              {demoSeedError ? (
-                <p className="text-sm text-rose-400">
-                  {demoSeedError.code}: {demoSeedError.message}
-                </p>
-              ) : null}
-              {canWrite ? (
-                <QuickRulesPanel
-                  siteId={selection.siteId}
-                  lineId={selection.lineId}
-                  writableTags={writableTags}
-                  sensorTags={sensorTags}
-                  onCreated={async (created) => {
-                    await refreshRecipeList();
-                    await loadQuickVersionDetail(created.recipeVersionId);
-                  }}
-                />
-              ) : null}
-              {canRead && quickDraftVersionId && !quickVersionDetail ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm text-muted-foreground">You have a Quick Rules draft in progress.</p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => void loadQuickVersionDetail(quickDraftVersionId)}
-                  >
-                    View Quick Rules draft
-                  </Button>
-                </div>
-              ) : null}
-              {canRead && quickVersionDetail ? (
-                <RecipeVersionDetailPanel
-                  version={quickVersionDetail}
-                  siteId={selection.siteId}
-                  lineId={selection.lineId}
-                  tags={tags}
-                  actorId={actorId}
-                  canWrite={canWrite}
-                  canApprove={canApprove}
-                  onRefresh={() => void loadQuickVersionDetail(quickVersionDetail.id)}
-                />
-              ) : null}
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="text-sm" htmlFor="recipe-select">
-                    Recipe
-                  </label>
-                  <select
-                    id="recipe-select"
-                    data-testid="recipe-select"
-                    className="rounded border border-border bg-background px-2 py-1 text-sm"
-                    value={selectedRecipeId ?? ""}
-                    onChange={(e) => {
-                      setSelectedRecipeId(e.target.value || null);
-                      setSelectedVersionId(null);
-                    }}
-                  >
-                    <option value="">Select recipe…</option>
-                    {stageRecipes.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.code} — {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="text-sm" htmlFor="version-select">
-                    Recipe version
-                  </label>
-                  <select
-                    id="version-select"
-                    data-testid="version-select"
-                    className="rounded border border-border bg-background px-2 py-1 text-sm disabled:opacity-50"
-                    value={selectedVersionId ?? ""}
-                    disabled={!selectedRecipeId || versionOptionsForRecipe.length === 0}
-                    onChange={(e) => setSelectedVersionId(e.target.value || null)}
-                  >
-                    <option value="">
-                      {selectedRecipeId ? "Select recipe version…" : "Choose a recipe first"}
-                    </option>
-                    {versionOptionsForRecipe.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <CreateRecipeDraftDialog
-                open={createOpen}
-                onOpenChange={setCreateOpen}
-                siteId={selection.siteId}
-                lineId={selection.lineId}
-                tags={tags}
-                onCreated={async (versionId) => {
-                  const list = await refreshRecipeList();
-                  applySelectedVersion(list, versionId);
-                }}
-                onPartialSuccess={() => {
-                  void refreshRecipeList();
-                }}
-              />
-              {versionDetail ? (
-                <RecipeVersionDetailPanel
-                  version={versionDetail}
-                  siteId={selection.siteId}
-                  lineId={selection.lineId}
-                  tags={tags}
-                  actorId={actorId}
-                  canWrite={canWrite}
-                  canApprove={canApprove}
-                  onRefresh={refreshVersion}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">Select a recipe version to edit.</p>
-              )}
-            </div>
-          )}
-        </>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ConsolePageTitle>Recipes</ConsolePageTitle>
+        {canWrite ? (
+          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+            New recipe
+          </Button>
+        ) : null}
+      </div>
+      {loadError ? (
+        <p className="text-sm text-rose-400" role="alert">
+          {loadError.message}
+        </p>
       ) : null}
+      <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
+        <aside className="rounded-lg border border-border bg-card p-3">
+          <h2 className="mb-2 text-xs font-medium text-muted-foreground">Line recipes</h2>
+          <ul className="space-y-1">
+            {recipes.map((r) => (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/40 ${
+                    selectedRecipeId === r.id ? "bg-muted/60" : ""
+                  }`}
+                  onClick={() => {
+                    const ver =
+                      r.versions.find((v) => v.status === "DRAFT") ??
+                      r.versions.find((v) => v.status === "APPROVED") ??
+                      r.versions[0];
+                    if (ver) void selectVersion(r.id, ver.id);
+                  }}
+                >
+                  <span className="truncate font-mono text-compact">{r.code}</span>
+                  {r.live ? <StatusLedBadge tone="good">Live</StatusLedBadge> : null}
+                </button>
+              </li>
+            ))}
+            {recipes.length === 0 ? (
+              <li className="text-sm text-muted-foreground">No recipes on this line.</li>
+            ) : null}
+          </ul>
+        </aside>
+        <div className="space-y-4">
+          {versionDetail && selectedRecipeId ? (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {(recipes.find((r) => r.id === selectedRecipeId)?.versions ?? []).map((v) => (
+                  <Button
+                    key={v.id}
+                    type="button"
+                    size="sm"
+                    variant={selectedVersionId === v.id ? "default" : "secondary"}
+                    onClick={() => void selectVersion(selectedRecipeId, v.id)}
+                  >
+                    v{v.versionNumber} {v.status}
+                  </Button>
+                ))}
+              </div>
+              {liveSignals.length > 0 ? (
+                <div
+                  className="flex flex-wrap gap-3 rounded-lg border border-border bg-card p-3 font-mono text-compact tabular-nums"
+                  data-testid="live-signal-strip"
+                >
+                  {liveSignals.map((s) => (
+                    <div key={s.tagCode} className="min-w-[10rem]">
+                      <div className="text-muted-foreground">{s.tagCode}</div>
+                      <div className="text-cyan-400">
+                        {s.value != null ? s.value.toFixed(2) : "—"}
+                        {s.d1 != null ? ` · d1 ${s.d1.toFixed(3)}` : ""}
+                        {s.d2 != null ? ` · d2 ${s.d2.toFixed(3)}` : ""}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <RecipeVersionDetailPanel
+                version={versionDetail}
+                siteId={effectiveSiteId}
+                lineId={effectiveLineId}
+                tags={tags}
+                actorId={actorId}
+                canWrite={canWrite}
+                canApprove={canApprove}
+                onRefresh={() => void refreshRecipes()}
+              />
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Select or create a recipe.</p>
+          )}
+        </div>
+      </div>
+      <CreateRecipeDraftDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        siteId={effectiveSiteId}
+        lineId={effectiveLineId}
+        onCreated={async (_recipeId, versionId) => {
+          setSelectedVersionId(versionId);
+          await refreshRecipes();
+        }}
+      />
     </div>
   );
 }

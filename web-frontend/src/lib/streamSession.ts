@@ -1,6 +1,6 @@
-import { parseBatchStreamEvent } from "@/lib/batchStreamTypes";
+import { parseRecipeStreamEvent } from "@/lib/recipeStreamTypes";
 import { parseEdgeHealthEvent } from "@/lib/edgeHealth";
-import type { BatchStreamEvent } from "@/lib/batchStreamTypes";
+import type { RecipeStreamEvent } from "@/lib/recipeStreamTypes";
 import type {
   CommandUpdateEvent,
   ConnectionStatus,
@@ -14,7 +14,7 @@ export type StreamEventName =
   | "COMMAND_UPDATE"
   | "CRITICAL_WRITE_UPDATE"
   | "EDGE_STATUS"
-  | "BATCH_EVENT"
+  | "RECIPE_EVENT"
   | "connected"
   | "ping";
 
@@ -24,7 +24,7 @@ export type StreamHandlers = {
   onAlarm?: (data: string) => void;
   onCommand?: (event: CommandUpdateEvent) => void;
   onCriticalWrite?: (event: CriticalWriteUpdateEvent) => void;
-  onBatchEvent?: (event: BatchStreamEvent) => void;
+  onRecipeEvent?: (event: RecipeStreamEvent) => void;
   onEdgeStatus?: (state: EdgeHealthState) => void;
   onUnauthorized?: () => void;
 };
@@ -128,10 +128,10 @@ function dispatchFrame(
     }
     return;
   }
-  if (eventName === "BATCH_EVENT") {
-    const parsed = parseBatchStreamEvent(data);
+  if (eventName === "RECIPE_EVENT") {
+    const parsed = parseRecipeStreamEvent(data);
     if (parsed) {
-      handlers.onBatchEvent?.(parsed);
+      handlers.onRecipeEvent?.(parsed);
     }
   }
 }

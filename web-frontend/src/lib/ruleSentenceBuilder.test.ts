@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { SignalMetric } from "@/lib/recipeTypes";
 import {
   buildConditionFromSentence,
   canRoundTripToSentence,
@@ -14,12 +15,13 @@ describe("SF-M69 ruleSentenceBuilder", () => {
     dwellSeconds: 5,
     targetTagCode: "REACTOR_TEMP_SP",
     targetValue: 45,
-    executionMode: "SHADOW",
     cooldownSeconds: SENTENCE_ADVANCED_DEFAULTS.cooldownSeconds,
     maxDeltaPerCommand: null,
     maxAutoCommandsPerHour: null,
     maxAutoCommandsPerBatch: null,
   });
+
+  const baseAction = { targetTagCode: "MV", targetValue: 1 };
 
   it("serializes above threshold into VALUE GT", () => {
     const condition = buildConditionFromSentence(baseForm());
@@ -54,12 +56,11 @@ describe("SF-M69 ruleSentenceBuilder", () => {
     expect(condition).toMatchObject({ metric: "D1", operator: "LT", threshold: -(2 / 60) });
   });
 
-  it("rejects PHASE_ELAPSED_SEC and untagged VALUE predicates", () => {
+  it("rejects legacy phase metrics and untagged VALUE predicates", () => {
     const phaseOnly = canRoundTripToSentence({
-      executionMode: "SHADOW",
       condition: {
         type: "PREDICATE",
-        metric: "PHASE_ELAPSED_SEC",
+        metric: "PHASE_ELAPSED_SEC" as SignalMetric,
         tagCode: "",
         operator: "GT",
         threshold: 10,
@@ -67,29 +68,11 @@ describe("SF-M69 ruleSentenceBuilder", () => {
         high: null,
         minR2: null,
       },
-      action: {
-        targetTagCode: "MV",
-        calculationMode: "ABSOLUTE",
-        value: 1,
-        proposalTtlSeconds: 300,
-        reasonTemplate: "x",
-        alertSeverity: null,
-        alertMessage: null,
-      },
+      action: baseAction,
     });
     expect(phaseOnly).toBe(false);
-    const baseAction = {
-      targetTagCode: "MV",
-      calculationMode: "ABSOLUTE" as const,
-      value: 1,
-      proposalTtlSeconds: 300,
-      reasonTemplate: "x",
-      alertSeverity: null,
-      alertMessage: null,
-    };
     expect(
       canRoundTripToSentence({
-        executionMode: "SHADOW",
         condition: {
           type: "PREDICATE",
           metric: "VALUE",
@@ -107,7 +90,6 @@ describe("SF-M69 ruleSentenceBuilder", () => {
 
   it("rejects BETWEEN AST coercion", () => {
     const ok = canRoundTripToSentence({
-      executionMode: "SHADOW",
       condition: {
         type: "PREDICATE",
         metric: "VALUE",
@@ -118,15 +100,7 @@ describe("SF-M69 ruleSentenceBuilder", () => {
         high: 2,
         minR2: null,
       },
-      action: {
-        targetTagCode: "MV",
-        calculationMode: "ABSOLUTE",
-        value: 1,
-        proposalTtlSeconds: 300,
-        reasonTemplate: "x",
-        alertSeverity: null,
-        alertMessage: null,
-      },
+      action: baseAction,
     });
     expect(ok).toBe(false);
   });

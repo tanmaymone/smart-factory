@@ -10,9 +10,6 @@ import com.factory.central.mqtt.MqttPublishException;
 import com.factory.central.mqtt.MqttPublisher;
 import com.factory.central.registry.RegistryLivenessService;
 import com.factory.central.registry.TagMapping;
-import com.factory.central.command.ai.CommandAiSuggestionHook;
-import com.factory.central.command.ai.CommandAiSuggestionHook.ClaimResult;
-import com.factory.central.command.ai.CommandAiSuggestionHook.SuggestionClaimedEvent;
 import com.factory.central.stream.CommandUpdateEvent;
 import com.factory.central.stream.CommandStreamSink;
 import com.factory.central.stream.CriticalWriteStreamSink;
@@ -25,9 +22,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -49,9 +51,8 @@ public class CommandService {
     private final CommandStreamSink commandStreamSink;
     private final ObjectMapper objectMapper;
     private final Clock clock;
-    private final Optional<CommandProposalHook> proposalHook;
-    private final Optional<CommandAiSuggestionHook> aiSuggestionHook;
     private final TransactionTemplate transactionTemplate;
+    private final TransactionTemplate requiresNewTx;
     private final CommandOutcomeNotifier outcomeNotifier;
     private final CriticalWriteJdbcRepository criticalWriteRepository;
     private final CriticalWriteIdGenerator criticalWriteIdGenerator;
@@ -70,9 +71,8 @@ public class CommandService {
             CommandStreamSink commandStreamSink,
             ObjectMapper objectMapper,
             Clock clock,
-            ObjectProvider<CommandProposalHook> proposalHook,
-            ObjectProvider<CommandAiSuggestionHook> aiSuggestionHook,
             TransactionTemplate transactionTemplate,
+            PlatformTransactionManager transactionManager,
             CommandOutcomeNotifier outcomeNotifier,
             CriticalWriteJdbcRepository criticalWriteRepository,
             CriticalWriteIdGenerator criticalWriteIdGenerator,
@@ -89,9 +89,9 @@ public class CommandService {
         this.commandStreamSink = commandStreamSink;
         this.objectMapper = objectMapper;
         this.clock = clock;
-        this.proposalHook = Optional.ofNullable(proposalHook.getIfAvailable());
-        this.aiSuggestionHook = Optional.ofNullable(aiSuggestionHook.getIfAvailable());
         this.transactionTemplate = transactionTemplate;
+        this.requiresNewTx = new TransactionTemplate(transactionManager);
+        this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.outcomeNotifier = outcomeNotifier;
         this.criticalWriteRepository = criticalWriteRepository;
         this.criticalWriteIdGenerator = criticalWriteIdGenerator;
@@ -101,7 +101,6 @@ public class CommandService {
 
     public CommandAcceptedResponse submit(ActorContext actor, CommandRequest request) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        validateAiAndProposalRequest(request);
         String requestedBy = resolveRequestedBy(actor, request);
         CommandRequest resolved = new CommandRequest(
                 request.siteId(),
@@ -110,115 +109,15 @@ public class CommandService {
                 request.tagCode(),
                 request.targetValue(),
                 requestedBy,
-                request.reason(),
-                request.proposalId(),
-                request.aiSuggestionId(),
-                request.aiSuggestionActionIndex());
-
-        CommandProposalHook.ProposalInspection inspection = null;
-        CommandAiSuggestionHook.SuggestionInspectionResult.Valid aiInspection = null;
+                request.reason());
         CommandProvenance provenance = CommandProvenance.operator();
-        if (resolved.proposalId() != null) {
-            if (proposalHook.isEmpty()) {
-                throw new CommandException(
-                        CommandErrorCode.PROPOSAL_NOT_FOUND,
-                        "Recipe proposal integration unavailable",
-                        HttpStatus.NOT_FOUND);
-            }
-            TagMapping preTag = resolveTag(resolved);
-            inspection = proposalHook.get().inspectForCommand(
-                    resolved.proposalId(),
-                    preTag.getSiteId(),
-                    preTag.getLineId(),
-                    preTag.getTagCode(),
-                    now);
-            provenance = CommandProvenance.recipeProposed(
-                    inspection.batchRunId(), inspection.recipeRuleId(), resolved.proposalId());
-        }
-        if (resolved.aiSuggestionId() != null) {
-            if (aiSuggestionHook.isEmpty()) {
-                throw new CommandException(
-                        CommandErrorCode.AI_SUGGESTION_NOT_FOUND,
-                        "AI suggestion integration unavailable",
-                        HttpStatus.NOT_FOUND);
-            }
-            TagMapping preTag = resolveTag(resolved);
-            CommandAiSuggestionHook.SuggestionInspectionResult inspectResult = aiSuggestionHook.get().inspectForCommand(
-                    resolved.aiSuggestionId(),
-                    resolved.aiSuggestionActionIndex(),
-                    preTag.getSiteId(),
-                    preTag.getLineId(),
-                    preTag.getTagCode(),
-                    now);
-            if (inspectResult
-                    instanceof CommandAiSuggestionHook.SuggestionInspectionResult.Rejected rejected) {
-                throw new CommandException(
-                        rejected.code(), rejected.message(), HttpStatus.valueOf(rejected.httpStatus()));
-            }
-            aiInspection = (CommandAiSuggestionHook.SuggestionInspectionResult.Valid) inspectResult;
-            provenance = CommandProvenance.aiAssisted(aiInspection.batchRunId(), resolved.aiSuggestionId());
-        }
-
         GovernedResult result = executeGoverned(resolved, requestedBy, now, provenance, true, true);
         if (!result.success()) {
             throw result.exception();
         }
-
         if (result.tag().isCritical()) {
             return stageCriticalPending(result, resolved, provenance, now);
         }
-
-        if (resolved.proposalId() != null && inspection != null) {
-            UUID commandId = result.commandId();
-            CommandProposalHook.ProposalClaim claim = new CommandProposalHook.ProposalClaim(
-                    resolved.proposalId(),
-                    commandId,
-                    requestedBy,
-                    result.target().stored(),
-                    result.tag().getDataType().name(),
-                    now);
-            CommandAuditLog audit = transactionTemplate.execute(
-                    status -> insertDispatchedWithProposalClaim(result, claim));
-            if (audit == null) {
-                throw new CommandException(
-                        CommandErrorCode.PROPOSAL_NOT_PENDING,
-                        "Proposal could not be claimed",
-                        HttpStatus.CONFLICT);
-            }
-            if (!publishAndEmit(audit, result.tag(), result.target(), requestedBy, now)) {
-                proposalHook.get().afterClaimed(claim);
-                return acceptedResponse(audit.getCommandId());
-            }
-            proposalHook.get().afterClaimed(claim);
-            return new CommandAcceptedResponse(commandId, CommandStatus.VALIDATED_DISPATCHED.asString());
-        }
-
-        if (resolved.aiSuggestionId() != null && aiInspection != null) {
-            CommandAiSuggestionHook.SuggestionClaim claim = new CommandAiSuggestionHook.SuggestionClaim(
-                    resolved.aiSuggestionId(),
-                    aiInspection.matchedActionIndex(),
-                    result.commandId(),
-                    requestedBy,
-                    result.target().stored(),
-                    result.tag().getDataType().name(),
-                    now);
-            SuggestionClaimedEvent claimedEvent = transactionTemplate.execute(
-                    status -> insertDispatchedWithAiClaim(result, claim));
-            if (claimedEvent == null) {
-                throw new CommandException(
-                        CommandErrorCode.AI_SUGGESTION_NOT_PENDING,
-                        "Suggestion could not be claimed",
-                        HttpStatus.CONFLICT);
-            }
-            CommandAuditLog audit = auditWriter.require(result.commandId());
-            if (!publishAndEmit(audit, result.tag(), result.target(), requestedBy, now)) {
-                aiSuggestionHook.get().afterClaimed(claimedEvent);
-                return acceptedResponse(audit.getCommandId());
-            }
-            aiSuggestionHook.get().afterClaimed(claimedEvent);
-            return new CommandAcceptedResponse(result.commandId(), CommandStatus.VALIDATED_DISPATCHED.asString());
-        }
-
         CommandAuditLog audit = auditWriter.insert(result.toDispatchedAudit());
         if (!publishAndEmit(audit, result.tag(), result.target(), requestedBy, now)) {
             return acceptedResponse(audit.getCommandId());
@@ -226,7 +125,8 @@ public class CommandService {
         return new CommandAcceptedResponse(audit.getCommandId(), CommandStatus.VALIDATED_DISPATCHED.asString());
     }
 
-    public RecipeCommandExecutionResult executeRecipeCommand(RecipeCommandRequest request) {
+    @Transactional(propagation = Propagation.REQUIRED)
+    public RecipeCommandResult executeRecipeCommand(RecipeCommandRequest request) {
         if (request.requestedBy() == null
                 || !request.requestedBy().startsWith("system:recipe:")
                 || request.provenance() == null
@@ -241,49 +141,37 @@ public class CommandService {
                 request.tagId() != null ? null : request.tagCode(),
                 request.targetValue(),
                 request.requestedBy(),
-                request.reason(),
-                null);
-        TagMapping autoTag = resolveTag(commandRequest);
+                request.reason());
+        TagMapping autoTag;
+        try {
+            autoTag = resolveTag(commandRequest);
+        } catch (CommandException ex) {
+            UUID commandId = recordUnresolvedRecipeRejection(request, commandRequest, now, ex);
+            return new RecipeCommandResult.RejectedValidation(commandId, ex.getMessage());
+        }
+        auditLogRepository.acquireTagWriteLock(autoTag.getSiteId(), autoTag.getLineId(), autoTag.getTagCode());
+        if (auditLogRepository.hasInFlightCommand(autoTag.getSiteId(), autoTag.getLineId(), autoTag.getTagCode())) {
+            return new RecipeCommandResult.SkippedInFlight();
+        }
         if (autoTag.isCritical()) {
-            return RecipeCommandExecutionResult.rejected(
-                    null,
-                    null,
-                    CommandErrorCode.CRITICAL_TAG_AUTO_FORBIDDEN,
-                    "Critical tags require human approval before PLC write");
+            return new RecipeCommandResult.BlockedCriticalTag();
         }
         GovernedResult result =
-                executeGoverned(commandRequest, request.requestedBy(), now, request.provenance(), false, true);
+                executeGoverned(commandRequest, request.requestedBy(), now, request.provenance(), false, false);
         if (!result.success()) {
             UUID commandId = recordRecipeRejection(result);
-            return RecipeCommandExecutionResult.rejected(
-                    commandId, result.status(), result.exception().getCode(), result.exception().getMessage());
-        }
-        CommandAuditLog audit = auditWriter.insert(result.toDispatchedAudit());
-        try {
-            if (!publishAndEmit(audit, result.tag(), result.target(), request.requestedBy(), now)) {
-                return RecipeCommandExecutionResult.accepted(audit.getCommandId());
+            if (result.status() == CommandStatus.REJECTED_INTERLOCK) {
+                return new RecipeCommandResult.RejectedInterlock(commandId, result.exception().getMessage());
             }
-        } catch (CommandException ex) {
-            notifyRecipeAutoOutcome(audit.getCommandId(), request.provenance(), CommandStatus.FAILED_EDGE, audit.getCreatedAt());
-            return RecipeCommandExecutionResult.rejected(
-                    audit.getCommandId(),
-                    CommandStatus.FAILED_EDGE,
-                    ex.getCode(),
-                    ex.getMessage());
+            return new RecipeCommandResult.RejectedValidation(commandId, result.exception().getMessage());
         }
-        return RecipeCommandExecutionResult.accepted(audit.getCommandId());
+        CommandAuditLog audit = auditLogRepository.insert(result.toDispatchedAudit());
+        registerRecipeDispatchAfterCommit(audit, result.tag(), result.target(), request);
+        return new RecipeCommandResult.Dispatched(audit.getCommandId());
     }
 
     public boolean hasInFlightCommand(String siteId, String lineId, String tagCode) {
         return auditLogRepository.hasInFlightCommand(siteId, lineId, tagCode);
-    }
-
-    public long countRecipeAutoSince(UUID batchRunId, UUID recipeRuleId, Instant since) {
-        return auditLogRepository.countRecipeAutoSince(batchRunId, recipeRuleId, since);
-    }
-
-    public long countRecipeAutoInBatch(UUID batchRunId, UUID recipeRuleId) {
-        return auditLogRepository.countRecipeAutoInBatch(batchRunId, recipeRuleId);
     }
 
     public CommandAuditPageResponse listAudit(
@@ -447,33 +335,8 @@ public class CommandService {
                             CommandStatus.REJECTED_VALIDATION,
                             ex);
                 }
-                if (provenance.originType() == CommandOriginType.RECIPE_PROPOSED
-                        || provenance.originType() == CommandOriginType.AI_ASSISTED) {
-                    rejectionRecorder.rejectWithProvenance(
-                            tag,
-                            request,
-                            requestedBy,
-                            previousValue,
-                            now,
-                            CommandStatus.REJECTED_VALIDATION,
-                            provenance,
-                            ex);
-                } else if (provenance.originType() == CommandOriginType.RECIPE_AUTO) {
-                    return GovernedResult.failed(
-                            tag,
-                            provenance,
-                            previousValue,
-                            null,
-                            now,
-                            request.requestedBy(),
-                            request.reason(),
-                            request,
-                            CommandStatus.REJECTED_VALIDATION,
-                            ex);
-                } else {
-                    rejectionRecorder.rejectAndThrow(
-                            tag, request, requestedBy, previousValue, now, CommandStatus.REJECTED_VALIDATION, ex);
-                }
+                rejectionRecorder.rejectAndThrow(
+                        tag, request, requestedBy, previousValue, now, CommandStatus.REJECTED_VALIDATION, ex);
             }
             if (allowProposalMismatchOnTagResolve) {
                 throw ex;
@@ -503,30 +366,6 @@ public class CommandService {
                         CommandStatus.REJECTED_INTERLOCK,
                         ex);
             }
-            if (provenance.originType() == CommandOriginType.RECIPE_PROPOSED
-                    || provenance.originType() == CommandOriginType.AI_ASSISTED) {
-                rejectionRecorder.rejectWithProvenance(
-                        tag,
-                        request,
-                        requestedBy,
-                        previousValue,
-                        now,
-                        CommandStatus.REJECTED_INTERLOCK,
-                        provenance,
-                        ex);
-            } else if (provenance.originType() == CommandOriginType.RECIPE_AUTO) {
-                return GovernedResult.failed(
-                        tag,
-                        provenance,
-                        previousValue,
-                        target,
-                        now,
-                        request.requestedBy(),
-                        request.reason(),
-                        request,
-                        CommandStatus.REJECTED_INTERLOCK,
-                        ex);
-            }
             rejectionRecorder.rejectAndThrow(
                     tag, request, requestedBy, previousValue, now, CommandStatus.REJECTED_INTERLOCK, ex);
         }
@@ -534,53 +373,8 @@ public class CommandService {
         return GovernedResult.success(tag, provenance, previousValue, target, now, requestedBy, request.reason(), request);
     }
 
-    private CommandAuditLog insertDispatchedWithProposalClaim(
-            GovernedResult result, CommandProposalHook.ProposalClaim claim) {
-        CommandAuditLog audit = auditWriter.insertFlushing(result.toDispatchedAudit());
-        int claimed = proposalHook.orElseThrow().claimInTransaction(claim);
-        if (claimed != 1) {
-            throw new CommandException(
-                    CommandErrorCode.PROPOSAL_NOT_PENDING,
-                    "Proposal is no longer pending",
-                    HttpStatus.CONFLICT);
-        }
-        return audit;
-    }
-
-    private SuggestionClaimedEvent insertDispatchedWithAiClaim(
-            GovernedResult result, CommandAiSuggestionHook.SuggestionClaim claim) {
-        auditWriter.insertFlushing(result.toDispatchedAudit());
-        ClaimResult claimResult = aiSuggestionHook.orElseThrow().claimInTransaction(claim);
-        if (claimResult instanceof ClaimResult.NotClaimed notClaimed) {
-            throw new CommandException(
-                    notClaimed.code(), notClaimed.message(), HttpStatus.valueOf(notClaimed.httpStatus()));
-        }
-        return ((ClaimResult.Claimed) claimResult).event();
-    }
-
-    private static void validateAiAndProposalRequest(CommandRequest request) {
-        if (request.proposalId() != null && request.aiSuggestionId() != null) {
-            throw new CommandException(
-                    CommandErrorCode.VALIDATION_FAILED,
-                    "proposalId and aiSuggestionId are mutually exclusive",
-                    HttpStatus.BAD_REQUEST,
-                    null,
-                    List.of(new CommandErrorResponse.FieldErrorDetail(
-                            "aiSuggestionId", "must not be set when proposalId is present")));
-        }
-        if (request.aiSuggestionActionIndex() != null && request.aiSuggestionId() == null) {
-            throw new CommandException(
-                    CommandErrorCode.VALIDATION_FAILED,
-                    "aiSuggestionActionIndex requires aiSuggestionId",
-                    HttpStatus.BAD_REQUEST,
-                    null,
-                    List.of(new CommandErrorResponse.FieldErrorDetail(
-                            "aiSuggestionActionIndex", "requires aiSuggestionId")));
-        }
-    }
-
     private UUID recordRecipeRejection(GovernedResult result) {
-        CommandAuditLog audit = auditWriter.insert(new CommandAuditLog(
+        CommandAuditLog audit = auditLogRepository.insert(new CommandAuditLog(
                 UUID.randomUUID(),
                 result.tag().getSiteId(),
                 result.tag().getLineId(),
@@ -595,8 +389,7 @@ public class CommandService {
                 result.exception().getMessage(),
                 result.now(),
                 result.provenance()));
-        notifyRecipeAutoOutcome(audit.getCommandId(), result.provenance(), result.status(), result.now());
-        commandStreamSink.publishCommand(new CommandUpdateEvent(
+        registerAfterCommit(() -> commandStreamSink.publishCommand(new CommandUpdateEvent(
                 audit.getCommandId().toString(),
                 audit.getSiteId(),
                 audit.getLineId(),
@@ -604,8 +397,90 @@ public class CommandService {
                 result.status().asString(),
                 null,
                 result.exception().getMessage(),
-                result.now()));
+                result.now())));
         return audit.getCommandId();
+    }
+
+    private UUID recordUnresolvedRecipeRejection(
+            RecipeCommandRequest request, CommandRequest commandRequest, Instant now, CommandException ex) {
+        String tagCode = request.tagCode() != null && !request.tagCode().isBlank()
+                ? request.tagCode()
+                : (request.tagId() == null ? "UNKNOWN" : request.tagId().toString());
+        CommandAuditLog audit = auditLogRepository.insert(new CommandAuditLog(
+                UUID.randomUUID(),
+                request.siteId(),
+                request.lineId(),
+                tagCode,
+                stringifyTargetFallback(commandRequest),
+                null,
+                request.requestedBy(),
+                request.reason(),
+                CommandStatus.REJECTED_VALIDATION,
+                ex.getMessage(),
+                now,
+                request.provenance()));
+        registerAfterCommit(() -> commandStreamSink.publishCommand(new CommandUpdateEvent(
+                audit.getCommandId().toString(),
+                audit.getSiteId(),
+                audit.getLineId(),
+                audit.getTagCode(),
+                CommandStatus.REJECTED_VALIDATION.asString(),
+                null,
+                ex.getMessage(),
+                now)));
+        return audit.getCommandId();
+    }
+
+    private void registerRecipeDispatchAfterCommit(
+            CommandAuditLog audit,
+            TagMapping tag,
+            CommandTargetValue.Parsed target,
+            RecipeCommandRequest request) {
+        registerAfterCommit(() -> {
+            emit(audit, CommandStatus.VALIDATED_DISPATCHED, null, null, audit.getCreatedAt());
+            String topic = "site/" + audit.getSiteId() + "/line/" + audit.getLineId() + "/commands";
+            CommandMqttPayload payload = new CommandMqttPayload(
+                    audit.getCommandId(),
+                    audit.getSiteId(),
+                    audit.getLineId(),
+                    audit.getTagCode(),
+                    tag.getProtocol().name(),
+                    tag.getExternalAddress(),
+                    tag.getDataType().name(),
+                    target.value(),
+                    request.requestedBy(),
+                    audit.getCreatedAt());
+            try {
+                mqttPublisher.publish(topic, objectMapper.writeValueAsString(payload));
+            } catch (JsonProcessingException ex) {
+                casRecipeMqttFailure(audit, request, "MQTT publish failed: payload serialization error");
+            } catch (MqttPublishException ex) {
+                casRecipeMqttFailure(audit, request, "MQTT publish failed: " + rootMessage(ex));
+            }
+        });
+    }
+
+    private void casRecipeMqttFailure(CommandAuditLog audit, RecipeCommandRequest request, String reason) {
+        Integer updated = requiresNewTx.execute(status -> auditLogRepository.transitionFromDispatched(
+                audit.getCommandId(),
+                CommandStatus.FAILED_EDGE.asString(),
+                null,
+                reason,
+                clock.instant()));
+        if (updated != null && updated == 1) {
+            emit(audit, CommandStatus.FAILED_EDGE, null, reason, clock.instant());
+            try {
+                outcomeNotifier.notifyTerminal(new CommandOutcomeEvent(
+                        audit.getCommandId(),
+                        request.provenance().recipeId(),
+                        request.provenance().recipeVersionId(),
+                        CommandOriginType.RECIPE_AUTO,
+                        CommandStatus.FAILED_EDGE,
+                        audit.getCreatedAt()));
+            } catch (RuntimeException ignored) {
+                // FAILED_EDGE already committed in REQUIRES_NEW; notifier must not undo it.
+            }
+        }
     }
 
     /**
@@ -656,16 +531,6 @@ public class CommandService {
                 audit.getCommandId(), CommandStatus.FAILED_EDGE, null, reason, now);
         if (updated == 1) {
             emit(audit, CommandStatus.FAILED_EDGE, null, reason, now);
-            notifyRecipeAutoOutcome(
-                    audit.getCommandId(),
-                    new CommandProvenance(
-                            audit.getOriginType(),
-                            audit.getBatchRunId(),
-                            audit.getRecipeRuleId(),
-                            audit.getProposalId(),
-                            audit.getAiSuggestionId()),
-                    CommandStatus.FAILED_EDGE,
-                    audit.getCreatedAt());
             throw new CommandException(
                     CommandErrorCode.MQTT_PUBLISH_FAILED,
                     reason,
@@ -683,20 +548,6 @@ public class CommandService {
                 HttpStatus.SERVICE_UNAVAILABLE,
                 audit.getCommandId(),
                 List.of());
-    }
-
-    private void notifyRecipeAutoOutcome(
-            UUID commandId, CommandProvenance provenance, CommandStatus status, Instant createdAt) {
-        if (provenance == null || provenance.originType() != CommandOriginType.RECIPE_AUTO) {
-            return;
-        }
-        outcomeNotifier.notifyTerminal(new CommandOutcomeEvent(
-                commandId,
-                provenance.batchRunId(),
-                provenance.recipeRuleId(),
-                CommandOriginType.RECIPE_AUTO,
-                status,
-                createdAt));
     }
 
     private TagMapping resolveTag(CommandRequest request) {
@@ -746,6 +597,19 @@ public class CommandService {
                 appliedValue,
                 errorMessage,
                 at));
+    }
+
+    private static void registerAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+            return;
+        }
+        action.run();
     }
 
     private static CommandException validationEx(String code, String message, String field, String detail) {
@@ -894,7 +758,7 @@ public class CommandService {
                 provenance.recipeRuleId(),
                 provenance.proposalId(),
                 provenance.aiSuggestionId(),
-                resolved.aiSuggestionActionIndex());
+                null);
         criticalWriteRepository.insertPending(row);
         publishCriticalWriteEvent(row, CriticalWriteStatus.PENDING, now);
         return new CommandAcceptedResponse(null, "PENDING_APPROVAL", id);

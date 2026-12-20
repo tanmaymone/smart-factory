@@ -25,11 +25,6 @@ class BatchWriteInventoryTest {
                             "com.factory.central.ingestion.TelemetryHistoryRepository",
                             "batchInsert",
                             false,
-                            false),
-                    new BatchSite(
-                            "com.factory.central.recipe.signal.BatchSignalMetricsJdbcRepository",
-                            "batchInsert",
-                            false,
                             false));
 
     @Test

@@ -6,16 +6,11 @@ import java.util.UUID;
 
 public interface ShiftRecipeWindowPort {
 
-    List<ShiftBatchSummary> summarize(
-            String siteId, String lineId, Instant from, Instant toExclusive, int maxBatches, int maxRuleRows);
+    List<ShiftRecipeSummary> summarize(
+            String siteId, String lineId, Instant from, Instant toExclusive, int maxRecipes, int maxRows);
 
-    record ShiftBatchSummary(
-            UUID batchId,
-            String batchCode,
-            String status,
-            String outcomeGrade,
-            String phaseCode,
-            List<RuleOutcomeCount> ruleOutcomes) {}
+    record ShiftRecipeSummary(
+            UUID recipeId, String recipeCode, boolean live, List<OutcomeCount> outcomes) {}
 
-    record RuleOutcomeCount(String mode, String outcome, long count) {}
+    record OutcomeCount(String outcome, long count) {}
 }

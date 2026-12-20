@@ -16,9 +16,11 @@ import com.factory.central.registry.TagMappingRepository;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -51,50 +53,32 @@ public abstract class RecipeM61TestSupport {
     }
 
     public static void purgeRecipeData(JdbcTemplate jdbc) {
-        jdbc.update(
-                """
-                UPDATE batch_run
-                   SET status = 'COMPLETED', ended_at = COALESCE(ended_at, now())
-                 WHERE site_id = 'INDORE' AND line_id = 'LINE-01'
-                   AND status IN ('RUNNING', 'PAUSED')
-                """);
-        withTableTriggerDisabled(
-                jdbc,
-                "batch_phase_history",
-                "trg_batch_phase_history_append_only",
-                () -> jdbc.update("DELETE FROM batch_phase_history"));
-        jdbc.update("DELETE FROM batch_signal_metrics");
-        withTableTriggerDisabled(
-                jdbc,
-                "recipe_rule_execution_log",
-                "trg_recipe_rule_execution_log_append_only",
-                () -> jdbc.update("DELETE FROM recipe_rule_execution_log"));
-        jdbc.update("DELETE FROM recipe_command_proposal");
-        jdbc.update("DELETE FROM critical_write_request");
+        new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()))
+                .executeWithoutResult(status -> {
+                    jdbc.queryForObject(
+                            "SELECT set_config('smartfactory.recipe_scope_delete', 'on', true)",
+                            String.class);
+                    jdbc.update(
+                            """
+                            UPDATE recipe
+                               SET live = FALSE, live_version_id = NULL, not_live_reason = NULL
+                             WHERE site_id = 'INDORE' AND line_id = 'LINE-01'
+                            """);
+                    jdbc.update("DELETE FROM recipe_execution_log WHERE site_id = 'INDORE' AND line_id = 'LINE-01'");
+                    jdbc.update(
+                            """
+                            DELETE FROM recipe_version
+                             WHERE recipe_id IN (
+                               SELECT id FROM recipe WHERE site_id = 'INDORE' AND line_id = 'LINE-01')
+                            """);
+                    jdbc.update("DELETE FROM recipe WHERE site_id = 'INDORE' AND line_id = 'LINE-01'");
+                    jdbc.update("DELETE FROM critical_write_request");
+                });
         withTableTriggerDisabled(
                 jdbc,
                 "command_audit_logs",
                 "trg_command_audit_logs_immutable",
                 () -> jdbc.update("DELETE FROM command_audit_logs"));
-        withTableTriggerDisabled(
-                jdbc,
-                "recipe_rule",
-                "trg_recipe_rule_immutable_when_non_draft",
-                () -> jdbc.update("DELETE FROM recipe_rule"));
-        jdbc.update("DELETE FROM line_automation_policy");
-        jdbc.update("DELETE FROM golden_batch_profile");
-        jdbc.update("DELETE FROM batch_phase_summary");
-        jdbc.update("DELETE FROM ai_batch_suggestion");
-        jdbc.update("DELETE FROM batch_signal_metrics");
-        jdbc.update("DELETE FROM batch_run");
-        withTableTriggerDisabled(
-                jdbc,
-                "recipe_phase",
-                "trg_recipe_phase_immutable_when_non_draft",
-                () -> jdbc.update("DELETE FROM recipe_version"));
-        jdbc.update("DELETE FROM recipe");
-        jdbc.update("DELETE FROM tag_process_semantics");
-        jdbc.update("DELETE FROM line_process_profile");
     }
 
     /** Re-enables triggers in {@code finally}; DDL disable is table-level, not session-scoped. */

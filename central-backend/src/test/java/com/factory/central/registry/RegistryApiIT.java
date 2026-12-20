@@ -661,7 +661,9 @@ class RegistryApiIT {
         mockMvc.perform(post("/api/registry/sites/SITE-DEL/delete-preview"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.blockers").isEmpty())
-                .andExpect(jsonPath("$.tagCount").value(0));
+                .andExpect(jsonPath("$.tagCount").value(0))
+                .andExpect(jsonPath("$.recipeCount").value(0))
+                .andExpect(jsonPath("$.batchRunCount").doesNotExist());
 
         mockMvc.perform(delete("/api/registry/sites/SITE-DEL"))
                 .andExpect(status().isNoContent());

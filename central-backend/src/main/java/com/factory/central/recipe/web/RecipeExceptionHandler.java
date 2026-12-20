@@ -15,17 +15,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-@RestControllerAdvice(
-        basePackageClasses = {
-            ProcessContextController.class,
-            RecipeController.class,
-            BatchRunController.class,
-            RecipeRuleController.class,
-            AutomationPolicyController.class,
-            BatchAutomationController.class,
-            RecipeBacktestController.class,
-            RecipeDemoController.class
-        })
+@RestControllerAdvice(basePackageClasses = {RecipeController.class})
 public class RecipeExceptionHandler {
 
     @ExceptionHandler(RecipeException.class)
@@ -86,20 +76,11 @@ public class RecipeExceptionHandler {
         if (message.contains("uq_recipe_version_recipe_num")) {
             return conflict(RecipeErrorCode.RECIPE_VERSION_NUMBER_EXISTS, "Recipe version number already exists");
         }
-        if (message.contains("uq_recipe_phase_version_order")) {
-            return conflict(RecipeErrorCode.DUPLICATE_PHASE_ORDER, "Duplicate phase sequence order");
+        if (message.contains("uq_recipe_version_one_draft")) {
+            return conflict(RecipeErrorCode.RECIPE_DRAFT_EXISTS, "A draft version already exists for this recipe");
         }
-        if (message.contains("uq_recipe_phase_version_code")) {
-            return conflict(RecipeErrorCode.DUPLICATE_PHASE_CODE, "Duplicate phase code");
-        }
-        if (message.contains("uq_batch_run_active_per_line")) {
-            return conflict(RecipeErrorCode.ACTIVE_BATCH_ALREADY_EXISTS, "Active batch already exists on line");
-        }
-        if (message.contains("uq_batch_run_site_line_code")) {
-            return conflict(RecipeErrorCode.BATCH_CODE_EXISTS, "Batch code already exists on line");
-        }
-        if (message.contains("uq_recipe_rule_version_key")) {
-            return conflict(RecipeErrorCode.RULE_KEY_EXISTS, "Rule key already exists for version");
+        if (sql != null && "55000".equals(sql.getSQLState())) {
+            return conflict(RecipeErrorCode.RECIPE_VERSION_IMMUTABLE, "Recipe version is immutable");
         }
         throw ex;
     }

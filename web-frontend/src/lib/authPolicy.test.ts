@@ -5,14 +5,10 @@ import {
   canApproveRecipes,
   canManageActors,
   canManageRegistry,
-  canOperateBatchAi,
-  canOperateBatches,
-  canReadBatchAi,
   canReadConsole,
   canReadLogbook,
   canReadRecipes,
   canRunOnboardingProbe,
-  canWriteAutomationPolicy,
   canWriteCommands,
   canWriteLogbook,
   canWriteRecipes,
@@ -50,16 +46,12 @@ describe("SF-M42 auth policy", () => {
     expect(canReadConsole(null)).toBe(false);
   });
 
-  it("SF-M66 gates recipe, batch, and automation policy roles", () => {
+  it("SF-M6R gates recipe roles", () => {
     expect(canReadRecipes("VIEWER")).toBe(true);
     expect(canWriteRecipes("SUPERVISOR")).toBe(true);
     expect(canWriteRecipes("OPERATOR")).toBe(false);
     expect(canApproveRecipes("ONBOARDING_ADMIN")).toBe(true);
     expect(canApproveRecipes("SUPERVISOR")).toBe(false);
-    expect(canOperateBatches("OPERATOR")).toBe(true);
-    expect(canReadBatchAi("VIEWER")).toBe(true);
-    expect(canOperateBatchAi("VIEWER")).toBe(false);
-    expect(canWriteAutomationPolicy("SUPERVISOR")).toBe(true);
   });
 
   it("SF-M54 gates logbook capabilities by role", () => {

@@ -205,23 +205,11 @@ app:
       socket-timeout-ms: ${HMI_OBJECT_SOCKET_TIMEOUT_MS:${LOGBOOK_OBJECT_SOCKET_TIMEOUT_MS:10000}}
       call-timeout-ms: ${HMI_OBJECT_CALL_TIMEOUT_MS:${LOGBOOK_OBJECT_CALL_TIMEOUT_MS:15000}}
   recipe:
-    auto-command-enabled: ${RECIPE_AUTO_COMMAND_ENABLED:false}
-    demo-seed-enabled: ${APP_RECIPE_DEMO_SEED_ENABLED:false}
     rule:
       default-min-r2: 0.70
-      default-proposal-ttl-seconds: 300
-      max-rules-per-version: 64
       circuit-breaker-threshold: 3
-      proposal-sweep-ms: 5000
-      proposal-sweep-batch-size: 100
       eval-pool-size: 2
       eval-queue-capacity: 512
-    semantics:
-      max-upload-bytes: ${RECIPE_SEMANTICS_MAX_UPLOAD_BYTES:2097152}
-      max-rows: ${RECIPE_SEMANTICS_MAX_ROWS:2000}
-    batch:
-      default-page-size: ${RECIPE_BATCH_DEFAULT_PAGE_SIZE:50}
-      max-page-size: ${RECIPE_BATCH_MAX_PAGE_SIZE:100}
     signal:
       default-mode: ${RECIPE_SIGNAL_DEFAULT_MODE:QUADRATIC}
       window-sec: ${RECIPE_SIGNAL_WINDOW_SEC:60}
@@ -231,58 +219,11 @@ app:
       max-gap-ms: ${RECIPE_SIGNAL_MAX_GAP_MS:15000}
       max-live-skew-ms: ${RECIPE_SIGNAL_MAX_LIVE_SKEW_MS:30000}
       max-future-skew-ms: ${RECIPE_SIGNAL_MAX_FUTURE_SKEW_MS:5000}
-      max-tracked-tags-per-batch: ${RECIPE_SIGNAL_MAX_TRACKED_TAGS:64}
-      persist-min-interval-ms: ${RECIPE_SIGNAL_PERSIST_MIN_INTERVAL_MS:1000}
-      persist-batch-size: ${RECIPE_SIGNAL_PERSIST_BATCH_SIZE:200}
-      persist-flush-interval-ms: ${RECIPE_SIGNAL_PERSIST_FLUSH_INTERVAL_MS:500}
-      persist-queue-capacity: ${RECIPE_SIGNAL_PERSIST_QUEUE_CAPACITY:2000}
+      max-tracked-tags-per-line: ${RECIPE_SIGNAL_MAX_TRACKED_TAGS:64}
       sse-min-interval-ms: ${RECIPE_SIGNAL_SSE_MIN_INTERVAL_MS:1000}
       deadband-warning-span-ratio: ${RECIPE_SIGNAL_DEADBAND_SPAN_RATIO:0.02}
       deadband-warning-tolerance-ratio: ${RECIPE_SIGNAL_DEADBAND_TOLERANCE_RATIO:0.5}
       deadband-warning-max-min-d1: ${RECIPE_SIGNAL_DEADBAND_MAX_MIN_D1:0.1}
-    backtest:
-      max-samples: ${RECIPE_BACKTEST_MAX_SAMPLES:50000}
-      max-window-days: ${RECIPE_BACKTEST_MAX_WINDOW_DAYS:14}
-      max-trigger-events: ${RECIPE_BACKTEST_MAX_TRIGGER_EVENTS:1000}
-      query-timeout-ms: ${RECIPE_BACKTEST_QUERY_TIMEOUT_MS:15000}
-  batchai:
-    enabled: ${BATCHAI_ENABLED:false}
-    llm:
-      provider: ${BATCHAI_LLM_PROVIDER:LOCAL_OPENAI}
-      base-url: ${BATCHAI_LLM_BASE_URL:http://127.0.0.1:11434/v1}
-      api-key: ${BATCHAI_LLM_API_KEY:}
-      model-id: ${BATCHAI_LLM_MODEL_ID:qwen2.5:14b}
-      prompt-version: ${BATCHAI_PROMPT_VERSION:m65-v1}
-      connect-timeout-ms: 3000
-      timeout-ms: ${BATCHAI_LLM_TIMEOUT_MS:15000}
-      max-tokens: 1024
-      temperature: 0.1
-    suggestions:
-      ttl-seconds: 300
-      expiry-sweep-ms: 5000
-      expiry-sweep-batch-size: 100
-      max-proposed-actions: 5
-      recent-rule-executions-limit: 20
-      recent-commands-limit: 20
-      recent-logbook-readings-limit: 25
-      recent-lookback-minutes: 60
-      default-page-size: 20
-      max-page-size: 100
-    rate-limit:
-      max-requests-per-batch-window: 5
-      window-seconds: 60
-      max-tracked-batches: 512
-    circuit-breaker:
-      failure-threshold: 3
-      open-duration-ms: 60000
-    extraction:
-      lifecycle-listener-enabled: ${BATCHAI_LIFECYCLE_LISTENER_ENABLED:true}
-      query-timeout-ms: ${BATCHAI_QUERY_TIMEOUT_MS:15000}
-      max-telemetry-rows-per-query: ${BATCHAI_MAX_TELEMETRY_ROWS:500000}
-      max-logbook-readings-per-phase: ${BATCHAI_MAX_LOGBOOK_READINGS:200}
-      incremental-interval-ms: ${BATCHAI_INCREMENTAL_INTERVAL_MS:30000}
-    golden:
-      max-source-batches: ${BATCHAI_MAX_SOURCE_BATCHES:50}
   shiftreport:
     enabled: ${SHIFTREPORT_ENABLED:false}
     sweep-ms: ${SHIFTREPORT_SWEEP_MS:60000}

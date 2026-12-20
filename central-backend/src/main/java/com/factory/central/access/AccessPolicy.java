@@ -77,11 +77,6 @@ public final class AccessPolicy {
                 || action == AccessAction.RECIPE_READ
                 || action == AccessAction.RECIPE_WRITE
                 || action == AccessAction.RECIPE_APPROVE
-                || action == AccessAction.BATCH_OPERATE
-                || action == AccessAction.AUTOMATION_POLICY_WRITE
-                || action == AccessAction.BATCH_AI_READ
-                || action == AccessAction.BATCH_AI_OPERATE
-                || action == AccessAction.BATCH_AI_ADMIN
                 || action == AccessAction.HMI_READ
                 || action == AccessAction.HMI_WRITE
                 || action == AccessAction.HMI_PUBLISH
@@ -107,15 +102,9 @@ public final class AccessPolicy {
                     case LOGBOOK_ADMIN, LOGBOOK_CORRECTION_APPROVE ->
                             role == ActorRole.ONBOARDING_ADMIN;
                     case RECIPE_READ -> role != null;
-                    case RECIPE_WRITE, AUTOMATION_POLICY_WRITE ->
+                    case RECIPE_WRITE ->
                             role == ActorRole.SUPERVISOR || role == ActorRole.ONBOARDING_ADMIN;
                     case RECIPE_APPROVE -> role == ActorRole.ONBOARDING_ADMIN;
-                    case BATCH_OPERATE ->
-                            role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
-                    case BATCH_AI_READ -> role != null;
-                    case BATCH_AI_OPERATE ->
-                            role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
-                    case BATCH_AI_ADMIN -> role == ActorRole.ONBOARDING_ADMIN;
                     case HMI_READ -> role != null;
                     case HMI_WRITE ->
                             role == ActorRole.SUPERVISOR || role == ActorRole.ONBOARDING_ADMIN;

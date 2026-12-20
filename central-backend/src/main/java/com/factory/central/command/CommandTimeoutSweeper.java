@@ -62,8 +62,8 @@ public class CommandTimeoutSweeper {
                 meterRegistry.counter("command.timeouts", "site", row.getSiteId()).increment();
                 outcomeNotifier.notifyTerminal(new CommandOutcomeEvent(
                         row.getCommandId(),
-                        row.getBatchRunId(),
-                        row.getRecipeRuleId(),
+                        row.getRecipeId(),
+                        row.getRecipeVersionId(),
                         row.getOriginType(),
                         CommandStatus.TIMEOUT,
                         row.getCreatedAt()));

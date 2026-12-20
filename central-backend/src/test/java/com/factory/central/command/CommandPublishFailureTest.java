@@ -29,7 +29,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.BeforeEach;
@@ -103,9 +102,8 @@ class CommandPublishFailureTest {
                 commandStreamSink,
                 new ObjectMapper(),
                 Clock.fixed(now, ZoneOffset.UTC),
-                mock(ObjectProvider.class),
-                mock(ObjectProvider.class),
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                mock(PlatformTransactionManager.class),
                 new CommandOutcomeNotifier(List.of()),
                 criticalWriteRepository,
                 criticalWriteIdGenerator,

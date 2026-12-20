@@ -26,13 +26,7 @@ import type {
 import type { TagMapping } from "@/lib/types";
 import { isRegistryLive } from "@/lib/registryLiveness";
 
-const METRICS: SignalMetric[] = [
-  "VALUE",
-  "D1",
-  "D2",
-  "PHASE_ELAPSED_SEC",
-  "DELTA_FROM_SETPOINT",
-];
+const METRICS: SignalMetric[] = ["VALUE", "D1", "D2"];
 const OPS: ComparisonOperator[] = ["GT", "GTE", "LT", "LTE", "BETWEEN", "OUTSIDE"];
 
 export function RecipePredicateEditor({
@@ -142,7 +136,7 @@ function PredicateFields({
             const metric = v as SignalMetric;
             patch({
               metric,
-              tagCode: metric === "PHASE_ELAPSED_SEC" ? null : node.tagCode ?? "",
+              tagCode: node.tagCode ?? "",
               minR2: metric === "D1" || metric === "D2" ? node.minR2 : null,
             });
           }}
@@ -159,27 +153,25 @@ function PredicateFields({
           </SelectContent>
         </Select>
       </div>
-      {node.metric !== "PHASE_ELAPSED_SEC" ? (
-        <div className="space-y-1">
-          <Label>Tag</Label>
-          <Select
-            disabled={readOnly}
-            value={node.tagCode ?? ""}
-            onValueChange={(v) => patch({ tagCode: v })}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Select tag" />
-            </SelectTrigger>
-            <SelectContent>
-              {liveTags.map((t) => (
-                <SelectItem key={t.id} value={t.tagCode}>
+      <div className="space-y-1">
+        <Label>Tag</Label>
+        <Select
+          disabled={readOnly}
+          value={node.tagCode ?? ""}
+          onValueChange={(v) => patch({ tagCode: v })}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder="Select tag" />
+          </SelectTrigger>
+          <SelectContent>
+            {liveTags.map((t) => (
+              <SelectItem key={t.id} value={t.tagCode}>
                   {t.tagCode}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
-      ) : null}
       <div className="space-y-1">
         <Label>Operator</Label>
         <Select

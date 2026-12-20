@@ -23,6 +23,8 @@ public class CommandAuditLog {
     private UUID recipeRuleId;
     private UUID proposalId;
     private UUID aiSuggestionId;
+    private UUID recipeId;
+    private UUID recipeVersionId;
 
     protected CommandAuditLog() {}
 
@@ -71,6 +73,8 @@ public class CommandAuditLog {
         this.recipeRuleId = p.recipeRuleId();
         this.proposalId = p.proposalId();
         this.aiSuggestionId = p.aiSuggestionId();
+        this.recipeId = p.recipeId();
+        this.recipeVersionId = p.recipeVersionId();
     }
 
     public UUID getCommandId() {
@@ -143,6 +147,14 @@ public class CommandAuditLog {
 
     public UUID getAiSuggestionId() {
         return aiSuggestionId;
+    }
+
+    public UUID getRecipeId() {
+        return recipeId;
+    }
+
+    public UUID getRecipeVersionId() {
+        return recipeVersionId;
     }
 
     void attachTerminalFields(String appliedValue, Instant ackedAt) {

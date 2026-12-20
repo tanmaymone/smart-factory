@@ -8,8 +8,9 @@ import {
   signalMetricLabel,
   signalStabilityLabel,
   skippedOutcomeLine,
+  type RuleExecutionMode,
 } from "@/lib/recipePlainLanguage";
-import type { RuleExecutionOutcome, RuleExecutionMode, SignalMetric } from "@/lib/recipeTypes";
+import type { RecipeExecutionOutcome, SignalMetric } from "@/lib/recipeTypes";
 
 describe("SF-M69 recipePlainLanguage", () => {
   it("maps execution modes", () => {
@@ -32,24 +33,22 @@ describe("SF-M69 recipePlainLanguage", () => {
     expect(signalStabilityLabel(true, 0.7)).toBe("Signal Stable");
   });
 
-  it("groups all twelve outcomes", () => {
-    const outcomes: RuleExecutionOutcome[] = [
+  it("groups simplified recipe outcomes", () => {
+    const outcomes: RecipeExecutionOutcome[] = [
       "AUTO_DISPATCHED",
-      "PROPOSAL_CREATED",
-      "PROPOSAL_DEDUPLICATED",
-      "DOWNGRADED_TO_PROPOSAL",
-      "SHADOW_MATCHED",
-      "ALERT_EMITTED",
+      "MATCHED_DWELL_WAIT",
       "SKIPPED_IN_FLIGHT",
-      "BLOCKED_STEP_LIMIT",
-      "BLOCKED_RATE_CAP",
-      "BLOCKED_CIRCUIT_OPEN",
+      "SKIPPED_COOLDOWN",
       "BLOCKED_SIGNAL_INVALID",
+      "BLOCKED_EDGE_OFFLINE",
+      "BLOCKED_STEP_LIMIT",
+      "BLOCKED_CRITICAL_TAG",
       "AUTO_REJECTED_COMMAND",
+      "CIRCUIT_TRIPPED",
     ];
     const groups = outcomes.map(outcomeGroup);
     expect(groups.filter((g) => g === "sent").length).toBe(1);
-    expect(groups.filter((g) => g === "waiting").length).toBe(3);
+    expect(groups.filter((g) => g === "waiting").length).toBe(1);
     expect(groups.filter((g) => g === "skipped").length).toBe(8);
     expect(outcomeGroupHeading("sent")).toBe("Sent");
     expect(circuitOpenBannerCopy()).toContain("Resume");
