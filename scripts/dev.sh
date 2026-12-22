@@ -4,6 +4,7 @@
 #   ./scripts/dev.sh
 #   ./scripts/dev.sh --tests-only
 #   ./scripts/dev.sh --deploy-only
+#   ./scripts/dev.sh --deploy-only --fresh   # down -v, then up (empty DB + Flyway)
 #
 # Transcript: logs/dev-test-build-deploy/<timestamp>.log (latest 5 kept).
 #
@@ -76,21 +77,28 @@ cd "$REPO_ROOT"
 
 RUN_TESTS=1
 RUN_DEPLOY=1
+FRESH_DEPLOY=0
 for arg in "$@"; do
   case "$arg" in
     --tests-only) RUN_DEPLOY=0 ;;
     --deploy-only) RUN_TESTS=0 ;;
+    --fresh) FRESH_DEPLOY=1 ;;
     -h|--help)
-      sed -n '2,18p' "$0"
+      sed -n '2,19p' "$0"
       exit 0
       ;;
     *)
       echo "unknown argument: $arg" >&2
-      echo "usage: $0 [--tests-only|--deploy-only]" >&2
+      echo "usage: $0 [--tests-only|--deploy-only] [--fresh]" >&2
       exit 2
       ;;
   esac
 done
+
+if (( FRESH_DEPLOY && ! RUN_DEPLOY )); then
+  echo "--fresh requires deployment (omit --tests-only, or use --deploy-only)" >&2
+  exit 2
+fi
 
 log() { printf '\n==> %s\n' "$*"; }
 
@@ -181,9 +189,14 @@ deploy_dev() {
   require_docker
   require_cmd curl
   ensure_dev_tls
+  local compose=(docker compose -f "$REPO_ROOT/docker-compose.dev.yml")
+  if (( FRESH_DEPLOY )); then
+    log "fresh deploy: stopping dev stack and removing volumes (TimescaleDB, MinIO, edge buffer, …)"
+    "${compose[@]}" down -v --remove-orphans
+  fi
   log "docker compose -f docker-compose.dev.yml up -d --build"
-  docker compose -f "$REPO_ROOT/docker-compose.dev.yml" up -d --build
-  docker compose -f "$REPO_ROOT/docker-compose.dev.yml" ps
+  "${compose[@]}" up -d --build
+  "${compose[@]}" ps
   wait_for_console
 }
 
