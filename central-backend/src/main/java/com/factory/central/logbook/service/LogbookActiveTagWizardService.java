@@ -2,13 +2,11 @@ package com.factory.central.logbook.service;
 
 import com.factory.central.logbook.LogbookIdGenerator;
 import com.factory.central.logbook.LogbookProperties;
-import com.factory.central.logbook.domain.LogbookArea;
 import com.factory.central.logbook.domain.LogbookEquipment;
 import com.factory.central.logbook.domain.LogbookErrorCode;
 import com.factory.central.logbook.domain.LogbookErrorResponse;
 import com.factory.central.logbook.domain.LogbookException;
 import com.factory.central.logbook.domain.LogbookParameter;
-import com.factory.central.logbook.persistence.LogbookAreaRepository;
 import com.factory.central.logbook.persistence.LogbookEquipmentRepository;
 import com.factory.central.logbook.persistence.LogbookParameterRepository;
 import com.factory.central.logbook.web.dto.LogbookActiveTagDtos.CreateParametersFromActiveTagsRequest;
@@ -34,7 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LogbookActiveTagWizardService {
 
-    private final LogbookAreaRepository areaRepository;
     private final LogbookEquipmentRepository equipmentRepository;
     private final LogbookParameterRepository parameterRepository;
     private final RegistryScopeLookup scopeLookup;
@@ -47,7 +44,6 @@ public class LogbookActiveTagWizardService {
     private final Clock clock;
 
     public LogbookActiveTagWizardService(
-            LogbookAreaRepository areaRepository,
             LogbookEquipmentRepository equipmentRepository,
             LogbookParameterRepository parameterRepository,
             RegistryScopeLookup scopeLookup,
@@ -58,7 +54,6 @@ public class LogbookActiveTagWizardService {
             LogbookIdGenerator idGenerator,
             LogbookProperties properties,
             Clock clock) {
-        this.areaRepository = areaRepository;
         this.equipmentRepository = equipmentRepository;
         this.parameterRepository = parameterRepository;
         this.scopeLookup = scopeLookup;
@@ -166,13 +161,11 @@ public class LogbookActiveTagWizardService {
                         "parametersCreated", created,
                         "parametersUpdated", updated,
                         "equipmentId", equipment.getId().toString()));
-        String areaName = resolveAreaName(equipment.getAreaId());
         return new CreateParametersFromActiveTagsResponse(
                 equipment.getId(),
                 siteId,
                 lineId,
                 equipment.getBusinessId(),
-                areaName,
                 equipment.getQrToken(),
                 qrUrl(equipment.getQrToken()),
                 equipmentCreated,
@@ -198,36 +191,17 @@ public class LogbookActiveTagWizardService {
                         List.of(new LogbookErrorResponse.FieldErrorDetail(
                                 "equipmentId", "siteId and lineId must match equipment scope")));
             }
-            if (request.areaName() != null && !request.areaName().isBlank()) {
-                LogbookArea area = upsertArea(siteId, lineId, request.areaName().trim(), now);
-                equipment.setAreaId(area.getId());
-                equipment.touch(now);
-                equipmentRepository.update(equipment);
-            }
             return new EquipmentResolve(equipment, false);
         }
         String businessId = request.equipmentBusinessId().trim();
-        UUID areaId = null;
-        if (request.areaName() != null && !request.areaName().isBlank()) {
-            areaId = upsertArea(siteId, lineId, request.areaName().trim(), now).getId();
-        }
         UUID equipmentId = idGenerator.newId();
         LogbookEquipment upserted = equipmentRepository.upsert(new LogbookEquipment(
-                equipmentId, siteId, lineId, areaId, businessId, UuidCreator.getTimeOrderedEpoch(), now));
+                equipmentId, siteId, lineId, businessId, UuidCreator.getTimeOrderedEpoch(), now));
         boolean created = upserted.getId().equals(equipmentId);
-        if (!created && areaId != null && (upserted.getAreaId() == null || !areaId.equals(upserted.getAreaId()))) {
-            upserted.setAreaId(areaId);
-            upserted.touch(now);
-            equipmentRepository.update(upserted);
-        }
         return new EquipmentResolve(upserted, created);
     }
 
     private record EquipmentResolve(LogbookEquipment equipment, boolean created) {}
-
-    private LogbookArea upsertArea(String siteId, String lineId, String areaName, Instant now) {
-        return areaRepository.upsert(new LogbookArea(idGenerator.newId(), siteId, lineId, areaName, now));
-    }
 
     private Map<UUID, Long> loadLinkedCounts(String siteId, String lineId) {
         Map<UUID, Long> counts = new HashMap<>();
@@ -250,13 +224,6 @@ public class LogbookActiveTagWizardService {
                     "Site and line must be ACTIVE for logbook admin",
                     HttpStatus.UNPROCESSABLE_ENTITY);
         }
-    }
-
-    private String resolveAreaName(UUID areaId) {
-        if (areaId == null) {
-            return null;
-        }
-        return areaRepository.findById(areaId).map(LogbookArea::getName).orElse(null);
     }
 
     private String qrUrl(UUID qrToken) {

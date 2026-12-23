@@ -217,7 +217,7 @@ class LogbookEvidenceIntegrationTest {
         jdbcTemplate.update("DELETE FROM logbook_equipment");
         jdbcTemplate.update("DELETE FROM logbook_operator_supervisor");
         jdbcTemplate.update("DELETE FROM logbook_correction_request");
-        jdbcTemplate.update("DELETE FROM logbook_area");
+        
         jdbcTemplate.update("DELETE FROM actor_webauthn_credentials");
         jdbcTemplate.update("DELETE FROM logbook_credential_enrollment_tokens");
         AuthTestSupport.seedActor(

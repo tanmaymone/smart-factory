@@ -180,10 +180,6 @@ public abstract class ReportRptTestSupport extends RecipeM61TestSupport {
                 siteId,
                 lineId);
         jdbc.update(
-                "DELETE FROM logbook_area WHERE site_id = ? AND line_id = ? AND name = 'Fidelity'",
-                siteId,
-                lineId);
-        jdbc.update(
                 "DELETE FROM telemetry_history WHERE site_id = ? AND line_id = ? AND tag_code = 'REACTOR_TEMP_C'",
                 siteId,
                 lineId);

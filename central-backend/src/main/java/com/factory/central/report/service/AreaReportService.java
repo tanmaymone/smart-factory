@@ -1,8 +1,8 @@
 package com.factory.central.report.service;
 
 import com.factory.central.logbook.read.AreaReportReadPort;
-import com.factory.central.logbook.read.AreaReportReadPort.AreaRef;
 import com.factory.central.registry.RegistryScopeLookup;
+import com.factory.central.registry.RegistryScopeLookup.LineScopeInfo;
 import com.factory.central.report.ReportProperties;
 import com.factory.central.report.domain.ReportErrorCode;
 import com.factory.central.report.domain.ReportException;
@@ -17,7 +17,6 @@ import com.factory.central.report.service.ReportIntervalResolver.ResolvedInterva
 import com.factory.central.report.service.ReportWindowNormalizer.NormalizedWindow;
 import com.factory.central.report.web.dto.ReportWebDtos.AreaReportPreviewResponse;
 import com.factory.central.report.web.dto.ReportWebDtos.AreaReportRequest;
-import com.factory.central.report.web.dto.ReportWebDtos.AreaSummaryResponse;
 import com.factory.central.report.web.dto.ReportWebDtos.FormatConfig;
 import com.factory.central.report.web.dto.ReportWebDtos.ReportScope;
 import com.factory.central.report.web.dto.ReportWebDtos.ReportWarning;
@@ -75,24 +74,13 @@ public class AreaReportService {
         this.pdfExporter = pdfExporter;
     }
 
-    public List<AreaSummaryResponse> listAreas(String siteId, String lineId) {
-        return areaRead.listAreas(siteId, lineId).stream()
-                .map(a -> new AreaSummaryResponse(a.id(), a.name(), a.linkedTagCount(), a.catalogParamCount()))
-                .toList();
-    }
-
     public AreaReportPreviewResponse preview(AreaReportRequest request) {
         ReportContext ctx = resolveBaseContext(request);
         int manualCount = 0;
         if (ctx.scopeIncludesManual()) {
             NormalizedWindow window = ctx.window();
             manualCount = areaRead.countManualRows(
-                    request.siteId(),
-                    request.lineId(),
-                    request.areaId(),
-                    window.from(),
-                    window.to(),
-                    properties.getManualRowCap() + 1);
+                    request.siteId(), request.lineId(), window.from(), window.to(), properties.getManualRowCap() + 1);
             if (manualCount > properties.getManualRowCap()) {
                 throw rowCap();
             }
@@ -160,12 +148,13 @@ public class AreaReportService {
     }
 
     private ReportContext resolveBaseContext(AreaReportRequest request) {
-        AreaRef area = areaRead
-                .findArea(request.siteId(), request.lineId(), request.areaId())
+        LineScopeInfo line = scopeLookup
+                .findLine(request.siteId(), request.lineId())
                 .orElseThrow(() -> new ReportException(
-                        ReportErrorCode.AREA_NOT_FOUND, "Area not found", HttpStatus.NOT_FOUND));
+                        ReportErrorCode.LINE_NOT_FOUND, "Line not found", HttpStatus.NOT_FOUND));
+        String lineDisplayName = displayLineName(line);
         NormalizedWindow window = windowNormalizer.normalize(request.from(), request.to());
-        ReportVersionRow version = resolveVersion(request, area);
+        ReportVersionRow version = resolveVersion(request);
         FormatConfig formatConfig = formatJson.read(version.formatConfigJson());
         var branding = brandingService.get(request.siteId());
         List<ReportWarning> warnings = new ArrayList<>();
@@ -177,7 +166,7 @@ public class AreaReportService {
         ResolvedInterval interval = intervalResolver.resolve(
                 request.reportScope(), request.interval(), formatConfig.defaultInterval(), window);
         return new ReportContext(
-                area,
+                lineDisplayName,
                 window,
                 version,
                 formatConfig,
@@ -192,34 +181,40 @@ public class AreaReportService {
                 request);
     }
 
-    private ReportVersionRow resolveVersion(AreaReportRequest request, AreaRef area) {
+    private ReportVersionRow resolveVersion(AreaReportRequest request) {
         if (request.formatVersionId() != null) {
             ReportVersionRow row = repository
                     .findVersionById(request.formatVersionId())
                     .orElseThrow(() -> new ReportException(
                             ReportErrorCode.VERSION_NOT_FOUND, "Version not found", HttpStatus.NOT_FOUND));
-            validateVersionScope(row, request, area);
+            validateVersionScope(row, request);
             if (!"PUBLISHED".equals(row.status()) && !"ARCHIVED".equals(row.status())) {
                 throw new ReportException(ReportErrorCode.FORMAT_NOT_PUBLISHED, "Not published", HttpStatus.CONFLICT);
             }
             return row;
         }
         return repository
-                .findPublishedForScope(
-                        request.siteId(), request.lineId(), request.areaId(), request.reportScope().name())
+                .findPublishedForScope(request.siteId(), request.lineId(), request.reportScope().name())
                 .orElseThrow(() -> new ReportException(
                         ReportErrorCode.FORMAT_NOT_PUBLISHED, "No published format", HttpStatus.CONFLICT));
     }
 
-    private void validateVersionScope(ReportVersionRow row, AreaReportRequest request, AreaRef area) {
+    private void validateVersionScope(ReportVersionRow row, AreaReportRequest request) {
         Optional<ReportJdbcRepository.ReportFormatRow> format = repository.findFormat(row.formatId());
         if (format.isEmpty()
                 || !format.get().siteId().equals(request.siteId())
                 || !format.get().lineId().equals(request.lineId())
-                || !format.get().areaId().equals(area.id())
                 || !format.get().reportScope().equals(request.reportScope().name())) {
             throw new ReportException(ReportErrorCode.SCOPE_MISMATCH, "Format scope mismatch", HttpStatus.UNPROCESSABLE_ENTITY);
         }
+    }
+
+    private static String displayLineName(LineScopeInfo line) {
+        String name = line.lineName();
+        if (name != null && !name.isBlank()) {
+            return name.trim();
+        }
+        return line.lineId();
     }
 
     private ZoneId siteZone(String siteId) {

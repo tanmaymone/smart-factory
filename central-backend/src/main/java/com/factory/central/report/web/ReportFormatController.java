@@ -33,9 +33,8 @@ public class ReportFormatController {
     }
 
     @GetMapping
-    public List<FormatVersionSummaryResponse> list(
-            @RequestParam String siteId, @RequestParam String lineId, @RequestParam UUID areaId) {
-        return service.listSummaries(siteId, lineId, areaId);
+    public List<FormatVersionSummaryResponse> list(@RequestParam String siteId, @RequestParam String lineId) {
+        return service.listSummaries(siteId, lineId);
     }
 
     @PostMapping

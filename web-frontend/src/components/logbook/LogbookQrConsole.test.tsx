@@ -35,13 +35,11 @@ vi.mock("@/hooks/useRegistryCatalogSelection", () => ({
   }),
 }));
 
-function equipment(id: string, businessId: string, areaName: string | null) {
+function equipment(id: string, businessId: string) {
   return {
     id,
     siteId: "INDORE",
     lineId: "LINE-01",
-    areaId: areaName ? `area-${areaName}` : null,
-    areaName,
     siteName: "Indore",
     lineName: "Line 1",
     businessId,
@@ -65,7 +63,7 @@ describe("SF-M54 QR console", () => {
       if (String(url).includes("/admin/equipment")) {
         return {
           ok: true,
-          json: async () => [equipment("eq-1", "EQ-1", "Boiler"), equipment("eq-2", "EQ-2", "Cooling")],
+          json: async () => [equipment("eq-1", "EQ-1"), equipment("eq-2", "EQ-2")],
         };
       }
       if (String(url).includes("/admin/qr/batch")) {
@@ -98,25 +96,21 @@ describe("SF-M54 QR console", () => {
     vi.restoreAllMocks();
   });
 
-  it("groups equipment by area and saves the area ZIP", async () => {
+  it("lists equipment and downloads scope ZIP", async () => {
     const user = userEvent.setup();
     render(<LogbookQrConsole />);
     expect((await screen.findAllByText("EQ-1")).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Boiler").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Cooling").length).toBeGreaterThan(0);
-
-    await user.selectOptions(screen.getByRole("combobox", { name: "Area" }), "Boiler");
-    expect(screen.queryByText("EQ-2")).not.toBeInTheDocument();
+    expect(screen.getAllByText("EQ-2").length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole("button", { name: "Download ZIP" }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("/api/logbook/admin/qr/batch?"),
+        expect.stringMatching(/\/api\/logbook\/admin\/qr\/batch\?.*siteId=INDORE/),
         expect.anything(),
       ),
     );
     const zipCall = fetchMock.mock.calls.find((call) => String(call[0]).includes("/qr/batch"));
-    expect(String(zipCall?.[0])).toContain("area=Boiler");
+    expect(String(zipCall?.[0])).not.toContain("area=");
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   });

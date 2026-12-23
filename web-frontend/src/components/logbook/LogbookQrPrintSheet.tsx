@@ -35,7 +35,7 @@ export function LogbookQrPrintSheet({ items, areaLabel }: Props) {
             />
             <p className="mt-2 font-mono text-sm font-semibold">{eq.businessId}</p>
             <p className="text-xs">
-              {eq.areaName?.trim() ? eq.areaName : "—"} ({areaLabel})
+              {eq.lineName?.trim() || eq.lineId} ({areaLabel})
             </p>
           </li>
         ))}

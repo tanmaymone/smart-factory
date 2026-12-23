@@ -53,7 +53,7 @@ function paramToReading(
     readingId: param.latestReadingId,
     siteId: equipment.siteId,
     lineId: equipment.lineId,
-    areaName: equipment.areaName,
+    areaName: null,
     equipmentId: equipment.equipmentId,
     equipmentBusinessId: equipment.businessId,
     equipmentQrToken: equipment.qrToken,
@@ -91,7 +91,6 @@ export function LogbookMonitorConsole() {
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [tab, setTab] = useState<FeedFilter>("all");
-  const [area, setArea] = useState("");
   const [search, setSearch] = useState("");
   const [overview, setOverview] = useState<LogbookMonitorOverviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -150,14 +149,6 @@ export function LogbookMonitorConsole() {
     return () => controller.abort();
   }, [allLines, from, role, scopeReady, selection.lineId, selection.siteId, to]);
 
-  const areas = useMemo(() => {
-    const names = new Set<string>();
-    overview?.equipment.forEach((e) => {
-      if (e.areaName) names.add(e.areaName);
-    });
-    return [...names].sort();
-  }, [overview]);
-
   const pillMetrics = useMemo(() => countMonitorPillMetrics(overview), [overview]);
 
   const equipment = useMemo(() => {
@@ -165,7 +156,6 @@ export function LogbookMonitorConsole() {
     const q = search.trim().toLowerCase();
     return overview.equipment.filter((e) => {
       if (!equipmentMatchesPill(e, attentionPill)) return false;
-      if (area && e.areaName !== area) return false;
       if (
         tab === "attention" &&
         !e.parameters.some(
@@ -179,7 +169,7 @@ export function LogbookMonitorConsole() {
       if (e.businessId.toLowerCase().includes(q)) return true;
       return e.parameters.some((p) => p.parameterName.toLowerCase().includes(q));
     }).map((e) => filterEquipmentParameters(e, attentionPill));
-  }, [area, attentionPill, overview, search, tab]);
+  }, [attentionPill, overview, search, tab]);
 
   if (!canReadLogbook(role)) {
     return <p className="text-sm text-muted-foreground">Sign in with logbook read access.</p>;
@@ -225,9 +215,6 @@ export function LogbookMonitorConsole() {
         onCustomTo={setCustomTo}
         tab={tab}
         onTab={setTab}
-        area={area}
-        areas={areas}
-        onArea={setArea}
         search={search}
         onSearch={setSearch}
         onRefresh={() => void load()}

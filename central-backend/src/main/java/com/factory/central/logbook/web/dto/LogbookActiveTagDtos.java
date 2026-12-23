@@ -31,7 +31,6 @@ public final class LogbookActiveTagDtos {
             @NotBlank @Size(max = 64) String lineId,
             UUID equipmentId,
             @Size(max = 128) String equipmentBusinessId,
-            @Size(max = 128) String areaName,
             @NotEmpty @Size(min = 1, max = 200) @Valid List<ActiveTagParameterSpec> items) {
 
         public record ActiveTagParameterSpec(
@@ -48,7 +47,6 @@ public final class LogbookActiveTagDtos {
             String siteId,
             String lineId,
             String equipmentBusinessId,
-            String areaName,
             UUID qrToken,
             String qrUrl,
             boolean equipmentCreated,

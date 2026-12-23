@@ -12,18 +12,8 @@ import { Button } from "@/components/ui/button";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
 import { useAuth } from "@/components/AuthProvider";
 import { canAdminReports, canReadReports } from "@/lib/authPolicy";
-import {
-  downloadAreaReport,
-  listReportAreas,
-  previewAreaReport,
-  siteLogoUrl,
-} from "@/lib/reportApi";
-import type {
-  AreaReportPreviewResponse,
-  AreaSummaryResponse,
-  ReportFileFormat,
-  ReportScope,
-} from "@/lib/reportTypes";
+import { downloadAreaReport, previewAreaReport, siteLogoUrl } from "@/lib/reportApi";
+import type { AreaReportPreviewResponse, ReportFileFormat, ReportScope } from "@/lib/reportTypes";
 
 export function AreaReportConsole() {
   const {
@@ -37,40 +27,25 @@ export function AreaReportConsole() {
   const role = state.status === "authenticated" ? state.user.role : null;
   const canRead = canReadReports(role);
   const admin = canAdminReports(role);
-  const [areas, setAreas] = useState<AreaSummaryResponse[]>([]);
-  const [areaId, setAreaId] = useState("");
   const [scope, setScope] = useState<ReportScope>("COMBINED");
   const [interval, setInterval] = useState("AUTO");
   const [preview, setPreview] = useState<AreaReportPreviewResponse | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const loadAreas = useCallback(async () => {
-    if (!hasValidLineSelection) return;
-    const data = await listReportAreas(selection.siteId, selection.lineId);
-    setAreas(data);
-    if (!areaId && data.length > 0) setAreaId(data[0].id);
-  }, [areaId, hasValidLineSelection, selection.lineId, selection.siteId]);
-
-  useEffect(() => {
-    if (!canRead) return;
-    void loadAreas().catch((err) => setMessage(err instanceof Error ? err.message : "Load failed"));
-  }, [canRead, loadAreas]);
-
   const previewRequest = useMemo(() => {
-    if (!hasValidLineSelection || !areaId) return null;
+    if (!hasValidLineSelection) return null;
     const to = new Date();
     const from = new Date(to.getTime() - 8 * 60 * 60 * 1000);
     return {
       siteId: selection.siteId,
       lineId: selection.lineId,
-      areaId,
       reportScope: scope,
       from: from.toISOString(),
       to: to.toISOString(),
       interval,
     };
-  }, [areaId, hasValidLineSelection, interval, scope, selection.lineId, selection.siteId]);
+  }, [hasValidLineSelection, interval, scope, selection.lineId, selection.siteId]);
 
   const refreshPreview = async () => {
     if (!previewRequest) return;
@@ -90,7 +65,7 @@ export function AreaReportConsole() {
     if (!previewRequest) return;
     void refreshPreview();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- preview on scope/area/interval
-  }, [previewRequest?.areaId, previewRequest?.reportScope, previewRequest?.interval]);
+  }, [previewRequest?.reportScope, previewRequest?.interval, previewRequest?.lineId]);
 
   const download = async (format: ReportFileFormat) => {
     if (!previewRequest) return;
@@ -141,20 +116,6 @@ export function AreaReportConsole() {
       ) : (
         <div className="space-y-4 rounded-md border border-border bg-card p-4">
           <div className="flex flex-wrap gap-3">
-            <label className="text-sm text-muted-foreground">
-              Area
-              <select
-                className="ml-2 rounded-md border border-border bg-background px-2 py-1 text-sm"
-                value={areaId}
-                onChange={(e) => setAreaId(e.target.value)}
-              >
-                {areas.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
             <label className="text-sm text-muted-foreground">
               Scope
               <select

@@ -24,9 +24,6 @@ export function LogbookMonitorToolbar(props: {
   onCustomTo: (v: string) => void;
   tab: FeedFilter;
   onTab: (v: FeedFilter) => void;
-  area: string;
-  areas: string[];
-  onArea: (v: string) => void;
   search: string;
   onSearch: (v: string) => void;
   onRefresh: () => void;
@@ -87,18 +84,6 @@ export function LogbookMonitorToolbar(props: {
             {t === "all" ? "All" : t === "attention" ? "Attention" : "Quiet"}
           </Button>
         ))}
-        <select
-          className="h-9 rounded-md border border-border bg-background px-2 text-sm"
-          value={props.area}
-          onChange={(e) => props.onArea(e.target.value)}
-        >
-          <option value="">All areas</option>
-          {props.areas.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
         <Input
           className="max-w-xs"
           placeholder="Search equipment or parameter"

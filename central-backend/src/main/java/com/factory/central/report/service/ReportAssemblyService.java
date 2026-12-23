@@ -62,7 +62,7 @@ public class ReportAssemblyService {
             bucketsByTag = loadBuckets(request, window, interval, baseContext.aggregationMode(), registered, bucketStarts);
         }
         ReportContext ctx = new ReportContext(
-                baseContext.area(),
+                baseContext.lineDisplayName(),
                 window,
                 baseContext.version(),
                 config,
@@ -83,7 +83,7 @@ public class ReportAssemblyService {
         if (request.reportScope() == ReportScope.MANUAL_ONLY) {
             return List.of();
         }
-        Map<String, LinkedTagRef> linked = areaRead.linkedTags(request.siteId(), request.lineId(), request.areaId()).stream()
+        Map<String, LinkedTagRef> linked = areaRead.linkedTags(request.siteId(), request.lineId()).stream()
                 .collect(Collectors.toMap(LinkedTagRef::tagCode, t -> t, (a, b) -> a));
         List<FormatColumn> out = new ArrayList<>();
         for (FormatColumn col : config.columns()) {
@@ -146,7 +146,6 @@ public class ReportAssemblyService {
             var page = areaRead.readManualPage(
                     request.siteId(),
                     request.lineId(),
-                    request.areaId(),
                     window.from(),
                     window.to(),
                     cursorAt,

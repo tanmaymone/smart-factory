@@ -11,8 +11,6 @@ public class LogbookEquipment {
 
     private String lineId;
 
-    private UUID areaId;
-
     private String businessId;
 
     private UUID qrToken;
@@ -25,18 +23,10 @@ public class LogbookEquipment {
 
     protected LogbookEquipment() {}
 
-    public LogbookEquipment(
-            UUID id,
-            String siteId,
-            String lineId,
-            UUID areaId,
-            String businessId,
-            UUID qrToken,
-            Instant now) {
+    public LogbookEquipment(UUID id, String siteId, String lineId, String businessId, UUID qrToken, Instant now) {
         this.id = id;
         this.siteId = siteId;
         this.lineId = lineId;
-        this.areaId = areaId;
         this.businessId = businessId;
         this.qrToken = qrToken;
         this.createdAt = now;
@@ -47,14 +37,12 @@ public class LogbookEquipment {
             UUID id,
             String siteId,
             String lineId,
-            UUID areaId,
             String businessId,
             UUID qrToken,
             boolean active,
             Instant createdAt,
             Instant updatedAt) {
-        LogbookEquipment equipment =
-                new LogbookEquipment(id, siteId, lineId, areaId, businessId, qrToken, createdAt);
+        LogbookEquipment equipment = new LogbookEquipment(id, siteId, lineId, businessId, qrToken, createdAt);
         equipment.active = active;
         equipment.updatedAt = updatedAt;
         return equipment;
@@ -74,14 +62,6 @@ public class LogbookEquipment {
 
     public String getLineId() {
         return lineId;
-    }
-
-    public UUID getAreaId() {
-        return areaId;
-    }
-
-    public void setAreaId(UUID areaId) {
-        this.areaId = areaId;
     }
 
     public String getBusinessId() {

@@ -1,12 +1,10 @@
 package com.factory.central.logbook.service;
 
 import com.factory.central.logbook.LogbookProperties;
-import com.factory.central.logbook.domain.LogbookArea;
 import com.factory.central.logbook.domain.LogbookEquipment;
 import com.factory.central.logbook.domain.LogbookErrorCode;
 import com.factory.central.logbook.domain.LogbookErrorResponse;
 import com.factory.central.logbook.domain.LogbookException;
-import com.factory.central.logbook.persistence.LogbookAreaRepository;
 import com.factory.central.logbook.persistence.LogbookEquipmentRepository;
 import com.factory.central.registry.RegistryScopeLookup;
 import com.google.zxing.BarcodeFormat;
@@ -19,10 +17,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -34,29 +30,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class LogbookQrService {
 
     private final LogbookEquipmentRepository equipmentRepository;
-    private final LogbookAreaRepository areaRepository;
     private final RegistryScopeLookup scopeLookup;
     private final LogbookProperties properties;
 
     public LogbookQrService(
             LogbookEquipmentRepository equipmentRepository,
-            LogbookAreaRepository areaRepository,
             RegistryScopeLookup scopeLookup,
             LogbookProperties properties) {
         this.equipmentRepository = equipmentRepository;
-        this.areaRepository = areaRepository;
         this.scopeLookup = scopeLookup;
         this.properties = properties;
     }
 
     public record QrTarget(
-            UUID equipmentId,
-            String siteId,
-            String lineId,
-            String areaName,
-            String businessId,
-            UUID qrToken,
-            String qrUrl) {}
+            UUID equipmentId, String siteId, String lineId, String businessId, UUID qrToken, String qrUrl) {}
 
     @Transactional(readOnly = true)
     public QrTarget loadEquipmentQrTarget(UUID equipmentUuid) {
@@ -67,12 +54,11 @@ public class LogbookQrService {
                         LogbookErrorCode.EQUIPMENT_NOT_FOUND,
                         "Logbook equipment not found",
                         HttpStatus.NOT_FOUND));
-        String areaName = resolveAreaName(equipment.getAreaId());
-        return toTarget(equipment, areaName);
+        return toTarget(equipment);
     }
 
     @Transactional(readOnly = true)
-    public List<QrTarget> loadBatchQrTargets(String siteId, String lineId, String area) {
+    public List<QrTarget> loadBatchQrTargets(String siteId, String lineId) {
         String normalizedSite = requireNonBlank(siteId, "siteId");
         String normalizedLine = blankToNull(lineId);
         if (normalizedLine != null) {
@@ -83,25 +69,16 @@ public class LogbookQrService {
                             "Line not found: " + normalizedSite + "/" + normalizedLine,
                             HttpStatus.NOT_FOUND));
         }
-        String areaFilter = blankToNull(area);
         List<LogbookEquipment> equipment =
                 equipmentRepository.findScoped(normalizedSite, normalizedLine, true);
-        Map<UUID, String> areaNames = loadAreaNames(equipment);
         List<QrTarget> targets = new ArrayList<>();
         for (LogbookEquipment row : equipment) {
             if (!row.isActive()) {
                 continue;
             }
-            String areaName = row.getAreaId() == null ? "" : nullToEmpty(areaNames.get(row.getAreaId()));
-            if (areaFilter != null && !areaFilter.equalsIgnoreCase(areaName)) {
-                continue;
-            }
-            targets.add(toTarget(row, areaName.isEmpty() ? null : areaName));
+            targets.add(toTarget(row));
         }
-        targets.sort(Comparator.comparing(QrTarget::lineId)
-                .thenComparing(t -> nullToEmpty(t.areaName()))
-                .thenComparing(QrTarget::businessId)
-                .thenComparing(QrTarget::equipmentId));
+        targets.sort(Comparator.comparing(QrTarget::lineId).thenComparing(QrTarget::businessId).thenComparing(QrTarget::equipmentId));
         if (targets.isEmpty()) {
             throw new LogbookException(
                     LogbookErrorCode.QR_BATCH_EMPTY,
@@ -115,7 +92,7 @@ public class LogbookQrService {
                     "Batch QR count " + targets.size() + " exceeds limit of " + max,
                     HttpStatus.UNPROCESSABLE_ENTITY,
                     List.of(new LogbookErrorResponse.FieldErrorDetail(
-                            "batch", "reduce scope using lineId or area, or raise batch-max-count")));
+                            "batch", "reduce scope using lineId, or raise batch-max-count")));
         }
         return List.copyOf(targets);
     }
@@ -155,11 +132,9 @@ public class LogbookQrService {
 
     static String zipEntryName(QrTarget target) {
         String line = safeFilenameSegment(target.lineId());
-        String rawArea = nullToEmpty(target.areaName()).trim();
-        String area = rawArea.isEmpty() ? "no-area" : safeFilenameSegment(rawArea);
         String business = safeFilenameSegment(target.businessId());
         String shortId = target.equipmentId().toString().substring(0, 8);
-        return line + "/" + area + "/" + business + "_" + shortId + ".png";
+        return line + "/" + business + "_" + shortId + ".png";
     }
 
     static String safeFilenameSegment(String value) {
@@ -169,12 +144,11 @@ public class LogbookQrService {
         return value.trim().replaceAll("[^A-Za-z0-9._-]", "_");
     }
 
-    private QrTarget toTarget(LogbookEquipment equipment, String areaName) {
+    private QrTarget toTarget(LogbookEquipment equipment) {
         return new QrTarget(
                 equipment.getId(),
                 equipment.getSiteId(),
                 equipment.getLineId(),
-                areaName,
                 equipment.getBusinessId(),
                 equipment.getQrToken(),
                 qrUrl(equipment.getQrToken()));
@@ -186,23 +160,6 @@ public class LogbookQrService {
             base = base.substring(0, base.length() - 1);
         }
         return base + "/round/scan/" + qrToken;
-    }
-
-    private Map<UUID, String> loadAreaNames(List<LogbookEquipment> equipment) {
-        Map<UUID, String> names = new HashMap<>();
-        for (LogbookEquipment row : equipment) {
-            if (row.getAreaId() != null) {
-                areaRepository.findById(row.getAreaId()).ifPresent(a -> names.put(a.getId(), a.getName()));
-            }
-        }
-        return names;
-    }
-
-    private String resolveAreaName(UUID areaId) {
-        if (areaId == null) {
-            return null;
-        }
-        return areaRepository.findById(areaId).map(LogbookArea::getName).orElse(null);
     }
 
     private static String requireNonBlank(String value, String field) {
@@ -220,18 +177,11 @@ public class LogbookQrService {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
-    private static String nullToEmpty(String value) {
-        return value == null ? "" : value;
-    }
-
-    public static String batchZipFilename(String siteId, String lineId, String area) {
+    public static String batchZipFilename(String siteId, String lineId) {
         String site = safeFilenameSegment(siteId);
         StringBuilder name = new StringBuilder("qr-").append(site);
         if (lineId != null && !lineId.isBlank()) {
             name.append("-").append(safeFilenameSegment(lineId));
-        }
-        if (area != null && !area.isBlank()) {
-            name.append("-").append(safeFilenameSegment(area));
         }
         return name.append(".zip").toString().toLowerCase(Locale.ROOT);
     }

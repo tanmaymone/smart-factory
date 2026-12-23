@@ -52,7 +52,6 @@ export type EquipmentByQrResponse = {
   lineId: string;
   siteName: string;
   lineName: string;
-  areaName: string | null;
   businessId: string;
   qrToken: string;
   qrUrl: string;
@@ -64,8 +63,6 @@ export type LogbookEquipmentResponse = {
   id: string;
   siteId: string;
   lineId: string;
-  areaId: string | null;
-  areaName: string | null;
   siteName: string;
   lineName: string;
   businessId: string;
@@ -81,7 +78,6 @@ export type CatalogImportResponse = {
   siteId: string;
   lineId: string;
   rowsProcessed: number;
-  areasCreated: number;
   equipmentCreated: number;
   equipmentUpdated: number;
   parametersCreated: number;

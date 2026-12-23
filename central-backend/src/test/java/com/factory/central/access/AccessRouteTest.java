@@ -77,11 +77,6 @@ class AccessRouteTest {
                 .contains(AccessAction.LOGBOOK_ADMIN);
         assertThat(AccessRoute.classify("GET", "/api/logbook/admin/audit"))
                 .contains(AccessAction.LOGBOOK_ADMIN);
-        assertThat(AccessRoute.classify(
-                        "PATCH",
-                        "/api/logbook/admin/areas/550e8400-e29b-41d4-a716-446655440000"))
-                .contains(AccessAction.LOGBOOK_ADMIN);
-
         assertThat(AccessRoute.classify("GET", "/api/recipes"))
                 .contains(AccessAction.RECIPE_READ);
         assertThat(AccessRoute.classify("PUT", "/api/recipes/550e8400-e29b-41d4-a716-446655440000/live"))

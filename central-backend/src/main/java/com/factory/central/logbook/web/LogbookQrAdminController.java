@@ -41,11 +41,10 @@ public class LogbookQrAdminController {
     public void batchZip(
             @RequestParam(required = false) String siteId,
             @RequestParam(required = false) String lineId,
-            @RequestParam(required = false) String area,
             HttpServletResponse response)
             throws IOException {
-        List<QrTarget> targets = qrService.loadBatchQrTargets(siteId, lineId, area);
-        String filename = LogbookQrService.batchZipFilename(siteId, lineId, area);
+        List<QrTarget> targets = qrService.loadBatchQrTargets(siteId, lineId);
+        String filename = LogbookQrService.batchZipFilename(siteId, lineId);
         response.setContentType("application/zip");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, attachmentDisposition(filename));
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");

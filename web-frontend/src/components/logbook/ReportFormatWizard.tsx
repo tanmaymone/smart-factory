@@ -14,13 +14,11 @@ import { useAuth } from "@/components/AuthProvider";
 import { canAdminReports } from "@/lib/authPolicy";
 import {
   createFormatDraft,
-  createLogbookArea,
   draftFromVersion,
   listFormatSummaries,
-  listReportAreas,
   publishFormat,
 } from "@/lib/reportApi";
-import type { AreaSummaryResponse, FormatVersionSummaryResponse, ReportScope } from "@/lib/reportTypes";
+import type { FormatVersionSummaryResponse, ReportScope } from "@/lib/reportTypes";
 
 export function ReportFormatWizard() {
   const {
@@ -33,24 +31,16 @@ export function ReportFormatWizard() {
   const { state } = useAuth();
   const role = state.status === "authenticated" ? state.user.role : null;
   const admin = canAdminReports(role);
-  const [areas, setAreas] = useState<AreaSummaryResponse[]>([]);
-  const [areaId, setAreaId] = useState("");
   const [scope, setScope] = useState<ReportScope>("COMBINED");
   const [summaries, setSummaries] = useState<FormatVersionSummaryResponse[]>([]);
   const [docNo, setDocNo] = useState("LB-AREA-01");
   const [effectiveDate, setEffectiveDate] = useState("2026-12-01");
   const [message, setMessage] = useState<string | null>(null);
-  const [newAreaName, setNewAreaName] = useState("");
 
   const reload = useCallback(async () => {
     if (!hasValidLineSelection) return;
-    const list = await listReportAreas(selection.siteId, selection.lineId);
-    setAreas(list);
-    if (!areaId && list.length > 0) setAreaId(list[0].id);
-    if (areaId) {
-      setSummaries(await listFormatSummaries(selection.siteId, selection.lineId, areaId));
-    }
-  }, [areaId, hasValidLineSelection, selection.lineId, selection.siteId]);
+    setSummaries(await listFormatSummaries(selection.siteId, selection.lineId));
+  }, [hasValidLineSelection, selection.lineId, selection.siteId]);
 
   useEffect(() => {
     if (!admin) return;
@@ -66,13 +56,12 @@ export function ReportFormatWizard() {
   }
 
   const createDraft = async () => {
-    if (!hasValidLineSelection || !areaId) return;
+    if (!hasValidLineSelection) return;
     setMessage(null);
     try {
       await createFormatDraft({
         siteId: selection.siteId,
         lineId: selection.lineId,
-        areaId,
         reportScope: scope,
       });
       await reload();
@@ -101,13 +90,6 @@ export function ReportFormatWizard() {
     await reload();
   };
 
-  const addArea = async () => {
-    if (!newAreaName.trim() || !hasValidLineSelection) return;
-    await createLogbookArea(selection.siteId, selection.lineId, newAreaName.trim());
-    setNewAreaName("");
-    await reload();
-  };
-
   return (
     <div className="space-y-6">
       {catalogLoading ? (
@@ -132,20 +114,6 @@ export function ReportFormatWizard() {
         <div className="space-y-4 rounded-md border border-border bg-card p-4">
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
-              Area
-              <select
-                className="mt-1 block rounded-md border border-border bg-background px-2 py-1 text-sm"
-                value={areaId}
-                onChange={(e) => setAreaId(e.target.value)}
-              >
-                {areas.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm">
               Scope
               <select
                 className="mt-1 block rounded-md border border-border bg-background px-2 py-1 text-sm"
@@ -162,12 +130,6 @@ export function ReportFormatWizard() {
                 Create draft
               </Button>
             </CommandButtonWithInfo>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Input value={newAreaName} onChange={(e) => setNewAreaName(e.target.value)} placeholder="New area name" className="max-w-xs" />
-            <Button type="button" variant="secondary" onClick={() => void addArea()}>
-              Add area
-            </Button>
           </div>
           <div className="flex flex-wrap gap-3">
             <Input value={docNo} onChange={(e) => setDocNo(e.target.value)} className="max-w-xs" />

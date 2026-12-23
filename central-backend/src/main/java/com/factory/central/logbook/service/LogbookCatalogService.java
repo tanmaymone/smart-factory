@@ -2,7 +2,6 @@ package com.factory.central.logbook.service;
 
 import com.factory.central.logbook.LogbookIdGenerator;
 import com.factory.central.logbook.LogbookProperties;
-import com.factory.central.logbook.domain.LogbookArea;
 import com.factory.central.logbook.domain.LogbookEquipment;
 import com.factory.central.logbook.domain.LogbookErrorCode;
 import com.factory.central.logbook.domain.LogbookException;
@@ -10,7 +9,6 @@ import com.factory.central.logbook.domain.LogbookParameter;
 import com.factory.central.logbook.excel.CatalogXlsxParser;
 import com.factory.central.logbook.excel.CatalogXlsxRow;
 import com.factory.central.logbook.excel.CatalogXlsxWriter;
-import com.factory.central.logbook.persistence.LogbookAreaRepository;
 import com.factory.central.logbook.persistence.LogbookEquipmentRepository;
 import com.factory.central.logbook.persistence.LogbookParameterRepository;
 import com.factory.central.logbook.persistence.LogbookReadingJdbcRepository;
@@ -47,7 +45,6 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class LogbookCatalogService {
 
-    private final LogbookAreaRepository areaRepository;
     private final LogbookEquipmentRepository equipmentRepository;
     private final LogbookParameterRepository parameterRepository;
     private final LogbookReadingJdbcRepository readingRepository;
@@ -63,7 +60,6 @@ public class LogbookCatalogService {
     private final Clock clock;
 
     public LogbookCatalogService(
-            LogbookAreaRepository areaRepository,
             LogbookEquipmentRepository equipmentRepository,
             LogbookParameterRepository parameterRepository,
             LogbookReadingJdbcRepository readingRepository,
@@ -77,7 +73,6 @@ public class LogbookCatalogService {
             LogbookLinkedTelemetryService linkedTelemetryService,
             ActiveTagLookup activeTagLookup,
             Clock clock) {
-        this.areaRepository = areaRepository;
         this.equipmentRepository = equipmentRepository;
         this.parameterRepository = parameterRepository;
         this.readingRepository = readingRepository;
@@ -106,7 +101,6 @@ public class LogbookCatalogService {
                     HttpStatus.UNPROCESSABLE_ENTITY);
         }
         LineScopeInfo line = requireLine(equipment.getSiteId(), equipment.getLineId());
-        String areaName = resolveAreaName(equipment.getAreaId());
         List<LogbookParameter> paramEntities =
                 parameterRepository.findByEquipmentIdAndActiveTrueOrderByNameAsc(equipment.getId());
         // Field Enter: live snapshot only — client evaluates discrepancy from in-progress input (see M5.7 in architecture.md).
@@ -121,7 +115,6 @@ public class LogbookCatalogService {
                 equipment.getLineId(),
                 line.siteName(),
                 line.lineName(),
-                areaName,
                 equipment.getBusinessId(),
                 equipment.getQrToken(),
                 qrUrl(equipment.getQrToken()),
@@ -131,7 +124,7 @@ public class LogbookCatalogService {
 
     @Transactional(readOnly = true)
     public List<LogbookEquipmentResponse> listEquipment(
-            String siteId, String lineId, String areaFilter, boolean includeInactive) {
+            String siteId, String lineId, boolean includeInactive) {
         String normalizedSite = requireNonBlank(siteId, "siteId");
         String normalizedLine = lineId == null || lineId.isBlank() ? null : lineId.trim();
         if (normalizedLine != null) {
@@ -139,15 +132,8 @@ public class LogbookCatalogService {
         }
         List<LogbookEquipment> equipment =
                 equipmentRepository.findScoped(normalizedSite, normalizedLine, !includeInactive);
-        Map<UUID, String> areaNames = loadAreaNames(equipment);
         List<LogbookEquipmentResponse> out = new ArrayList<>();
         for (LogbookEquipment row : equipment) {
-            String areaName = row.getAreaId() == null ? null : areaNames.get(row.getAreaId());
-            if (areaFilter != null
-                    && !areaFilter.isBlank()
-                    && (areaName == null || !areaName.equalsIgnoreCase(areaFilter.trim()))) {
-                continue;
-            }
             LineScopeInfo line = requireLine(row.getSiteId(), row.getLineId());
             List<LogbookParameterResponse> params = enrichParameterResponses(
                     row.getSiteId(), row.getLineId(), parameterRepository.findByEquipmentIdOrderByNameAsc(row.getId()), Map.of());
@@ -155,8 +141,6 @@ public class LogbookCatalogService {
                     row.getId(),
                     row.getSiteId(),
                     row.getLineId(),
-                    row.getAreaId(),
-                    areaName,
                     line.siteName(),
                     line.lineName(),
                     row.getBusinessId(),
@@ -184,24 +168,16 @@ public class LogbookCatalogService {
         }
         List<CatalogXlsxRow> rows = catalogParser.parse(file);
         Instant now = clock.instant();
-        int areasCreated = 0;
         int equipmentCreated = 0;
         int equipmentUpdated = 0;
         int parametersCreated = 0;
         int parametersUpdated = 0;
         for (CatalogXlsxRow row : rows) {
-            UUID areaId = idGenerator.newId();
-            LogbookArea area = areaRepository.upsert(new LogbookArea(
-                    areaId, normalizedSite, normalizedLine, row.area().trim(), now));
-            if (area.getId().equals(areaId)) {
-                areasCreated++;
-            }
             UUID equipmentId = idGenerator.newId();
             LogbookEquipment equipment = equipmentRepository.upsert(new LogbookEquipment(
                     equipmentId,
                     normalizedSite,
                     normalizedLine,
-                    area.getId(),
                     row.equipmentId().trim(),
                     UuidCreator.getTimeOrderedEpoch(),
                     now));
@@ -229,21 +205,10 @@ public class LogbookCatalogService {
                 normalizedSite,
                 normalizedLine,
                 rows.size(),
-                areasCreated,
                 equipmentCreated,
                 equipmentUpdated,
                 parametersCreated,
                 parametersUpdated);
-        if (areasCreated > 0) {
-            auditService.recordCurrentActor(
-                    "area",
-                    "CREATED",
-                    normalizedSite,
-                    normalizedLine,
-                    normalizedSite + "|" + normalizedLine,
-                    "Imported logbook areas (" + areasCreated + " created)",
-                    Map.of("areasCreated", areasCreated));
-        }
         if (equipmentCreated > 0 || equipmentUpdated > 0) {
             auditService.recordCurrentActor(
                     "equipment",
@@ -272,15 +237,12 @@ public class LogbookCatalogService {
         requireLine(requireNonBlank(siteId, "siteId"), requireNonBlank(lineId, "lineId"));
         List<LogbookEquipment> equipment =
                 equipmentRepository.findScoped(siteId.trim(), lineId.trim(), false);
-        Map<UUID, String> areaNames = loadAreaNames(equipment);
         List<CatalogXlsxRow> rows = new ArrayList<>();
         for (LogbookEquipment eq : equipment) {
-            String area = eq.getAreaId() == null ? "" : nullToEmpty(areaNames.get(eq.getAreaId()));
             for (LogbookParameter param : parameterRepository.findByEquipmentIdOrderByNameAsc(eq.getId())) {
                 rows.add(new CatalogXlsxRow(
                         0,
                         eq.getBusinessId(),
-                        area,
                         param.getName(),
                         nullToEmpty(param.getUnit()),
                         param.getMinValue(),
@@ -436,23 +398,6 @@ public class LogbookCatalogService {
                         LogbookErrorCode.LINE_NOT_FOUND,
                         "Line not found: " + siteId + "/" + lineId,
                         HttpStatus.NOT_FOUND));
-    }
-
-    private Map<UUID, String> loadAreaNames(List<LogbookEquipment> equipment) {
-        Map<UUID, String> names = new HashMap<>();
-        for (LogbookEquipment row : equipment) {
-            if (row.getAreaId() != null) {
-                areaRepository.findById(row.getAreaId()).ifPresent(a -> names.put(a.getId(), a.getName()));
-            }
-        }
-        return names;
-    }
-
-    private String resolveAreaName(UUID areaId) {
-        if (areaId == null) {
-            return null;
-        }
-        return areaRepository.findById(areaId).map(LogbookArea::getName).orElse(null);
     }
 
     List<LogbookParameterResponse> enrichParameterResponses(

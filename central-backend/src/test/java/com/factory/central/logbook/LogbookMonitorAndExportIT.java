@@ -127,7 +127,7 @@ class LogbookMonitorAndExportIT {
         });
         jdbcTemplate.update("DELETE FROM logbook_parameter");
         jdbcTemplate.update("DELETE FROM logbook_equipment");
-        jdbcTemplate.update("DELETE FROM logbook_area");
+        
 
         AuthTestSupport.seedActor(
                 actorRepository,

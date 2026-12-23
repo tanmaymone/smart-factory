@@ -181,7 +181,7 @@ class LogbookReadingsIntegrationTest {
         });
         jdbcTemplate.update("DELETE FROM logbook_parameter");
         jdbcTemplate.update("DELETE FROM logbook_equipment");
-        jdbcTemplate.update("DELETE FROM logbook_area");
+        
         jdbcTemplate.update("DELETE FROM actor_webauthn_credentials");
         jdbcTemplate.update("DELETE FROM logbook_credential_enrollment_tokens");
         AuthTestSupport.seedActor(

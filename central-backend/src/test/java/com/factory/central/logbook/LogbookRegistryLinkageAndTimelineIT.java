@@ -126,7 +126,7 @@ class LogbookRegistryLinkageAndTimelineIT {
         clearReadingsInStationShift();
         jdbcTemplate.update("DELETE FROM logbook_parameter");
         jdbcTemplate.update("DELETE FROM logbook_equipment");
-        jdbcTemplate.update("DELETE FROM logbook_area");
+        
         Cookie adminCookie = AuthTestSupport.adminSession(springMvc);
         adminMvc = AuthTestSupport.secureMvc(webApplicationContext, adminCookie);
         AuthTestSupport.seedActor(

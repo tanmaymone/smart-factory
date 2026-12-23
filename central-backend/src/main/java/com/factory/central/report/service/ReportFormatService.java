@@ -71,12 +71,9 @@ public class ReportFormatService {
     public ReportVersionResponse createDraft(ReportDraftCreateRequest request, String actorId) {
         requireSite(request.siteId());
         requireLine(request.siteId(), request.lineId());
-        areaRead.findArea(request.siteId(), request.lineId(), request.areaId())
-                .orElseThrow(() -> new ReportException(
-                        ReportErrorCode.AREA_NOT_FOUND, "Area not found", HttpStatus.NOT_FOUND));
         String scope = request.reportScope().name();
         Instant now = clock.instant();
-        UUID formatId = repository.upsertFormatLock(request.siteId(), request.lineId(), request.areaId(), scope, now);
+        UUID formatId = repository.upsertFormatLock(request.siteId(), request.lineId(), scope, now);
         if (repository.draftExists(formatId)) {
             throw new ReportException(ReportErrorCode.DRAFT_EXISTS, "Draft already exists", HttpStatus.CONFLICT);
         }
@@ -229,8 +226,8 @@ public class ReportFormatService {
     }
 
     @Transactional(readOnly = true)
-    public List<FormatVersionSummaryResponse> listSummaries(String siteId, String lineId, UUID areaId) {
-        return repository.listVersions(siteId, lineId, areaId).stream()
+    public List<FormatVersionSummaryResponse> listSummaries(String siteId, String lineId) {
+        return repository.listVersions(siteId, lineId).stream()
                 .map(this::toSummary)
                 .toList();
     }
@@ -249,8 +246,7 @@ public class ReportFormatService {
         List<FormatColumn> columns = new ArrayList<>();
         int order = 0;
         if (request.reportScope() != ReportScope.REGISTERED_ONLY) {
-            for (CatalogParamRef p : areaRead.activeCatalogParams(
-                    request.siteId(), request.lineId(), request.areaId())) {
+            for (CatalogParamRef p : areaRead.activeCatalogParams(request.siteId(), request.lineId())) {
                 if (order >= properties.getMaxColumns()) {
                     break;
                 }
@@ -267,7 +263,7 @@ public class ReportFormatService {
             }
         }
         if (request.reportScope() != ReportScope.MANUAL_ONLY) {
-            for (LinkedTagRef t : areaRead.linkedTags(request.siteId(), request.lineId(), request.areaId())) {
+            for (LinkedTagRef t : areaRead.linkedTags(request.siteId(), request.lineId())) {
                 if (!"ACTIVE".equals(t.lifecycle())) {
                     continue;
                 }
@@ -355,7 +351,6 @@ public class ReportFormatService {
                 row.formatId(),
                 format.siteId(),
                 format.lineId(),
-                format.areaId(),
                 ReportScope.valueOf(format.reportScope()),
                 row.versionNumber(),
                 row.status(),

@@ -43,9 +43,8 @@ public class LogbookCatalogAdminController {
     public List<LogbookEquipmentResponse> listEquipment(
             @RequestParam String siteId,
             @RequestParam(required = false) String lineId,
-            @RequestParam(required = false) String area,
             @RequestParam(defaultValue = "false") boolean includeInactive) {
-        return catalogService.listEquipment(siteId, lineId, area, includeInactive);
+        return catalogService.listEquipment(siteId, lineId, includeInactive);
     }
 
     @GetMapping("/catalog/template")

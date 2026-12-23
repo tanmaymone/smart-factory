@@ -48,8 +48,8 @@ export function RoundEquipmentTabs({ qrToken: rawToken }: { qrToken: string }) {
           <h1 className="font-display text-xl font-semibold text-amber-400">
             {equipment.businessId}
           </h1>
-          {equipment.areaName ? (
-            <p className="text-sm text-zinc-400">{equipment.areaName}</p>
+          {equipment.lineName ? (
+            <p className="text-sm text-zinc-400">{equipment.lineName}</p>
           ) : null}
         </div>
       ) : null}

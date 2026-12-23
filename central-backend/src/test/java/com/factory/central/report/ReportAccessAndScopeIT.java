@@ -85,14 +85,14 @@ class ReportAccessAndScopeIT extends ReportRptTestSupport {
     }
 
     @Test
-    void unknownAreaReturnsNotFoundOnDraftCreate() throws Exception {
+    void unknownLineReturnsNotFoundOnDraftCreate() throws Exception {
         adminMvc.perform(post("/api/report/formats")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                                {"siteId":"INDORE","lineId":"LINE-01","areaId":"00000000-0000-0000-0000-000000000101","reportScope":"MANUAL_ONLY"}
+                                {"siteId":"INDORE","lineId":"LINE-UNKNOWN","reportScope":"MANUAL_ONLY"}
                                 """))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("REPORT_AREA_NOT_FOUND"));
+                .andExpect(jsonPath("$.code").value("REPORT_LINE_NOT_FOUND"));
     }
 }

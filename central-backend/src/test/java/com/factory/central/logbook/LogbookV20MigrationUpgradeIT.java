@@ -47,7 +47,6 @@ class LogbookV20MigrationUpgradeIT {
                 .load();
         flywayToV19.migrate();
 
-        UUID areaId = UuidCreator.getTimeOrderedEpoch();
         UUID equipId = UuidCreator.getTimeOrderedEpoch();
         UUID paramId = UuidCreator.getTimeOrderedEpoch();
         UUID readingId = UuidCreator.getTimeOrderedEpoch();
@@ -68,15 +67,11 @@ class LogbookV20MigrationUpgradeIT {
                 VALUES ('UPG-SITE', 'LINE-1', 'Line 1', 'ACTIVE')
                 """);
         jdbc.update(
-                "INSERT INTO logbook_area (id, site_id, line_id, name) VALUES (?, 'UPG-SITE', 'LINE-1', 'Area')",
-                areaId);
-        jdbc.update(
                 """
-                INSERT INTO logbook_equipment (id, site_id, line_id, area_id, business_id, qr_token, active)
-                VALUES (?, 'UPG-SITE', 'LINE-1', ?, 'EQ-1', ?, true)
+                INSERT INTO logbook_equipment (id, site_id, line_id, business_id, qr_token, active)
+                VALUES (?, 'UPG-SITE', 'LINE-1', 'EQ-1', ?, true)
                 """,
                 equipId,
-                areaId,
                 qrToken);
         jdbc.update(
                 """

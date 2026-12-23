@@ -118,9 +118,6 @@ export function LogbookShiftTimelineConsole() {
         onCustomTo={setCustomTo}
         tab="all"
         onTab={() => {}}
-        area=""
-        areas={[]}
-        onArea={() => {}}
         search=""
         onSearch={() => {}}
         onRefresh={() => void load()}

@@ -53,29 +53,17 @@ class ReportFormatRevisionImmutabilityIT extends ReportRptTestSupport {
     private MockMvc adminMvc;
     private String formatId;
     private String versionId;
-    private String areaId;
-
     @BeforeEach
     void setUp() throws Exception {
         purgeReportData(jdbc);
         activateLine(lineRepository, "INDORE", "LINE-01");
         adminMvc = mvc(ctx, AuthTestSupport.adminSession(springMvc));
-        MvcResult area = adminMvc.perform(post("/api/logbook/admin/areas")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(
-                                """
-                                {"siteId":"INDORE","lineId":"LINE-01","name":"Packaging"}
-                                """))
-                .andExpect(status().isCreated())
-                .andReturn();
-        areaId = objectMapper.readTree(area.getResponse().getContentAsString()).get("id").asText();
         MvcResult draft = adminMvc.perform(post("/api/report/formats")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                                {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"COMBINED"}
-                                """
-                                        .formatted(areaId)))
+                                {"siteId":"INDORE","lineId":"LINE-01","reportScope":"COMBINED"}
+                                """))
                 .andExpect(status().isCreated())
                 .andReturn();
         JsonNode body = objectMapper.readTree(draft.getResponse().getContentAsString());
@@ -133,9 +121,8 @@ class ReportFormatRevisionImmutabilityIT extends ReportRptTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                                {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"COMBINED"}
-                                """
-                                        .formatted(areaId)))
+                                {"siteId":"INDORE","lineId":"LINE-01","reportScope":"COMBINED"}
+                                """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("REPORT_DRAFT_EXISTS"));
         String draft2 = objectMapper.readTree(fork.getResponse().getContentAsString()).get("id").asText();

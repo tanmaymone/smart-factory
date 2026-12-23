@@ -49,7 +49,7 @@ public class LogbookShiftTimelineJdbcRepository {
                          r.site_id, r.line_id,
                          r.recorded_by AS actor_id,
                          e.business_id AS equipment_business_id,
-                         a.name AS area_name,
+                         CAST(NULL AS VARCHAR) AS area_name,
                          COALESCE(p.name, r.adhoc_name) AS parameter_name,
                          COALESCE(p.unit, r.adhoc_unit) AS parameter_unit,
                          r.id AS reading_id,
@@ -71,7 +71,6 @@ public class LogbookShiftTimelineJdbcRepository {
                     FROM logbook_reading r
                     JOIN logbook_equipment e ON e.id = r.equipment_id
                     LEFT JOIN logbook_parameter p ON p.id = r.parameter_id
-                    LEFT JOIN logbook_area a ON a.id = e.area_id
                    WHERE r.site_id = :siteId
                      AND (:lineId IS NULL OR r.line_id = :lineId)
                      AND r.recorded_at >= :from AND r.recorded_at <= :to
@@ -82,7 +81,7 @@ public class LogbookShiftTimelineJdbcRepository {
                          e.site_id, e.line_id,
                          c.corrected_by AS actor_id,
                          e.business_id AS equipment_business_id,
-                         a.name AS area_name,
+                         CAST(NULL AS VARCHAR) AS area_name,
                          COALESCE(p.name, c.adhoc_name) AS parameter_name,
                          COALESCE(p.unit, c.adhoc_unit) AS parameter_unit,
                          c.reading_id,
@@ -100,7 +99,6 @@ public class LogbookShiftTimelineJdbcRepository {
                     FROM logbook_reading_correction c
                     JOIN logbook_equipment e ON e.id = c.equipment_id
                     LEFT JOIN logbook_parameter p ON p.id = c.parameter_id
-                    LEFT JOIN logbook_area a ON a.id = e.area_id
                     LEFT JOIN logbook_correction_request req ON req.id = c.request_id
                    WHERE e.site_id = :siteId
                      AND (:lineId IS NULL OR e.line_id = :lineId)

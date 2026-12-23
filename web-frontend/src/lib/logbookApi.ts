@@ -271,12 +271,10 @@ export async function fetchReadingSeries(
 export async function listLogbookEquipment(
   siteId: string,
   lineId?: string,
-  area?: string,
   signal?: AbortSignal,
 ): Promise<LogbookEquipmentResponse[]> {
   const params = new URLSearchParams({ siteId });
   if (lineId) params.set("lineId", lineId);
-  if (area) params.set("area", area);
   const response = await fetch(`/api/logbook/admin/equipment?${params}`, { ...fetchInit, signal });
   if (!response.ok) {
     throw Object.assign(new Error("Equipment list failed"), {
@@ -488,10 +486,9 @@ export function readingsExportCsvUrl(query: {
   return `/api/logbook/admin/readings/export?${params}`;
 }
 
-export function batchQrZipUrl(siteId: string, lineId?: string, area?: string): string {
+export function batchQrZipUrl(siteId: string, lineId?: string): string {
   const params = new URLSearchParams({ siteId });
   if (lineId) params.set("lineId", lineId);
-  if (area) params.set("area", area);
   return `/api/logbook/admin/qr/batch?${params}`;
 }
 

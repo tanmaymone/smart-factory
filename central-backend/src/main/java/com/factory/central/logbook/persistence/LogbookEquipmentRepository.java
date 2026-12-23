@@ -21,7 +21,7 @@ import org.springframework.stereotype.Repository;
 public class LogbookEquipmentRepository {
 
     private static final String COLUMNS =
-            "id, site_id, line_id, area_id, business_id, qr_token, active, created_at, updated_at";
+            "id, site_id, line_id, business_id, qr_token, active, created_at, updated_at";
 
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate named;
@@ -87,8 +87,8 @@ public class LogbookEquipmentRepository {
         jdbc.update(
                 """
                 INSERT INTO logbook_equipment (
-                    id, site_id, line_id, area_id, business_id, qr_token, active, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    id, site_id, line_id, business_id, qr_token, active, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 ps -> bindInsert(ps, equipment));
         return equipment;
@@ -98,12 +98,11 @@ public class LogbookEquipmentRepository {
         List<LogbookEquipment> rows = jdbc.query(
                 """
                 INSERT INTO logbook_equipment (
-                    id, site_id, line_id, area_id, business_id, qr_token, active, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    id, site_id, line_id, business_id, qr_token, active, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (site_id, line_id, business_id)
-                DO UPDATE SET area_id = COALESCE(EXCLUDED.area_id, logbook_equipment.area_id),
-                              updated_at = EXCLUDED.updated_at
-                RETURNING id, site_id, line_id, area_id, business_id, qr_token, active, created_at, updated_at
+                DO UPDATE SET updated_at = EXCLUDED.updated_at
+                RETURNING id, site_id, line_id, business_id, qr_token, active, created_at, updated_at
                 """,
                 ps -> bindInsert(ps, equipment),
                 this::mapRow);
@@ -114,18 +113,13 @@ public class LogbookEquipmentRepository {
         return jdbc.update(
                 """
                 UPDATE logbook_equipment
-                   SET area_id = ?, active = ?, updated_at = ?
+                   SET active = ?, updated_at = ?
                  WHERE id = ?
                 """,
                 ps -> {
-                    if (equipment.getAreaId() == null) {
-                        ps.setNull(1, Types.OTHER);
-                    } else {
-                        ps.setObject(1, equipment.getAreaId());
-                    }
-                    ps.setBoolean(2, equipment.isActive());
-                    ps.setObject(3, timestamptz(equipment.getUpdatedAt()), Types.TIMESTAMP_WITH_TIMEZONE);
-                    ps.setObject(4, equipment.getId());
+                    ps.setBoolean(1, equipment.isActive());
+                    ps.setObject(2, timestamptz(equipment.getUpdatedAt()), Types.TIMESTAMP_WITH_TIMEZONE);
+                    ps.setObject(3, equipment.getId());
                 });
     }
 
@@ -146,16 +140,11 @@ public class LogbookEquipmentRepository {
         ps.setObject(1, equipment.getId());
         ps.setString(2, equipment.getSiteId());
         ps.setString(3, equipment.getLineId());
-        if (equipment.getAreaId() == null) {
-            ps.setNull(4, Types.OTHER);
-        } else {
-            ps.setObject(4, equipment.getAreaId());
-        }
-        ps.setString(5, equipment.getBusinessId());
-        ps.setObject(6, equipment.getQrToken());
-        ps.setBoolean(7, equipment.isActive());
-        ps.setObject(8, timestamptz(equipment.getCreatedAt()), Types.TIMESTAMP_WITH_TIMEZONE);
-        ps.setObject(9, timestamptz(equipment.getUpdatedAt()), Types.TIMESTAMP_WITH_TIMEZONE);
+        ps.setString(4, equipment.getBusinessId());
+        ps.setObject(5, equipment.getQrToken());
+        ps.setBoolean(6, equipment.isActive());
+        ps.setObject(7, timestamptz(equipment.getCreatedAt()), Types.TIMESTAMP_WITH_TIMEZONE);
+        ps.setObject(8, timestamptz(equipment.getUpdatedAt()), Types.TIMESTAMP_WITH_TIMEZONE);
     }
 
     private LogbookEquipment mapRow(ResultSet rs, int rowNum) throws SQLException {
@@ -163,7 +152,6 @@ public class LogbookEquipmentRepository {
                 (UUID) rs.getObject("id"),
                 rs.getString("site_id"),
                 rs.getString("line_id"),
-                (UUID) rs.getObject("area_id"),
                 rs.getString("business_id"),
                 (UUID) rs.getObject("qr_token"),
                 rs.getBoolean("active"),

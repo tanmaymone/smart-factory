@@ -19,11 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection";
 import { useAuth } from "@/components/AuthProvider";
 import { canAdminLogbook } from "@/lib/authPolicy";
-import {
-  logbookAllAreasLabel,
-  logbookAreaWord,
-  logbookQrBatchHint,
-} from "@/lib/logbookAreaLabels";
+import { logbookQrBatchHint } from "@/lib/logbookAreaLabels";
 import { buildLogbookHref } from "@/lib/logbookConsoleRoutes";
 import {
   batchQrZipUrl,
@@ -37,13 +33,6 @@ import { logbookSelectedLineLabel, logbookAllLinesInSiteLabel, logbookSelectSite
 import { useScopedRequestGeneration } from "@/lib/useScopedRequestGeneration";
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
-
-const UNASSIGNED = "Unassigned";
-
-function areaKey(areaName: string | null): string {
-  const trimmed = areaName?.trim();
-  return trimmed ? trimmed : UNASSIGNED;
-}
 
 type ScopeMode = "line" | "plant";
 
@@ -65,16 +54,8 @@ export function LogbookQrConsole() {
   const lineName = catalog
     .find((s) => s.id === selection.siteId)
     ?.lines?.find((l) => l.id === selection.lineId)?.name;
-  const areaWord = logbookAreaWord({
-    lineLabel: entityLabels.lineLabel,
-    lineName,
-    lineId: selection.lineId,
-  });
-  const areaInput = { lineLabel: entityLabels.lineLabel, lineName, lineId: selection.lineId };
-
   const [rows, setRows] = useState<LogbookEquipmentResponse[]>([]);
   const [scopeMode, setScopeMode] = useState<ScopeMode>("line");
-  const [areaFilter, setAreaFilter] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [listLoading, setListLoading] = useState(false);
   const [zipBusy, setZipBusy] = useState(false);
@@ -91,7 +72,7 @@ export function LogbookQrConsole() {
     setListLoading(true);
     setMessage(null);
     const lineId = plantWide ? undefined : selection.lineId;
-    void listLogbookEquipment(selection.siteId, lineId, undefined, controller.signal)
+    void listLogbookEquipment(selection.siteId, lineId, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
         setRows(data);
@@ -110,41 +91,11 @@ export function LogbookQrConsole() {
   const setScope = (mode: ScopeMode) => {
     if (mode === scopeMode) return;
     setScopeMode(mode);
-    setAreaFilter("");
     setSelectedIds(new Set());
     bumpGeneration();
   };
 
-  const areas = useMemo(() => {
-    const names = new Set<string>();
-    for (const row of rows) {
-      const key = areaKey(row.areaName);
-      if (key !== UNASSIGNED) names.add(key);
-    }
-    return [...names].sort((a, b) => a.localeCompare(b));
-  }, [rows]);
-
-  const activeArea = areaFilter && areas.includes(areaFilter) ? areaFilter : "";
-
-  const visibleRows = useMemo(() => {
-    return rows.filter((row) => {
-      if (!activeArea) return true;
-      return areaKey(row.areaName) === activeArea;
-    });
-  }, [activeArea, rows]);
-
-  const grouped = useMemo(() => {
-    const map = new Map<string, LogbookEquipmentResponse[]>();
-    for (const row of visibleRows) {
-      const key = areaKey(row.areaName);
-      const list = map.get(key) ?? [];
-      list.push(row);
-      map.set(key, list);
-    }
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [visibleRows]);
-
-  const equipmentCount = visibleRows.length;
+  const equipmentCount = rows.length;
   const actionsLocked = listLoading || zipBusy;
   const zipDisabled =
     actionsLocked || !selection.siteId || equipmentCount === 0;
@@ -166,18 +117,17 @@ export function LogbookQrConsole() {
     triggerFileDownload(blob, filename);
   };
 
-  const downloadZip = async (areaName?: string) => {
+  const downloadZip = async () => {
     if (!selection.siteId || zipDisabled) return;
-    const named = areaName && areaName !== UNASSIGNED ? areaName : undefined;
     setZipBusy(true);
     setMessage(null);
     try {
       const scopedLine = plantWide ? undefined : selection.lineId;
-      const response = await fetch(batchQrZipUrl(selection.siteId, scopedLine, named), {
+      const response = await fetch(batchQrZipUrl(selection.siteId, scopedLine), {
         credentials: "same-origin",
         cache: "no-store",
       });
-      await saveResponse(response, named ? `qr-${named}.zip` : "logbook-qr-batch.zip");
+      await saveResponse(response, "logbook-qr-batch.zip");
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Download failed");
     } finally {
@@ -210,9 +160,9 @@ export function LogbookQrConsole() {
   };
 
   const printRows = useMemo(() => {
-    if (selectedIds.size === 0) return visibleRows;
-    return visibleRows.filter((r) => selectedIds.has(r.id));
-  }, [selectedIds, visibleRows]);
+    if (selectedIds.size === 0) return rows;
+    return rows.filter((r) => selectedIds.has(r.id));
+  }, [selectedIds, rows]);
 
   const catalogHref = buildLogbookHref("/logbook/catalog", searchParams);
 
@@ -286,26 +236,6 @@ export function LogbookQrConsole() {
               </button>
             </div>
           </div>
-          <label className="flex flex-col gap-1 text-sm text-muted-foreground">
-            {areaWord}
-            <select
-              aria-label={areaWord}
-              className="h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground"
-              value={activeArea}
-              disabled={listLoading}
-              onChange={(e) => {
-                setAreaFilter(e.target.value);
-                setSelectedIds(new Set());
-              }}
-            >
-              <option value="">{logbookAllAreasLabel(areaInput)}</option>
-              {areas.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -325,7 +255,7 @@ export function LogbookQrConsole() {
               size="sm"
               disabled={zipDisabled}
               title={zipDisabledReason}
-              onClick={() => void downloadZip(activeArea || undefined)}
+              onClick={() => void downloadZip()}
             >
               Download ZIP
             </Button>
@@ -354,11 +284,10 @@ export function LogbookQrConsole() {
           entityLabels={entityLabels}
         />
       ) : null}
-      {grouped.map(([name, equipment]) => (
-        <section key={name} className="flex flex-col gap-3">
-          <p className="font-display text-sm font-semibold tracking-wide">{name}</p>
+      {equipmentCount > 0 ? (
+        <section className="flex flex-col gap-3">
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {equipment.map((eq) => (
+            {rows.map((eq) => (
               <QrEquipmentCard
                 key={eq.id}
                 eq={eq}
@@ -370,8 +299,8 @@ export function LogbookQrConsole() {
             ))}
           </ul>
         </section>
-      ))}
-      <LogbookQrPrintSheet items={printRows} areaLabel={areaWord} />
+      ) : null}
+      <LogbookQrPrintSheet items={printRows} areaLabel={entityLabels.lineLabel} />
     </div>
   );
 }
@@ -417,7 +346,7 @@ function QrEquipmentCard({
   onPng: () => void;
   paramCount: number;
 }) {
-  const zone = eq.areaName?.trim() ? eq.areaName : "—";
+  const zone = eq.lineName?.trim() || eq.lineId;
   return (
     <li className="rounded-md border border-border bg-card p-3">
       <div className="mb-2 flex items-start gap-2">

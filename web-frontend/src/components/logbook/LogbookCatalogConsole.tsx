@@ -25,12 +25,6 @@ import {
   listLogbookEquipment,
   updateLogbookParameter,
 } from "@/lib/logbookApi";
-import {
-  createLogbookArea,
-  listReportAreas,
-  renameLogbookArea,
-} from "@/lib/reportApi";
-import type { AreaSummaryResponse } from "@/lib/reportTypes";
 import type { LogbookEquipmentResponse, LogbookParameterResponse } from "@/lib/logbookTypes";
 import { resolveEntityLabels } from "@/lib/entityLabels";
 import { buildLogbookHref } from "@/lib/logbookConsoleRoutes";
@@ -57,10 +51,6 @@ export function LogbookCatalogConsole() {
   const admin = canAdminLogbook(role);
   const entityLabels = resolveEntityLabels(selection.site);
   const [rows, setRows] = useState<LogbookEquipmentResponse[]>([]);
-  const [areas, setAreas] = useState<AreaSummaryResponse[]>([]);
-  const [newAreaName, setNewAreaName] = useState("");
-  const [renameAreaId, setRenameAreaId] = useState("");
-  const [renameAreaName, setRenameAreaName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [editParam, setEditParam] = useState<LogbookParameterResponse | null>(null);
   const [stepperDismissed, setStepperDismissed] = useState(false);
@@ -81,8 +71,6 @@ export function LogbookCatalogConsole() {
     if (!admin || !hasValidLineSelection) return;
     const data = await listLogbookEquipment(selection.siteId, selection.lineId);
     setRows(data);
-    const areaList = await listReportAreas(selection.siteId, selection.lineId);
-    setAreas(areaList);
   }, [admin, hasValidLineSelection, selection.lineId, selection.siteId]);
 
   useEffect(() => {
@@ -187,92 +175,6 @@ export function LogbookCatalogConsole() {
           />
         </label>
       </div>
-      {hasValidLineSelection ? (
-        <div className="rounded-md border border-border bg-card p-4 space-y-3">
-          <p className="text-xs font-medium text-muted-foreground">Logbook areas</p>
-          <ul className="text-sm space-y-1">
-            {areas.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center gap-2">
-                <span>{a.name}</span>
-                <span className="text-xs text-muted-foreground font-mono">
-                  {a.catalogParamCount} params · {a.linkedTagCount} tags
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap gap-2">
-            <Input
-              value={newAreaName}
-              onChange={(e) => setNewAreaName(e.target.value)}
-              placeholder="New area name"
-              className="max-w-xs"
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                void createLogbookArea(selection.siteId, selection.lineId, newAreaName.trim())
-                  .then(() => {
-                    setNewAreaName("");
-                    return reload();
-                  })
-                  .then(() => setMessage("Area created."))
-                  .catch((err) => setMessage(err instanceof Error ? err.message : "Area create failed"))
-              }
-            >
-              Add area
-            </Button>
-          </div>
-          {areas.length > 0 ? (
-            <div className="flex flex-wrap gap-2 items-end">
-              <label className="text-sm text-muted-foreground">
-                Rename
-                <select
-                  className="ml-2 rounded-md border border-border bg-background px-2 py-1 text-sm"
-                  value={renameAreaId}
-                  onChange={(e) => setRenameAreaId(e.target.value)}
-                >
-                  <option value="">Select area</option>
-                  {areas.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Input
-                value={renameAreaName}
-                onChange={(e) => setRenameAreaName(e.target.value)}
-                placeholder="New name"
-                className="max-w-xs"
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={!renameAreaId || !renameAreaName.trim()}
-                onClick={() =>
-                  void renameLogbookArea(
-                      selection.siteId,
-                      selection.lineId,
-                      renameAreaId,
-                      renameAreaName.trim(),
-                    )
-                    .then(() => {
-                      setRenameAreaName("");
-                      return reload();
-                    })
-                    .then(() => setMessage("Area renamed."))
-                    .catch((err) => setMessage(err instanceof Error ? err.message : "Rename failed"))
-                }
-              >
-                Save name
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
       {hasValidLineSelection ? (
         <CreateFromActiveTagsWizard
           siteId={selection.siteId}

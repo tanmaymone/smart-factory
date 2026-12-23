@@ -276,7 +276,7 @@ class ExportConcurrencyIT {
     void pdfAndXlsxBusyReturn503JsonWithoutContentDisposition() throws Exception {
         String body =
                 """
-                {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"REGISTERED_ONLY",
+                {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY",
                  "from":"2026-01-01T00:00:00Z","to":"2026-01-01T01:00:00Z","interval":"1m","format":"%s"}
                 """;
         try (ExportPermit p1 = exportGate.acquireOrThrow();
@@ -284,7 +284,7 @@ class ExportConcurrencyIT {
             mockMvc.perform(post("/api/report/area-reports/download")
                             .cookie(adminCookie)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(body.formatted(UUID.randomUUID(), "PDF")))
+                            .content(body.formatted("PDF")))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(content().contentTypeCompatibleWith("application/json"))
                     .andExpect(jsonPath("$.code").value("EXPORT_BUSY"))
@@ -292,7 +292,7 @@ class ExportConcurrencyIT {
             mockMvc.perform(post("/api/report/area-reports/download")
                             .cookie(adminCookie)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(body.formatted(UUID.randomUUID(), "XLSX")))
+                            .content(body.formatted("XLSX")))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(content().contentTypeCompatibleWith("application/json"))
                     .andExpect(jsonPath("$.code").value("EXPORT_BUSY"))

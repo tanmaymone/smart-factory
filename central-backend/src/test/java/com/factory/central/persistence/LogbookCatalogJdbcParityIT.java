@@ -113,10 +113,10 @@ class LogbookCatalogJdbcParityIT {
         Instant now = Instant.now();
         String businessId = "EQ-UPSERT-" + id.toString().substring(0, 8);
         equipmentRepository.insert(
-                new LogbookEquipment(id, "INDORE", "LINE-01", null, businessId, originalQr, now));
+                new LogbookEquipment(id, "INDORE", "LINE-01", businessId, originalQr, now));
         UUID replacementQr = UUID.randomUUID();
         equipmentRepository.upsert(new LogbookEquipment(
-                UUID.randomUUID(), "INDORE", "LINE-01", null, businessId, replacementQr, now.plusSeconds(1)));
+                UUID.randomUUID(), "INDORE", "LINE-01", businessId, replacementQr, now.plusSeconds(1)));
         LogbookEquipment stored = equipmentRepository.findById(id).orElseThrow();
         assertThat(stored.getQrToken()).isEqualTo(originalQr);
         assertThat(stored.getQrToken()).isNotEqualTo(replacementQr);
@@ -128,9 +128,9 @@ class LogbookCatalogJdbcParityIT {
         String businessId = "EQ-DUP-" + firstId.toString().substring(0, 8);
         Instant now = Instant.now();
         equipmentRepository.insert(
-                new LogbookEquipment(firstId, "INDORE", "LINE-01", null, businessId, UUID.randomUUID(), now));
+                new LogbookEquipment(firstId, "INDORE", "LINE-01", businessId, UUID.randomUUID(), now));
         assertThatThrownBy(() -> equipmentRepository.insert(new LogbookEquipment(
-                        UUID.randomUUID(), "INDORE", "LINE-01", null, businessId, UUID.randomUUID(), now)))
+                        UUID.randomUUID(), "INDORE", "LINE-01", businessId, UUID.randomUUID(), now)))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .satisfies(ex -> {
                     Throwable cause = ex;
@@ -186,7 +186,6 @@ class LogbookCatalogJdbcParityIT {
                 equipmentId,
                 "INDORE",
                 "LINE-01",
-                null,
                 "EQ-CORR-" + equipmentId.toString().substring(0, 8),
                 UUID.randomUUID(),
                 now));

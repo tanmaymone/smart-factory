@@ -84,8 +84,7 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
 
   private MockMvc adminMvc;
   private MockMvc operatorMvc;
-  private String areaId;
-  private String areaName = "Fidelity";
+  private String lineDisplayName = "LINE-01";
   private UUID equipId;
   private UUID paramId;
   private UUID readingCatalog;
@@ -107,22 +106,9 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
         actorRepository, passwordEncoder, "op-fid@factory.com", "Op", ActorRole.OPERATOR, "op-fid");
     operatorMvc = mvc(ctx, AuthTestSupport.login(springMvc, "op-fid@factory.com", "op-fid"));
 
-    MvcResult area =
-        adminMvc
-            .perform(
-                post("/api/logbook/admin/areas")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(
-                        """
-                        {"siteId":"INDORE","lineId":"LINE-01","name":"Fidelity"}
-                        """))
-            .andExpect(status().isCreated())
-            .andReturn();
-    areaId = objectMapper.readTree(area.getResponse().getContentAsString()).get("id").asText();
-
     var sheet =
         CatalogXlsxTestSupport.multipart(
-            Collections.singletonList(new String[] {"FID-EQ", "Fidelity", "Temp", "C", "-50", "200"}));
+            Collections.singletonList(new String[] {"FID-EQ", "Temp", "C", "-50", "200"}));
     adminMvc
         .perform(
             multipart("/api/logbook/admin/catalog/import")
@@ -203,17 +189,17 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
     byte[] manualCsv =
         download(
             """
-            {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"MANUAL_ONLY",
+            {"siteId":"INDORE","lineId":"LINE-01","reportScope":"MANUAL_ONLY",
              "from":"%s","to":"%s","format":"CSV"}
             """
-                .formatted(areaId, WINDOW_FROM, WINDOW_TO));
+                .formatted(WINDOW_FROM, WINDOW_TO));
     String manualText = stripBom(new String(manualCsv, StandardCharsets.UTF_8));
     assertThat(manualText).contains("Doc No," + DOC);
     assertThat(manualText).contains("Rev. No,1");
     assertThat(manualText).contains("Eff. Date," + EFF);
     assertThat(manualText).contains("Plant," + PLANT);
     assertThat(manualText)
-        .contains("Logbook Caption," + areaName + " — Manual Logbook");
+        .contains("Logbook Caption," + lineDisplayName + " — Manual Logbook");
     assertThat(manualText).contains("Interval,EXACT_EVENTS");
     assertThat(manualText).contains(",MANUAL");
     assertThat(manualText).contains(",AD_HOC");
@@ -224,10 +210,10 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
     byte[] manualXlsx =
         download(
             """
-            {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"MANUAL_ONLY",
+            {"siteId":"INDORE","lineId":"LINE-01","reportScope":"MANUAL_ONLY",
              "from":"%s","to":"%s","format":"XLSX"}
             """
-                .formatted(areaId, WINDOW_FROM, WINDOW_TO));
+                .formatted(WINDOW_FROM, WINDOW_TO));
     try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(manualXlsx))) {
       var sheet = workbook.getSheetAt(0);
       assertThat(sheet.getSheetName()).isEqualTo("Report");
@@ -242,20 +228,20 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"MANUAL_ONLY",
+                    {"siteId":"INDORE","lineId":"LINE-01","reportScope":"MANUAL_ONLY",
                      "from":"%s","to":"%s"}
                     """
-                        .formatted(areaId, WINDOW_FROM, WINDOW_TO)))
+                        .formatted(WINDOW_FROM, WINDOW_TO)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.resolvedInterval").value("EXACT_EVENTS"));
 
     byte[] regCsv1m =
         download(
             """
-            {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"REGISTERED_ONLY",
+            {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY",
              "from":"%s","to":"%s","interval":"1m","format":"CSV"}
             """
-                .formatted(areaId, WINDOW_FROM, WINDOW_TO));
+                .formatted(WINDOW_FROM, WINDOW_TO));
     String regText = stripBom(new String(regCsv1m, StandardCharsets.UTF_8));
     assertThat(regText).contains("BAD");
     int buckets1m = countBucketRows(regText);
@@ -265,19 +251,19 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
     byte[] regCsvAuto =
         download(
             """
-            {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"REGISTERED_ONLY",
+            {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY",
              "from":"%s","to":"%s","interval":"AUTO","format":"CSV"}
             """
-                .formatted(areaId, WINDOW_FROM, WINDOW_TO));
+                .formatted(WINDOW_FROM, WINDOW_TO));
     assertThat(countBucketRows(stripBom(new String(regCsvAuto, StandardCharsets.UTF_8)))).isEqualTo(120);
 
     byte[] pdf =
         download(
             """
-            {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"REGISTERED_ONLY",
+            {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY",
              "from":"%s","to":"%s","interval":"1m","format":"PDF"}
             """
-                .formatted(areaId, WINDOW_FROM, WINDOW_TO));
+                .formatted(WINDOW_FROM, WINDOW_TO));
     String pdfText = extractPdfText(pdf);
     assertThat(pdfText).contains("Doc No");
     assertThat(pdfText).contains("Rev. No");
@@ -288,10 +274,10 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
     byte[] combinedSections =
         download(
             """
-            {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"COMBINED",
+            {"siteId":"INDORE","lineId":"LINE-01","reportScope":"COMBINED",
              "from":"%s","to":"%s","interval":"1m","format":"CSV"}
             """
-                .formatted(areaId, WINDOW_FROM, WINDOW_TO));
+                .formatted(WINDOW_FROM, WINDOW_TO));
     String comb = stripBom(new String(combinedSections, StandardCharsets.UTF_8));
     assertThat(comb).contains("recordedAt,equipment,parameter,value,source");
     assertThat(comb).contains("bucketStart");
@@ -301,10 +287,10 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
     byte[] aligned =
         download(
             """
-            {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"COMBINED",
+            {"siteId":"INDORE","lineId":"LINE-01","reportScope":"COMBINED",
              "from":"%s","to":"%s","interval":"1m","format":"CSV"}
             """
-                .formatted(areaId, WINDOW_FROM, WINDOW_TO));
+                .formatted(WINDOW_FROM, WINDOW_TO));
     String alignedText = stripBom(new String(aligned, StandardCharsets.UTF_8));
     assertThat(alignedText).contains("bucketStart,manualValue");
     assertThat(alignedText).contains("Rev. No,2");
@@ -328,10 +314,10 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"REGISTERED_ONLY",
+                    {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY",
                      "from":"%s","to":"%s","interval":"AUTO"}
                     """
-                        .formatted(areaId, from91, Instant.now())))
+                        .formatted(from91, Instant.now())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.warnings[0].code").value("TELEMETRY_BEYOND_RETENTION"));
 
@@ -342,10 +328,10 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"REGISTERED_ONLY",
+                    {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY",
                      "from":"%s","to":"%s","interval":"AUTO"}
                     """
-                        .formatted(areaId, wideFrom, Instant.now())))
+                        .formatted(wideFrom, Instant.now())))
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.code").value("REPORT_RANGE_TOO_WIDE"));
 
@@ -357,10 +343,10 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"REGISTERED_ONLY",
+                    {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY",
                      "from":"%s","to":"%s","interval":"1m"}
                     """
-                        .formatted(areaId, capFrom, capTo)))
+                        .formatted(capFrom, capTo)))
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.code").value("REPORT_BUCKET_CAP_EXCEEDED"));
 
@@ -373,10 +359,11 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
     String formatId = jdbc.queryForObject(
         """
         SELECT f.id::text FROM report_format f
-         WHERE f.area_id = CAST(? AS uuid) AND f.report_scope = 'REGISTERED_ONLY'
+         WHERE f.site_id = ? AND f.line_id = ? AND f.report_scope = 'REGISTERED_ONLY'
         """,
         String.class,
-        areaId);
+        SITE,
+        LINE);
     String versionId =
         jdbc.queryForObject(
             "SELECT id::text FROM report_format_version WHERE format_id = CAST(? AS uuid) AND status = 'PUBLISHED'",
@@ -421,37 +408,11 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"REGISTERED_ONLY",
+                    {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY",
                      "from":"%s","to":"%s","interval":"1m","format":"CSV"}
                     """
-                        .formatted(areaId, WINDOW_FROM, WINDOW_TO)))
+                        .formatted(WINDOW_FROM, WINDOW_TO)))
         .andExpect(status().isOk());
-  }
-
-  @Test
-  void patchRenameAreaWithSiteLineQueryParams() throws Exception {
-    MvcResult created =
-        adminMvc
-            .perform(
-                post("/api/logbook/admin/areas")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(
-                        """
-                        {"siteId":"INDORE","lineId":"LINE-01","name":"PatchProbe"}
-                        """))
-            .andExpect(status().isCreated())
-            .andReturn();
-    String probeId =
-        objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText();
-  adminMvc
-        .perform(
-            patch("/api/logbook/admin/areas/" + probeId)
-                .param("siteId", SITE)
-                .param("lineId", LINE)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"PatchProbe Renamed\"}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.name").value("PatchProbe Renamed"));
   }
 
   @Test
@@ -477,9 +438,9 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         """
-                        {"siteId":"INDORE","lineId":"LINE-01","areaId":"%s","reportScope":"%s"}
+                        {"siteId":"INDORE","lineId":"LINE-01","reportScope":"%s"}
                         """
-                            .formatted(areaId, scope)))
+                            .formatted(scope)))
             .andExpect(status().isCreated())
             .andReturn();
     JsonNode body = objectMapper.readTree(draft.getResponse().getContentAsString());
@@ -519,9 +480,10 @@ class AreaReportFidelityIT extends ReportRptTestSupport {
   private void publishCombinedAlignedRev2() throws Exception {
     String formatId =
         jdbc.queryForObject(
-            "SELECT id::text FROM report_format WHERE area_id = CAST(? AS uuid) AND report_scope = 'COMBINED'",
+            "SELECT id::text FROM report_format WHERE site_id = ? AND line_id = ? AND report_scope = 'COMBINED'",
             String.class,
-            areaId);
+            SITE,
+            LINE);
     String publishedId =
         jdbc.queryForObject(
             "SELECT id::text FROM report_format_version WHERE format_id = CAST(? AS uuid) AND status = 'PUBLISHED'",

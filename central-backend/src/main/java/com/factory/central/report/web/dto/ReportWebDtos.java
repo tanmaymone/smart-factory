@@ -93,7 +93,6 @@ public final class ReportWebDtos {
     public record ReportDraftCreateRequest(
             @NotBlank @Size(max = 64) String siteId,
             @NotBlank @Size(max = 64) String lineId,
-            @NotNull UUID areaId,
             @NotNull ReportScope reportScope) {}
 
     public record ReportDraftUpdateRequest(
@@ -113,7 +112,6 @@ public final class ReportWebDtos {
             UUID formatId,
             String siteId,
             String lineId,
-            UUID areaId,
             ReportScope reportScope,
             int versionNumber,
             String status,
@@ -132,7 +130,6 @@ public final class ReportWebDtos {
     public record AreaReportRequest(
             @NotBlank @Size(max = 64) String siteId,
             @NotBlank @Size(max = 64) String lineId,
-            @NotNull UUID areaId,
             @NotNull ReportScope reportScope,
             Instant from,
             Instant to,

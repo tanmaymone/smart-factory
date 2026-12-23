@@ -1,6 +1,5 @@
 package com.factory.central.report.service;
 
-import com.factory.central.logbook.read.AreaReportReadPort.AreaRef;
 import com.factory.central.report.persistence.ReportJdbcRepository.ReportVersionRow;
 import com.factory.central.report.service.ReportWindowNormalizer.NormalizedWindow;
 import com.factory.central.report.web.dto.ReportWebDtos.AggregationMode;
@@ -14,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 
 public record ReportContext(
-        AreaRef area,
+        String lineDisplayName,
         NormalizedWindow window,
         ReportVersionRow version,
         FormatConfig formatConfig,
@@ -27,7 +26,7 @@ public record ReportContext(
         AreaReportRequest request) {
 
     public String areaName() {
-        return area.name();
+        return lineDisplayName;
     }
 
     public String docNo() {
@@ -52,7 +51,7 @@ public record ReportContext(
 
     public String caption() {
         return version.captionTemplate()
-                .replace("{areaName}", area.name())
+                .replace("{areaName}", lineDisplayName)
                 .replace("{reportScopeLabel}", scopeLabel(request.reportScope()));
     }
 

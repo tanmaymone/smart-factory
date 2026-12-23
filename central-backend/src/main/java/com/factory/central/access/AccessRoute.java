@@ -128,7 +128,6 @@ public final class AccessRoute {
         }
         if (("GET".equals(method) || "HEAD".equals(method))
                 && (path.equals("/api/report/branding") || path.matches("/api/report/branding/[^/]+/logo")
-                        || path.equals("/api/report/areas")
                         || path.startsWith("/api/report/formats"))) {
             return Optional.of(AccessAction.REPORT_READ);
         }

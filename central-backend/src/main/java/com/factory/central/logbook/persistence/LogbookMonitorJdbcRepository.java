@@ -25,12 +25,11 @@ public class LogbookMonitorJdbcRepository {
     public List<CatalogRow> findActiveCatalog(String siteId, String lineId) {
         StringBuilder sql = new StringBuilder(
                 """
-                SELECT e.id AS equipment_id, e.site_id, e.line_id, a.name AS area_name,
+                SELECT e.id AS equipment_id, e.site_id, e.line_id, CAST(NULL AS VARCHAR) AS area_name,
                        e.business_id, e.qr_token,
                        p.id AS parameter_id, p.name AS parameter_name, p.unit, p.min_value, p.max_value,
                        p.linked_tag_id, p.discrepancy_delta
                   FROM logbook_equipment e
-                  LEFT JOIN logbook_area a ON a.id = e.area_id
                   LEFT JOIN logbook_parameter p ON p.equipment_id = e.id AND p.active = TRUE
                  WHERE e.site_id = :siteId
                 """);
@@ -38,7 +37,7 @@ public class LogbookMonitorJdbcRepository {
         appendLineFilter(sql, params, "e.line_id", lineId);
         sql.append(" AND e.active = TRUE");
         sql.append(
-                " ORDER BY e.line_id ASC, COALESCE(a.name, '') ASC, e.business_id ASC, p.name ASC");
+                " ORDER BY e.line_id ASC, e.business_id ASC, p.name ASC");
         return jdbcTemplate.query(sql.toString(), params, LogbookMonitorJdbcRepository::mapCatalogRow);
     }
 
@@ -72,14 +71,13 @@ public class LogbookMonitorJdbcRepository {
         StringBuilder sql = new StringBuilder(
                 """
                 SELECT DISTINCT ON (r.equipment_id, r.parameter_identity)
-                       r.id, r.equipment_id, e.site_id, e.line_id, a.name AS area_name,
+                       r.id, r.equipment_id, e.site_id, e.line_id, CAST(NULL AS VARCHAR) AS area_name,
                        e.business_id, e.qr_token,
                        r.adhoc_name AS parameter_name, r.adhoc_unit AS unit,
                        r.value_text, r.value_numeric, r.recorded_by, r.recorded_at,
                        r.evidence_object_key
                   FROM logbook_reading r
                   JOIN logbook_equipment e ON e.id = r.equipment_id
-                  LEFT JOIN logbook_area a ON a.id = e.area_id
                  WHERE r.site_id = :siteId
                    AND r.parameter_id IS NULL
                 """);
@@ -112,7 +110,7 @@ public class LogbookMonitorJdbcRepository {
                 """
                 SELECT r.id, r.site_id, r.line_id, r.equipment_id,
                        e.business_id AS equipment_business_id, e.qr_token AS equipment_qr_token,
-                       a.name AS area_name, r.parameter_id,
+                       CAST(NULL AS VARCHAR) AS area_name, r.parameter_id,
                        COALESCE(p.name, r.adhoc_name) AS parameter_name,
                        COALESCE(p.unit, r.adhoc_unit) AS unit,
                        p.min_value, p.max_value,
@@ -121,7 +119,6 @@ public class LogbookMonitorJdbcRepository {
                        r.evidence_object_key
                   FROM logbook_reading r
                   JOIN logbook_equipment e ON e.id = r.equipment_id
-                  LEFT JOIN logbook_area a ON a.id = e.area_id
                   LEFT JOIN logbook_parameter p ON p.id = r.parameter_id
                  WHERE r.site_id = :siteId
                 """);
@@ -157,7 +154,7 @@ public class LogbookMonitorJdbcRepository {
             int pageSize) {
         StringBuilder sql = new StringBuilder(
                 """
-                SELECT r.id, r.site_id, r.line_id, a.name AS area_name,
+                SELECT r.id, r.site_id, r.line_id, CAST(NULL AS VARCHAR) AS area_name,
                        e.business_id AS equipment_business_id,
                        COALESCE(p.name, r.adhoc_name) AS parameter_name,
                        COALESCE(p.unit, r.adhoc_unit) AS unit,
@@ -168,7 +165,6 @@ public class LogbookMonitorJdbcRepository {
                        rev.verdict AS review_verdict, rev.issues AS review_issues
                   FROM logbook_reading r
                   JOIN logbook_equipment e ON e.id = r.equipment_id
-                  LEFT JOIN logbook_area a ON a.id = e.area_id
                   LEFT JOIN logbook_parameter p ON p.id = r.parameter_id
                   LEFT JOIN logbook_evidence_review rev ON rev.reading_id = r.id
                  WHERE r.site_id = :siteId

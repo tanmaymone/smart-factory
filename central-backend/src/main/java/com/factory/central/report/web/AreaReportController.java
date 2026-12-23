@@ -5,17 +5,13 @@ import com.factory.central.exportgate.ExportPermit;
 import com.factory.central.report.service.AreaReportService;
 import com.factory.central.report.web.dto.ReportWebDtos.AreaReportPreviewResponse;
 import com.factory.central.report.web.dto.ReportWebDtos.AreaReportRequest;
-import com.factory.central.report.web.dto.ReportWebDtos.AreaSummaryResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -28,11 +24,6 @@ public class AreaReportController {
     public AreaReportController(AreaReportService areaReportService, ExportConcurrencyGate exportGate) {
         this.areaReportService = areaReportService;
         this.exportGate = exportGate;
-    }
-
-    @GetMapping("/areas")
-    public List<AreaSummaryResponse> areas(@RequestParam String siteId, @RequestParam String lineId) {
-        return areaReportService.listAreas(siteId, lineId);
     }
 
     @PostMapping("/area-reports/preview")

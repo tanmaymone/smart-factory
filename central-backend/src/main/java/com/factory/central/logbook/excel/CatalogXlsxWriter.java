@@ -11,8 +11,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class CatalogXlsxWriter {
 
-    private static final String[] HEADERS =
-            {"equipment_id", "area", "parameter", "unit", "min_value", "max_value"};
+    private static final String[] HEADERS = {"equipment_id", "parameter", "unit", "min_value", "max_value"};
 
     public byte[] template() throws IOException {
         return writeRows(List.of());
@@ -34,11 +33,10 @@ public class CatalogXlsxWriter {
             for (CatalogXlsxRow row : rows) {
                 Row data = sheet.createRow(rowIdx++);
                 data.createCell(0).setCellValue(row.equipmentId());
-                data.createCell(1).setCellValue(row.area());
-                data.createCell(2).setCellValue(row.parameter());
-                data.createCell(3).setCellValue(nullToEmpty(row.unit()));
-                setNumericCell(data, 4, row.minValue());
-                setNumericCell(data, 5, row.maxValue());
+                data.createCell(1).setCellValue(row.parameter());
+                data.createCell(2).setCellValue(nullToEmpty(row.unit()));
+                setNumericCell(data, 3, row.minValue());
+                setNumericCell(data, 4, row.maxValue());
             }
             workbook.write(out);
             return out.toByteArray();

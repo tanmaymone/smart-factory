@@ -56,7 +56,6 @@ export type AreaReportPreviewResponse = {
 export type AreaReportRequest = {
   siteId: string;
   lineId: string;
-  areaId: string;
   reportScope: ReportScope;
   from?: string;
   to?: string;
@@ -80,7 +79,6 @@ export type ReportVersionResponse = {
   formatId: string;
   siteId: string;
   lineId: string;
-  areaId: string;
   reportScope: ReportScope;
   versionNumber: number;
   status: string;
@@ -100,7 +98,6 @@ export type ReportVersionResponse = {
 export type ReportDraftCreateRequest = {
   siteId: string;
   lineId: string;
-  areaId: string;
   reportScope: ReportScope;
 };
 
@@ -108,11 +105,4 @@ export type ReportPublishRequest = {
   expectedDraftRevision: number;
   docNo: string;
   effectiveDate: string;
-};
-
-export type LogbookAreaResponse = {
-  id: string;
-  siteId: string;
-  lineId: string;
-  name: string;
 };

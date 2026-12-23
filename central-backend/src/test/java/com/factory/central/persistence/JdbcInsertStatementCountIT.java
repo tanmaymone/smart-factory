@@ -134,7 +134,7 @@ class JdbcInsertStatementCountIT {
         UUID parameterId = UUID.randomUUID();
         Instant now = Instant.now();
         equipmentRepository.insert(new LogbookEquipment(
-                equipmentId, "INDORE", "LINE-01", null, "CNT-EQ-" + equipmentId, UUID.randomUUID(), now));
+                equipmentId, "INDORE", "LINE-01", "CNT-EQ-" + equipmentId, UUID.randomUUID(), now));
         parameterRepository.insert(new LogbookParameter(parameterId, equipmentId, "P1", "C", 0d, 100d, now));
         counting.reset();
         boolean inserted = readingJdbcRepository.insertReading(
@@ -164,7 +164,7 @@ class JdbcInsertStatementCountIT {
         UUID readingId = UUID.randomUUID();
         Instant now = Instant.now();
         equipmentRepository.insert(new LogbookEquipment(
-                equipmentId, "INDORE", "LINE-01", null, "CNT-CORR-" + equipmentId, UUID.randomUUID(), now));
+                equipmentId, "INDORE", "LINE-01", "CNT-CORR-" + equipmentId, UUID.randomUUID(), now));
         parameterRepository.insert(new LogbookParameter(parameterId, equipmentId, "P1", "C", 0d, 100d, now));
         readingJdbcRepository.insertReading(
                 readingId,

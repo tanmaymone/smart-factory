@@ -1,7 +1,6 @@
 import type {
   AreaReportPreviewResponse,
   AreaReportRequest,
-  AreaSummaryResponse,
   FormatVersionSummaryResponse,
   ReportDraftCreateRequest,
   ReportErrorResponse,
@@ -9,7 +8,6 @@ import type {
   ReportVersionResponse,
   SiteBrandingResponse,
   SiteBrandingUpdateRequest,
-  LogbookAreaResponse,
 } from "@/lib/reportTypes";
 
 const fetchInit: RequestInit = { credentials: "same-origin", cache: "no-store" };
@@ -75,11 +73,6 @@ export function siteLogoUrl(siteId: string) {
   return `/api/report/branding/${encodeURIComponent(siteId)}/logo`;
 }
 
-export function listReportAreas(siteId: string, lineId: string, signal?: AbortSignal) {
-  const params = new URLSearchParams({ siteId, lineId });
-  return reportRequest<AreaSummaryResponse[]>(`/api/report/areas?${params}`, { signal });
-}
-
 export function previewAreaReport(body: AreaReportRequest) {
   return reportRequest<AreaReportPreviewResponse>("/api/report/area-reports/preview", {
     method: "POST",
@@ -104,8 +97,8 @@ export async function downloadAreaReport(body: AreaReportRequest) {
   return response.blob();
 }
 
-export function listFormatSummaries(siteId: string, lineId: string, areaId: string) {
-  const params = new URLSearchParams({ siteId, lineId, areaId });
+export function listFormatSummaries(siteId: string, lineId: string) {
+  const params = new URLSearchParams({ siteId, lineId });
   return reportRequest<FormatVersionSummaryResponse[]>(`/api/report/formats?${params}`);
 }
 
@@ -135,19 +128,3 @@ export function draftFromVersion(formatId: string, versionId: string) {
   );
 }
 
-export function createLogbookArea(siteId: string, lineId: string, name: string) {
-  return reportRequest<LogbookAreaResponse>("/api/logbook/admin/areas", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ siteId, lineId, name }),
-  });
-}
-
-export function renameLogbookArea(siteId: string, lineId: string, areaId: string, name: string) {
-  const params = new URLSearchParams({ siteId, lineId });
-  return reportRequest<LogbookAreaResponse>(`/api/logbook/admin/areas/${areaId}?${params}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
-}

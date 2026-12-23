@@ -121,31 +121,29 @@ public class ReportJdbcRepository {
         jdbc.update("DELETE FROM site_branding WHERE site_id = :siteId", Map.of("siteId", siteId));
     }
 
-    public UUID upsertFormatLock(String siteId, String lineId, UUID areaId, String scope, Instant now) {
+    public UUID upsertFormatLock(String siteId, String lineId, String scope, Instant now) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO report_format (id, site_id, line_id, area_id, report_scope, created_at, updated_at)
-                VALUES (:id, :siteId, :lineId, :areaId, :scope, :now, :now)
-                ON CONFLICT (site_id, line_id, area_id, report_scope) DO NOTHING
+                INSERT INTO report_format (id, site_id, line_id, report_scope, created_at, updated_at)
+                VALUES (:id, :siteId, :lineId, :scope, :now, :now)
+                ON CONFLICT (site_id, line_id, report_scope) DO NOTHING
                 """,
                 new MapSqlParameterSource()
                         .addValue("id", id)
                         .addValue("siteId", siteId)
                         .addValue("lineId", lineId)
-                        .addValue("areaId", areaId)
                         .addValue("scope", scope)
                         .addValue("now", Timestamp.from(now)));
         return jdbc.queryForObject(
                 """
                 SELECT id FROM report_format
-                 WHERE site_id = :siteId AND line_id = :lineId AND area_id = :areaId AND report_scope = :scope
+                 WHERE site_id = :siteId AND line_id = :lineId AND report_scope = :scope
                  FOR UPDATE
                 """,
                 new MapSqlParameterSource()
                         .addValue("siteId", siteId)
                         .addValue("lineId", lineId)
-                        .addValue("areaId", areaId)
                         .addValue("scope", scope),
                 UUID.class);
     }
@@ -157,13 +155,12 @@ public class ReportJdbcRepository {
 
     public Optional<ReportFormatRow> findFormat(UUID formatId) {
         return jdbc.query(
-                        "SELECT id, site_id, line_id, area_id, report_scope FROM report_format WHERE id = :id",
+                        "SELECT id, site_id, line_id, report_scope FROM report_format WHERE id = :id",
                         Map.of("id", formatId),
                         (rs, n) -> new ReportFormatRow(
                                 (UUID) rs.getObject("id"),
                                 rs.getString("site_id"),
                                 rs.getString("line_id"),
-                                (UUID) rs.getObject("area_id"),
                                 rs.getString("report_scope")))
                 .stream()
                 .findFirst();
@@ -210,8 +207,7 @@ public class ReportJdbcRepository {
         return queryVersion("format_id = :fid AND status = 'PUBLISHED'", Map.of("fid", formatId));
     }
 
-    public Optional<ReportVersionRow> findPublishedForScope(
-            String siteId, String lineId, UUID areaId, String reportScope) {
+    public Optional<ReportVersionRow> findPublishedForScope(String siteId, String lineId, String reportScope) {
         List<ReportVersionRow> rows = jdbc.query(
                 """
                 SELECT v.id, v.format_id, v.version_number, v.status, v.draft_revision, v.rev_no, v.doc_no,
@@ -219,13 +215,12 @@ public class ReportJdbcRepository {
                        v.created_by, v.created_at, v.published_by, v.published_at
                   FROM report_format_version v
                   JOIN report_format f ON f.id = v.format_id
-                 WHERE f.site_id = :siteId AND f.line_id = :lineId AND f.area_id = :areaId
+                 WHERE f.site_id = :siteId AND f.line_id = :lineId
                    AND f.report_scope = :scope AND v.status = 'PUBLISHED'
                 """,
                 new MapSqlParameterSource()
                         .addValue("siteId", siteId)
                         .addValue("lineId", lineId)
-                        .addValue("areaId", areaId)
                         .addValue("scope", reportScope),
                 (rs, n) -> mapVersion(rs));
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
@@ -327,19 +322,18 @@ public class ReportJdbcRepository {
         jdbc.update("DELETE FROM report_format WHERE site_id = :siteId", Map.of("siteId", siteId));
     }
 
-    public List<ReportVersionSummaryRow> listVersions(String siteId, String lineId, UUID areaId) {
+    public List<ReportVersionSummaryRow> listVersions(String siteId, String lineId) {
         return jdbc.query(
                 """
                 SELECT f.id AS format_id, f.report_scope, v.id AS version_id, v.status, v.rev_no, v.version_number
                   FROM report_format f
                   JOIN report_format_version v ON v.format_id = f.id
-                 WHERE f.site_id = :siteId AND f.line_id = :lineId AND f.area_id = :areaId
+                 WHERE f.site_id = :siteId AND f.line_id = :lineId
                  ORDER BY f.report_scope, v.version_number DESC
                 """,
                 new MapSqlParameterSource()
                         .addValue("siteId", siteId)
-                        .addValue("lineId", lineId)
-                        .addValue("areaId", areaId),
+                        .addValue("lineId", lineId),
                 (rs, n) -> new ReportVersionSummaryRow(
                         (UUID) rs.getObject("format_id"),
                         (UUID) rs.getObject("version_id"),
@@ -410,7 +404,7 @@ public class ReportJdbcRepository {
             String updatedBy,
             Instant updatedAt) {}
 
-    public record ReportFormatRow(UUID id, String siteId, String lineId, UUID areaId, String reportScope) {}
+    public record ReportFormatRow(UUID id, String siteId, String lineId, String reportScope) {}
 
     public record ReportVersionRow(
             UUID id,

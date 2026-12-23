@@ -39,7 +39,7 @@ export function LogbookMonitorEquipmentCard({
           <h3 className="text-sm font-semibold font-display tracking-wide">{equipment.businessId}</h3>
           <p className="text-xs text-muted-foreground">
             {equipment.lineId}
-            {equipment.areaName ? ` · ${equipment.areaName}` : ""}
+            {equipment.lineId ? ` · ${equipment.lineId}` : ""}
           </p>
         </div>
       </header>

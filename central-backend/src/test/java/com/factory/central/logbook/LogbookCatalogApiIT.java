@@ -126,7 +126,7 @@ class LogbookCatalogApiIT {
     void setUp() throws Exception {
         jdbcTemplate.update("DELETE FROM logbook_parameter");
         jdbcTemplate.update("DELETE FROM logbook_equipment");
-        jdbcTemplate.update("DELETE FROM logbook_area");
+        
         adminCookie = AuthTestSupport.adminSession(springMvc);
         adminMvc = AuthTestSupport.secureMvc(webApplicationContext, adminCookie);
         AuthTestSupport.seedActor(

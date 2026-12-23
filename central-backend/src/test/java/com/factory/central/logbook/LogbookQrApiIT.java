@@ -117,7 +117,7 @@ class LogbookQrApiIT {
     void setUp() throws Exception {
         jdbcTemplate.update("DELETE FROM logbook_parameter");
         jdbcTemplate.update("DELETE FROM logbook_equipment");
-        jdbcTemplate.update("DELETE FROM logbook_area");
+        
 
         Cookie adminCookie = AuthTestSupport.adminSession(springMvc);
         adminMvc = AuthTestSupport.secureMvc(webApplicationContext, adminCookie);
@@ -167,23 +167,23 @@ class LogbookQrApiIT {
 
         MvcResult zipResult = adminMvc.perform(get("/api/logbook/admin/qr/batch")
                         .param("siteId", "INDORE")
-                        .param("area", "Boiler"))
+                        .param("lineId", "LINE-01"))
                 .andExpect(status().isOk())
                 .andReturn();
         List<ZipPngEntry> entries = readZipPngs(zipResult.getResponse().getContentAsByteArray());
-        assertThat(entries).hasSize(2);
+        assertThat(entries).hasSize(3);
         Set<String> businessIds = new HashSet<>();
         for (ZipPngEntry entry : entries) {
             businessIds.add(entry.decodedText());
             assertThat(entry.decodedText()).startsWith(PUBLIC_BASE + "/round/scan/");
             assertThat(entry.decodedText()).doesNotContain("EQ-PUN-1");
-            assertThat(entry.name()).startsWith("LINE-01/Boiler/");
+            assertThat(entry.name()).startsWith("LINE-01/EQ-IND-");
             assertThat(entry.name()).endsWith(".png");
-            assertThat(entry.name()).doesNotContain("Cooling");
         }
         assertThat(businessIds).contains(
                 PUBLIC_BASE + "/round/scan/" + equipmentQrToken("INDORE", "LINE-01", "EQ-IND-1"),
-                PUBLIC_BASE + "/round/scan/" + equipmentQrToken("INDORE", "LINE-01", "EQ-IND-2"));
+                PUBLIC_BASE + "/round/scan/" + equipmentQrToken("INDORE", "LINE-01", "EQ-IND-2"),
+                PUBLIC_BASE + "/round/scan/" + equipmentQrToken("INDORE", "LINE-01", "EQ-IND-3"));
 
         adminMvc.perform(get("/api/logbook/admin/qr/batch")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         adminMvc.perform(get("/api/logbook/admin/qr/batch").param("siteId", " "))
@@ -194,12 +194,6 @@ class LogbookQrApiIT {
         adminMvc.perform(get("/api/logbook/admin/qr/batch").param("siteId", "INDORE"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("QR_BATCH_LIMIT_EXCEEDED"));
-
-        adminMvc.perform(get("/api/logbook/admin/qr/batch")
-                        .param("siteId", "INDORE")
-                        .param("area", "NoSuchArea"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("QR_BATCH_EMPTY"));
 
         viewerMvc.perform(get("/api/logbook/admin/qr/" + indoreEquipId + ".png")).andExpect(status().isForbidden());
         operatorMvc.perform(get("/api/logbook/admin/qr/batch").param("siteId", "INDORE"))
@@ -212,9 +206,9 @@ class LogbookQrApiIT {
 
     private void seedMultiSiteCatalog() throws Exception {
         MockMultipartFile indore = CatalogXlsxTestSupport.multipart(List.of(
-                new String[] {"EQ-IND-1", "Boiler", "Steam pressure", "bar", "0", "20"},
-                new String[] {"EQ-IND-2", "Boiler", "Feed flow", "m3/h", "0", "100"},
-                new String[] {"EQ-IND-3", "Cooling", "Inlet temp", "C", "-5", "40"}));
+                new String[] {"EQ-IND-1", "Steam pressure", "bar", "0", "20"},
+                new String[] {"EQ-IND-2", "Feed flow", "m3/h", "0", "100"},
+                new String[] {"EQ-IND-3", "Inlet temp", "C", "-5", "40"}));
         adminMvc.perform(multipart("/api/logbook/admin/catalog/import")
                         .file(indore)
                         .param("siteId", "INDORE")
@@ -222,7 +216,7 @@ class LogbookQrApiIT {
                 .andExpect(status().isOk());
 
         MockMultipartFile pune = CatalogXlsxTestSupport.multipart(Collections.singletonList(
-                new String[] {"EQ-PUN-1", "Boiler", "Steam pressure", "bar", "0", "20"}));
+                new String[] {"EQ-PUN-1", "Steam pressure", "bar", "0", "20"}));
         adminMvc.perform(multipart("/api/logbook/admin/catalog/import")
                         .file(pune)
                         .param("siteId", "PUNE")
@@ -232,8 +226,8 @@ class LogbookQrApiIT {
 
     private void importExtraIndoreEquipment() throws Exception {
         MockMultipartFile extra = CatalogXlsxTestSupport.multipart(List.of(
-                new String[] {"EQ-IND-4", "Cooling", "Outlet temp", "C", "0", "50"},
-                new String[] {"EQ-IND-5", "Cooling", "Flow", "m3/h", "0", "10"}));
+                new String[] {"EQ-IND-4", "Outlet temp", "C", "0", "50"},
+                new String[] {"EQ-IND-5", "Flow", "m3/h", "0", "10"}));
         adminMvc.perform(multipart("/api/logbook/admin/catalog/import")
                         .file(extra)
                         .param("siteId", "INDORE")

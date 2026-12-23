@@ -138,9 +138,6 @@ export function LogbookExportConsole() {
         onCustomTo={setCustomTo}
         tab="all"
         onTab={() => {}}
-        area=""
-        areas={[]}
-        onArea={() => {}}
         search=""
         onSearch={() => {}}
         onRefresh={() => {}}

@@ -26,7 +26,6 @@ export function CreateFromActiveTagsWizard({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [equipmentId, setEquipmentId] = useState("");
   const [businessId, setBusinessId] = useState("");
-  const [areaName, setAreaName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -62,7 +61,6 @@ export function CreateFromActiveTagsWizard({
         lineId,
         equipmentId: equipmentId || undefined,
         equipmentBusinessId: businessId.trim() || undefined,
-        areaName: areaName.trim() || undefined,
         items: [...selected].map((tagId) => {
           const tag = tags.find((t) => t.tagId === tagId);
           return { tagId, parameterName: tag?.suggestedParameterName, unit: tag?.unit ?? undefined };
@@ -104,7 +102,6 @@ export function CreateFromActiveTagsWizard({
           ))}
         </select>
         <Input value={businessId} onChange={(e) => setBusinessId(e.target.value)} placeholder="Equipment business id" />
-        <Input value={areaName} onChange={(e) => setAreaName(e.target.value)} placeholder="Area (optional)" />
       </div>
       <ul className="mb-3 max-h-48 space-y-1 overflow-y-auto text-sm">
         {tags.map((tag) => (

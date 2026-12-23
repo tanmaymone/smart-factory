@@ -27,7 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class CatalogXlsxParser {
 
     private static final String[] REQUIRED_HEADERS =
-            {"equipment_id", "area", "parameter", "unit", "min_value", "max_value"};
+            {"equipment_id", "parameter", "unit", "min_value", "max_value"};
     private static final byte[] ZIP_MAGIC = new byte[] {(byte) 0x50, (byte) 0x4B};
 
     private final LogbookProperties properties;
@@ -177,12 +177,11 @@ public class CatalogXlsxParser {
                 continue;
             }
             String equipmentId = cellText(row, headerIndex.get("equipment_id"), formatter);
-            String area = cellText(row, headerIndex.get("area"), formatter);
             String parameter = cellText(row, headerIndex.get("parameter"), formatter);
             String unit = cellText(row, headerIndex.get("unit"), formatter);
             Double minValue = cellDouble(row, headerIndex.get("min_value"));
             Double maxValue = cellDouble(row, headerIndex.get("max_value"));
-            rows.add(new CatalogXlsxRow(i + 1, equipmentId, area, parameter, unit, minValue, maxValue));
+            rows.add(new CatalogXlsxRow(i + 1, equipmentId, parameter, unit, minValue, maxValue));
         }
         return rows;
     }
@@ -229,14 +228,10 @@ public class CatalogXlsxParser {
 
     private void validateAllRows(List<CatalogXlsxRow> rows) {
         List<LogbookErrorResponse.FieldErrorDetail> errors = new ArrayList<>();
-        Map<String, String> equipmentArea = new HashMap<>();
         for (CatalogXlsxRow row : rows) {
             int n = row.rowNumber();
             if (row.equipmentId() == null || row.equipmentId().isBlank()) {
                 errors.add(field(n, "equipment_id", "must not be blank"));
-            }
-            if (row.area() == null || row.area().isBlank()) {
-                errors.add(field(n, "area", "must not be blank"));
             }
             if (row.parameter() == null || row.parameter().isBlank()) {
                 errors.add(field(n, "parameter", "must not be blank"));
@@ -253,16 +248,6 @@ public class CatalogXlsxParser {
                     && Double.isFinite(row.maxValue())
                     && row.minValue() >= row.maxValue()) {
                 errors.add(field(n, "min_value", "min_value must be strictly less than max_value"));
-            }
-            if (row.equipmentId() != null
-                    && !row.equipmentId().isBlank()
-                    && row.area() != null
-                    && !row.area().isBlank()) {
-                String key = row.equipmentId().trim();
-                String prior = equipmentArea.putIfAbsent(key, row.area().trim());
-                if (prior != null && !prior.equals(row.area().trim())) {
-                    errors.add(field(n, "area", "equipment_id maps to conflicting area"));
-                }
             }
         }
         if (!errors.isEmpty()) {

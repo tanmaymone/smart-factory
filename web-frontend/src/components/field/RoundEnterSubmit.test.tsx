@@ -51,7 +51,6 @@ const equipment: EquipmentByQrResponse = {
   lineId: "LINE-01",
   siteName: "Indore",
   lineName: "Line 01",
-  areaName: null,
   businessId: "EQ-1",
   qrToken: "tok-abc",
   qrUrl: "https://sf.local/round/scan/tok-abc",

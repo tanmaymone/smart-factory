@@ -21,8 +21,7 @@ public final class CatalogXlsxTestSupport {
                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("Catalog");
             Row header = sheet.createRow(0);
-            String[] headers =
-                    {"equipment_id", "area", "parameter", "unit", "min_value", "max_value"};
+            String[] headers = {"equipment_id", "parameter", "unit", "min_value", "max_value"};
             for (int i = 0; i < headers.length; i++) {
                 header.createCell(i).setCellValue(headers[i]);
             }
