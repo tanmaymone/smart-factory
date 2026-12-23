@@ -77,8 +77,6 @@ class ConsoleBiometricTc4IT {
     registry.add("app.auth.public-base-url", () -> WEBAUTHN_ORIGIN);
     registry.add("app.auth.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
     registry.add("app.auth.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
-    registry.add("app.logbook.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
-    registry.add("app.logbook.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
     AuthTestSupport.registerBootstrapAdmin(registry);
     AuthTestSupport.registerBootstrapEdgeTokens(registry);
   }
@@ -116,35 +114,6 @@ class ConsoleBiometricTc4IT {
           com.factory.central.access.ActorRole.OPERATOR,
           OPERATOR_PASSWORD);
     }
-  }
-
-  @Test
-  void fieldVerifyEmitsSessionAndRoundStepUpCookies() throws Exception {
-    RegistrationPayload fieldCredential = enrollFieldWebAuthn();
-    MvcResult challenge = anonymousMvc
-        .perform(post("/api/logbook/field/auth/challenge")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"actorId\":\"" + OPERATOR_ID + "\"}"))
-        .andExpect(status().isOk())
-        .andReturn();
-    JsonNode challengeBody = objectMapper.readTree(challenge.getResponse().getContentAsString());
-    AssertionPayload assertion = WebAuthnAssertionTestSupport.buildGet(
-        fieldCredential,
-        challengeBody.get("challenge").asText(),
-        WEBAUTHN_ORIGIN,
-        WEBAUTHN_RP_ID,
-        1,
-        UvMode.REQUIRED,
-        false);
-    MvcResult verify = anonymousMvc
-        .perform(post("/api/logbook/field/auth/verify")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content(WebAuthnAssertionTestSupport.verifyRequestJson(
-                challengeBody.get("challengeId").asText(), assertion, null)))
-        .andExpect(status().isOk())
-        .andReturn();
-    assertThat(findCookie(verify, AuthTestSupport.SESSION_COOKIE)).isNotNull();
-    assertThat(findCookie(verify, "SF_ROUND_STEPUP")).isNotNull();
   }
 
   @Test
@@ -204,33 +173,6 @@ class ConsoleBiometricTc4IT {
     assertThat(auditLogRepository.findByCommandId(UUID.fromString(commandId)).orElseThrow().getRequestedBy())
         .isEqualTo(OPERATOR_ID);
     assertThat(auditLogRepository.count()).isEqualTo(before + 1);
-  }
-
-  private RegistrationPayload enrollFieldWebAuthn() throws Exception {
-    MvcResult tokenResult = adminMvc
-        .perform(post("/api/logbook/admin/actors/" + OPERATOR_ID + "/field-credentials/enrollment-token"))
-        .andExpect(status().isCreated())
-        .andReturn();
-    String enrollmentToken = objectMapper
-        .readTree(tokenResult.getResponse().getContentAsString())
-        .get("enrollmentToken")
-        .asText();
-    MvcResult options = anonymousMvc
-        .perform(post("/api/logbook/field/credentials/register/options")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"enrollmentToken\":\"" + enrollmentToken + "\"}"))
-        .andExpect(status().isOk())
-        .andReturn();
-    String challenge =
-        objectMapper.readTree(options.getResponse().getContentAsString()).get("challenge").asText();
-    RegistrationPayload payload = WebAuthnRegistrationTestSupport.cloneWithChallengeAndRpId(
-        challenge, WEBAUTHN_ORIGIN, WEBAUTHN_RP_ID, WebAuthnRegistrationTestSupport.UvMode.REQUIRED);
-    anonymousMvc
-        .perform(post("/api/logbook/field/credentials/register/verify")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content(WebAuthnRegistrationTestSupport.verifyRequestJson(enrollmentToken, "phone", payload)))
-        .andExpect(status().isCreated());
-    return payload;
   }
 
   private RegistrationPayload enrollConsoleWebAuthn() throws Exception {

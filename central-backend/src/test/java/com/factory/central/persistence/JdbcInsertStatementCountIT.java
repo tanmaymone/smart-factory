@@ -7,12 +7,6 @@ import com.factory.central.access.AuthTestSupport;
 import com.factory.central.command.CommandAuditJdbcRepository;
 import com.factory.central.command.CommandAuditLog;
 import com.factory.central.command.CommandStatus;
-import com.factory.central.logbook.domain.LogbookEquipment;
-import com.factory.central.logbook.domain.LogbookParameter;
-import com.factory.central.logbook.persistence.LogbookCorrectionJdbcRepository;
-import com.factory.central.logbook.persistence.LogbookEquipmentRepository;
-import com.factory.central.logbook.persistence.LogbookParameterRepository;
-import com.factory.central.logbook.persistence.LogbookReadingJdbcRepository;
 import com.factory.central.registry.Protocol;
 import com.factory.central.registry.Site;
 import com.factory.central.registry.SiteConfigRevisionService;
@@ -74,18 +68,6 @@ class JdbcInsertStatementCountIT {
     private CommandAuditJdbcRepository commandAuditJdbcRepository;
 
     @Autowired
-    private LogbookReadingJdbcRepository readingJdbcRepository;
-
-    @Autowired
-    private LogbookCorrectionJdbcRepository correctionJdbcRepository;
-
-    @Autowired
-    private LogbookEquipmentRepository equipmentRepository;
-
-    @Autowired
-    private LogbookParameterRepository parameterRepository;
-
-    @Autowired
     private SiteRepository siteRepository;
 
     @Autowired
@@ -124,76 +106,6 @@ class JdbcInsertStatementCountIT {
                 CommandStatus.VALIDATED_DISPATCHED,
                 null,
                 Instant.now()));
-        assertThat(counting.inserts()).isGreaterThanOrEqualTo(1);
-        assertThat(counting.selects()).isZero();
-    }
-
-    @Test
-    void logbookReadingInsert() {
-        UUID equipmentId = UUID.randomUUID();
-        UUID parameterId = UUID.randomUUID();
-        Instant now = Instant.now();
-        equipmentRepository.insert(new LogbookEquipment(
-                equipmentId, "INDORE", "LINE-01", "CNT-EQ-" + equipmentId, UUID.randomUUID(), now));
-        parameterRepository.insert(new LogbookParameter(parameterId, equipmentId, "P1", "C", 0d, 100d, now));
-        counting.reset();
-        boolean inserted = readingJdbcRepository.insertReading(
-                UUID.randomUUID(),
-                "INDORE",
-                "LINE-01",
-                equipmentId,
-                parameterId,
-                null,
-                null,
-                "12.5",
-                12.5d,
-                AuthTestSupport.ADMIN_ID,
-                now,
-                null,
-                null,
-                "idem-" + UUID.randomUUID());
-        assertThat(inserted).isTrue();
-        assertThat(counting.inserts()).isGreaterThanOrEqualTo(1);
-        assertThat(counting.selects()).isZero();
-    }
-
-    @Test
-    void logbookCorrectionInsert() {
-        UUID equipmentId = UUID.randomUUID();
-        UUID parameterId = UUID.randomUUID();
-        UUID readingId = UUID.randomUUID();
-        Instant now = Instant.now();
-        equipmentRepository.insert(new LogbookEquipment(
-                equipmentId, "INDORE", "LINE-01", "CNT-CORR-" + equipmentId, UUID.randomUUID(), now));
-        parameterRepository.insert(new LogbookParameter(parameterId, equipmentId, "P1", "C", 0d, 100d, now));
-        readingJdbcRepository.insertReading(
-                readingId,
-                "INDORE",
-                "LINE-01",
-                equipmentId,
-                parameterId,
-                null,
-                null,
-                "10",
-                10d,
-                AuthTestSupport.ADMIN_ID,
-                now,
-                null,
-                null,
-                "idem-corr-" + readingId);
-        counting.reset();
-        int rows = correctionJdbcRepository.insertRequest(
-                UUID.randomUUID(),
-                readingId,
-                "INDORE",
-                "LINE-01",
-                "UPDATE",
-                "11",
-                11d,
-                "count correction insert",
-                AuthTestSupport.ADMIN_ID,
-                now);
-        assertThat(rows).isEqualTo(1);
         assertThat(counting.inserts()).isGreaterThanOrEqualTo(1);
         assertThat(counting.selects()).isZero();
     }

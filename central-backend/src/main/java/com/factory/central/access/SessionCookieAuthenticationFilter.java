@@ -71,7 +71,7 @@ public class SessionCookieAuthenticationFilter extends OncePerRequestFilter {
         if (isConsoleAuthExempt(path) || "/api/auth/logout".equals(path)) {
             return true;
         }
-        return isLogbookFieldAuthExempt(path);
+        return false;
     }
 
     static boolean isConsoleAuthExempt(String path) {
@@ -82,13 +82,6 @@ public class SessionCookieAuthenticationFilter extends OncePerRequestFilter {
             return true;
         }
         return path.startsWith("/api/auth/enroll/");
-    }
-
-    static boolean isLogbookFieldAuthExempt(String path) {
-        return "/api/logbook/field/auth/challenge".equals(path)
-                || "/api/logbook/field/auth/verify".equals(path)
-                || "/api/logbook/field/credentials/register/options".equals(path)
-                || "/api/logbook/field/credentials/register/verify".equals(path);
     }
 
     private static String readCookie(HttpServletRequest request, String name) {

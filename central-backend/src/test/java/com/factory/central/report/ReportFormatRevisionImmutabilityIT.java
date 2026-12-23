@@ -62,7 +62,7 @@ class ReportFormatRevisionImmutabilityIT extends ReportRptTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                                {"siteId":"INDORE","lineId":"LINE-01","reportScope":"COMBINED"}
+                                {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY"}
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn();
@@ -80,7 +80,7 @@ class ReportFormatRevisionImmutabilityIT extends ReportRptTestSupport {
                                 {"expectedDraftRevision":1,"docNo":"LB-AREA-01","effectiveDate":"2026-12-01",
                                 "captionTemplate":"{areaName} — {reportScopeLabel}",
                                 "formatConfig":{"schemaVersion":1,"showLogo":true,"showPlantName":true,"showAreaName":true,
-                                "defaultReportScope":"COMBINED","defaultInterval":"AUTO","aggregationMode":"LAST_IN_BUCKET",
+                                "defaultReportScope":"REGISTERED_ONLY","defaultInterval":"AUTO","aggregationMode":"LAST_IN_BUCKET",
                                 "combinedLayout":"SECTIONS","page":{"orientation":"LANDSCAPE","paper":"A4"},
                                 "footerNote":"","columns":[]}}
                                 """))
@@ -103,7 +103,7 @@ class ReportFormatRevisionImmutabilityIT extends ReportRptTestSupport {
                                 {"expectedDraftRevision":2,"docNo":"LB-AREA-01","effectiveDate":"2026-12-01",
                                 "captionTemplate":"{areaName} — {reportScopeLabel}",
                                 "formatConfig":{"schemaVersion":1,"showLogo":true,"showPlantName":true,"showAreaName":true,
-                                "defaultReportScope":"COMBINED","defaultInterval":"AUTO","aggregationMode":"LAST_IN_BUCKET",
+                                "defaultReportScope":"REGISTERED_ONLY","defaultInterval":"AUTO","aggregationMode":"LAST_IN_BUCKET",
                                 "combinedLayout":"SECTIONS","page":{"orientation":"LANDSCAPE","paper":"A4"},
                                 "footerNote":"","columns":[]}}
                                 """))
@@ -121,7 +121,7 @@ class ReportFormatRevisionImmutabilityIT extends ReportRptTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                                {"siteId":"INDORE","lineId":"LINE-01","reportScope":"COMBINED"}
+                                {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY"}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("REPORT_DRAFT_EXISTS"));

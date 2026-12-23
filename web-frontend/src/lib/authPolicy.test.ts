@@ -1,18 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  canAdminLogbook,
-  canApproveLogbookCorrection,
+  canAdminReports,
   canApproveRecipes,
   canManageActors,
   canManageRegistry,
   canReadConsole,
-  canReadLogbook,
   canReadRecipes,
+  canReadReports,
   canRunOnboardingProbe,
   canWriteCommands,
-  canWriteLogbook,
   canWriteRecipes,
-  canRequestLogbookCorrection,
   canAdminShiftReports,
   canReadHmi,
   canReadShiftReports,
@@ -54,17 +51,11 @@ describe("SF-M42 auth policy", () => {
     expect(canApproveRecipes("SUPERVISOR")).toBe(false);
   });
 
-  it("SF-M54 gates logbook capabilities by role", () => {
-    expect(canReadLogbook("VIEWER")).toBe(true);
-    expect(canWriteLogbook("VIEWER")).toBe(false);
-    expect(canWriteLogbook("OPERATOR")).toBe(true);
-    expect(canAdminLogbook("SUPERVISOR")).toBe(false);
-    expect(canAdminLogbook("ONBOARDING_ADMIN")).toBe(true);
-    expect(canApproveLogbookCorrection("ONBOARDING_ADMIN")).toBe(true);
-    expect(canReadLogbook(null)).toBe(false);
-    expect(canRequestLogbookCorrection("OPERATOR")).toBe(true);
-    expect(canRequestLogbookCorrection("SUPERVISOR")).toBe(true);
-    expect(canRequestLogbookCorrection("VIEWER")).toBe(false);
+  it("SF-RPT gates area report read and admin", () => {
+    expect(canReadReports("VIEWER")).toBe(true);
+    expect(canReadReports(null)).toBe(false);
+    expect(canAdminReports("SUPERVISOR")).toBe(false);
+    expect(canAdminReports("ONBOARDING_ADMIN")).toBe(true);
   });
 
   it("SF-SR gates shift report read and admin", () => {

@@ -169,9 +169,14 @@ class ExportConcurrencyIT {
     void csvExportBusyReturns503JsonNot406() throws Exception {
         try (ExportPermit p1 = exportGate.acquireOrThrow();
                 ExportPermit p2 = exportGate.acquireOrThrow()) {
-            mockMvc.perform(get("/api/logbook/admin/readings/export")
-                            .param("siteId", "INDORE")
-                            .cookie(adminCookie))
+            mockMvc.perform(post("/api/report/area-reports/download")
+                            .cookie(adminCookie)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(
+                                    """
+                                    {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY",
+                                     "from":"2026-01-01T00:00:00Z","to":"2026-01-01T01:00:00Z","format":"CSV"}
+                                    """))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(content().contentTypeCompatibleWith("application/json"))
                     .andExpect(jsonPath("$.code").value("EXPORT_BUSY"))
@@ -262,14 +267,69 @@ class ExportConcurrencyIT {
 
     @Test
     void abortedStreamCloseReleasesPermitWithoutFullDownload() throws Exception {
+        seedPublishedRegisteredFormatIfAbsent();
         // Production export controllers have no async disconnect listener. The abort path is
         // ExportPermit.close() (try-with-resources). Closing before writeTo must return the slot.
         ExportPermit aborted = exportGate.acquireOrThrow();
         aborted.close();
-        mockMvc.perform(get("/api/logbook/admin/readings/export")
-                        .param("siteId", "INDORE")
-                        .cookie(adminCookie))
+        mockMvc.perform(post("/api/report/area-reports/download")
+                        .cookie(adminCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"siteId":"INDORE","lineId":"LINE-01","reportScope":"REGISTERED_ONLY",
+                                 "from":"2026-01-01T00:00:00Z","to":"2026-01-01T01:00:00Z","format":"CSV"}
+                                """))
                 .andExpect(status().isOk());
+    }
+
+    private void seedPublishedRegisteredFormatIfAbsent() {
+        Integer published =
+                jdbcTemplate.queryForObject(
+                        """
+                        SELECT COUNT(*) FROM report_format_version v
+                          JOIN report_format f ON f.id = v.format_id
+                         WHERE f.site_id = 'INDORE' AND f.line_id = 'LINE-01'
+                           AND f.report_scope = 'REGISTERED_ONLY' AND v.status = 'PUBLISHED'
+                        """,
+                        Integer.class);
+        if (published != null && published > 0) {
+            return;
+        }
+        UUID formatId = UUID.randomUUID();
+        jdbcTemplate.update(
+                """
+                INSERT INTO report_format (id, site_id, line_id, report_scope)
+                VALUES (?, 'INDORE', 'LINE-01', 'REGISTERED_ONLY')
+                ON CONFLICT (site_id, line_id, report_scope) DO NOTHING
+                """,
+                formatId);
+        UUID lockedFormatId =
+                jdbcTemplate.queryForObject(
+                        """
+                        SELECT id FROM report_format
+                         WHERE site_id = 'INDORE' AND line_id = 'LINE-01' AND report_scope = 'REGISTERED_ONLY'
+                        """,
+                        UUID.class);
+        String config =
+                """
+                {"schemaVersion":1,"showLogo":false,"showPlantName":true,"showAreaName":true,
+                 "defaultReportScope":"REGISTERED_ONLY","defaultInterval":"AUTO","aggregationMode":"LAST_IN_BUCKET",
+                 "combinedLayout":"SECTIONS","page":{"orientation":"LANDSCAPE","paper":"A4"},
+                 "footerNote":"","columns":[]}
+                """;
+        jdbcTemplate.update(
+                """
+                INSERT INTO report_format_version (
+                  id, format_id, version_number, status, draft_revision, rev_no, doc_no, effective_date,
+                  caption_template, format_config_jsonb, config_hash, created_by, published_by, published_at)
+                VALUES (?, ?, 1, 'PUBLISHED', 1, 1, 'EXP-01', DATE '2026-01-01', '{areaName} — {reportScopeLabel}',
+                  ?::jsonb, ?, 'admin@factory.com', 'admin@factory.com', now())
+                """,
+                UUID.randomUUID(),
+                lockedFormatId,
+                config,
+                "0".repeat(64));
     }
 
     @Test

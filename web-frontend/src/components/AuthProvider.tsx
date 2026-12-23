@@ -12,7 +12,6 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { fetchCurrentUser, logoutSession, sanitizeNextPath } from "@/lib/authApi";
-import { isFieldRoundPath, isFieldSignInPath } from "@/lib/fieldAuthPaths";
 import type { AuthUser } from "@/lib/types";
 
 type AuthState =
@@ -37,7 +36,7 @@ export function useAuth(): AuthContextValue {
 }
 
 function isAuthBypassPath(pathname: string): boolean {
-  return pathname === "/login" || isFieldSignInPath(pathname);
+  return pathname === "/login";
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -177,15 +176,8 @@ function AuthSearchParamsEffects({
       }
       return;
     }
-    if (isFieldSignInPath(pathname)) {
-      return;
-    }
     if (state.status === "anonymous") {
       const next = encodeURIComponent(`${pathname}?${searchParams.toString()}`);
-      if (isFieldRoundPath(pathname)) {
-        router.replace(`/round/sign-in?next=${next}`);
-        return;
-      }
       router.replace(`/login?next=${next}`);
     }
   }, [state.status, pathname, router, searchParams]);

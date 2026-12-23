@@ -199,18 +199,6 @@ export function registryImportScopeDescription(
   return `Paste JSON or CSV for ${entityWordLower(labels.siteLabel)} ${siteId} / ${entityWordLower(labels.lineLabel)} ${lineId}. Rows default to DRAFT via batch upsert. Include endpointUrl per row when not in the file.`;
 }
 
-export function logbookSelectedLineLabel(labels: ResolvedEntityLabels): string {
-  return `Selected ${entityWordLower(labels.lineLabel)}`;
-}
-
-export function logbookAllLinesInSiteLabel(labels: ResolvedEntityLabels): string {
-  return `All ${entityLabelPlural(labels.lineLabel)} in ${entityWordLower(labels.siteLabel)}`;
-}
-
-export function logbookSelectSiteBeforeZip(labels: ResolvedEntityLabels): string {
-  return `Select a ${entityWordLower(labels.siteLabel)} before downloading batch ZIP.`;
-}
-
 export function lineProcessProfileEmptyHint(labels: ResolvedEntityLabels): string {
   return `Not configured yet — define process context for this ${entityWordLower(labels.lineLabel)}.`;
 }
@@ -225,20 +213,4 @@ export function toggleLinePolicyLabel(labels: ResolvedEntityLabels): string {
 
 export function saveLineProcessProfileLabel(labels: ResolvedEntityLabels): string {
   return `Save ${entityWordLower(labels.lineLabel)} process profile`;
-}
-
-export function logbookSiteScopedLabel(labels: ResolvedEntityLabels): string {
-  return `${labels.siteLabel} scoped`;
-}
-
-export function logbookAllSitesLabel(labels: ResolvedEntityLabels): string {
-  return `All ${entityLabelPlural(labels.siteLabel)}`;
-}
-
-export function logbookSelectedSiteOnlyLabel(labels: ResolvedEntityLabels): string {
-  return `Selected ${entityWordLower(labels.siteLabel)} only`;
-}
-
-export function logbookQrBatchHint(labels: ResolvedEntityLabels): string {
-  return `Batch ZIPs group PNGs by ${entityWordLower(labels.lineLabel)} and area. Pick an area to download only that pack.`;
 }

@@ -14,7 +14,7 @@ import {
   type BiometricCredentialsResponse,
   type EnrollmentTokenSummary,
 } from "@/lib/biometricApi";
-import type { AccessActorResponse } from "@/lib/logbookTypes";
+import type { AccessActorResponse } from "@/lib/accessApi";
 
 type TargetDefault = "CONSOLE" | "FIELD";
 

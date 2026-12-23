@@ -100,10 +100,6 @@ public final class AccessRoute {
         if (shiftReport.isPresent()) {
             return Optional.of(new AccessRouteMatch(shiftReport.get(), Optional.empty()));
         }
-        Optional<AccessAction> logbook = classifyLogbook(normalizedPath, normalizedMethod);
-        if (logbook.isPresent()) {
-            return Optional.of(new AccessRouteMatch(logbook.get(), Optional.empty()));
-        }
         Optional<AccessAction> recipe = classifyRecipe(normalizedPath, normalizedMethod);
         if (recipe.isPresent()) {
             return Optional.of(new AccessRouteMatch(recipe.get(), Optional.empty()));
@@ -191,111 +187,6 @@ public final class AccessRoute {
             return Optional.of(AccessAction.SHIFT_REPORT_READ);
         }
         return Optional.of(AccessAction.SHIFT_REPORT_ADMIN);
-    }
-
-    static Optional<AccessAction> classifyLogbook(String path, String method) {
-        if ("POST".equals(method)) {
-            if ("/api/logbook/field/auth/challenge".equals(path)
-                    || "/api/logbook/field/auth/verify".equals(path)
-                    || "/api/logbook/field/credentials/register/options".equals(path)
-                    || "/api/logbook/field/credentials/register/verify".equals(path)) {
-                return Optional.of(AccessAction.OPEN);
-            }
-            if ("/api/logbook/readings".equals(path)) {
-                return Optional.of(AccessAction.LOGBOOK_WRITE);
-            }
-            if ("/api/logbook/correction-requests".equals(path)) {
-                return Optional.of(AccessAction.LOGBOOK_CORRECTION_REQUEST);
-            }
-        }
-        Optional<AccessAction> evidence = classifyReadingEvidence(path, method);
-        if (evidence.isPresent()) {
-            return evidence;
-        }
-        if ("/api/logbook/readings/history".equals(path) && ("GET".equals(method) || "HEAD".equals(method))) {
-            return Optional.of(AccessAction.LOGBOOK_READ);
-        }
-        if ("/api/logbook/readings/series".equals(path) && ("GET".equals(method) || "HEAD".equals(method))) {
-            return Optional.of(AccessAction.LOGBOOK_READ);
-        }
-        if ("/api/logbook/monitor".equals(path) && ("GET".equals(method) || "HEAD".equals(method))) {
-            return Optional.of(AccessAction.LOGBOOK_READ);
-        }
-        if (startsWith(path, "/api/logbook/monitor/")
-                && ("GET".equals(method) || "HEAD".equals(method))) {
-            return Optional.of(AccessAction.LOGBOOK_READ);
-        }
-        if ("/api/logbook/shift-timeline".equals(path) && ("GET".equals(method) || "HEAD".equals(method))) {
-            return Optional.of(AccessAction.LOGBOOK_READ);
-        }
-        Optional<AccessAction> byQr = classifyEquipmentByQr(path, method);
-        if (byQr.isPresent()) {
-            return byQr;
-        }
-        Optional<AccessAction> adminCorrection = classifyAdminCorrectionRequests(path, method);
-        if (adminCorrection.isPresent()) {
-            return adminCorrection;
-        }
-        if ("/api/logbook/admin".equals(path) || startsWith(path, "/api/logbook/admin/")) {
-            return Optional.of(AccessAction.LOGBOOK_ADMIN);
-        }
-        return Optional.empty();
-    }
-
-    static Optional<AccessAction> classifyAdminCorrectionRequests(String path, String method) {
-        final String prefix = "/api/logbook/admin/correction-requests";
-        if ("/api/logbook/admin/correction-requests".equals(path)
-                && ("GET".equals(method) || "HEAD".equals(method))) {
-            return Optional.of(AccessAction.LOGBOOK_CORRECTION_APPROVE);
-        }
-        if (!path.startsWith(prefix + "/")) {
-            return Optional.empty();
-        }
-        String rest = path.substring((prefix + "/").length());
-        if ("POST".equals(method) && rest.endsWith("/approve")) {
-            String middle = rest.substring(0, rest.length() - "/approve".length());
-            if (!middle.isEmpty() && !middle.contains("/")) {
-                return Optional.of(AccessAction.LOGBOOK_CORRECTION_APPROVE);
-            }
-        }
-        if ("POST".equals(method) && rest.endsWith("/reject")) {
-            String middle = rest.substring(0, rest.length() - "/reject".length());
-            if (!middle.isEmpty() && !middle.contains("/")) {
-                return Optional.of(AccessAction.LOGBOOK_CORRECTION_APPROVE);
-            }
-        }
-        return Optional.empty();
-    }
-
-    static Optional<AccessAction> classifyReadingEvidence(String path, String method) {
-        if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            return Optional.empty();
-        }
-        final String prefix = "/api/logbook/readings/";
-        final String suffix = "/evidence";
-        if (!path.startsWith(prefix) || !path.endsWith(suffix)) {
-            return Optional.empty();
-        }
-        String middle = path.substring(prefix.length(), path.length() - suffix.length());
-        if (middle.isEmpty() || middle.contains("/")) {
-            return Optional.empty();
-        }
-        return Optional.of(AccessAction.LOGBOOK_READ);
-    }
-
-    static Optional<AccessAction> classifyEquipmentByQr(String path, String method) {
-        if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            return Optional.empty();
-        }
-        final String prefix = "/api/logbook/equipment/by-qr/";
-        if (!path.startsWith(prefix)) {
-            return Optional.empty();
-        }
-        String token = path.substring(prefix.length());
-        if (token.isEmpty() || token.contains("/")) {
-            return Optional.empty();
-        }
-        return Optional.of(AccessAction.LOGBOOK_READ);
     }
 
     static Optional<String> extractEdgeConfigSiteId(String normalizedPath) {

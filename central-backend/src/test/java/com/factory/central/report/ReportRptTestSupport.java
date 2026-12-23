@@ -67,11 +67,6 @@ public abstract class ReportRptTestSupport extends RecipeM61TestSupport {
         return count == null ? 0 : count;
     }
 
-    public static long manualReadingCount(JdbcTemplate jdbc) {
-        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM logbook_reading", Long.class);
-        return count == null ? 0 : count;
-    }
-
     @SuppressWarnings("resource")
     public static GenericContainer<?> minio() {
         return new GenericContainer<>(
@@ -126,62 +121,4 @@ public abstract class ReportRptTestSupport extends RecipeM61TestSupport {
         }
     }
 
-    /** Clears fidelity-fixture logbook rows so each test method can recreate area Fidelity. */
-    public static void purgeFidelityLogbookFixture(JdbcTemplate jdbc, String siteId, String lineId) {
-        jdbc.execute(
-                (java.sql.Connection con) -> {
-                    boolean priorAutoCommit = con.getAutoCommit();
-                    con.setAutoCommit(false);
-                    try {
-                        try (var ps = con.prepareStatement(
-                                "SELECT set_config('stationshift.reading_correction', 'on', true)")) {
-                            ps.execute();
-                        }
-                        try (var st = con.createStatement()) {
-                            st.executeUpdate(
-                                    "DELETE FROM logbook_reading_correction WHERE reading_id IN "
-                                            + "(SELECT id FROM logbook_reading WHERE site_id = '"
-                                            + siteId
-                                            + "' AND line_id = '"
-                                            + lineId
-                                            + "')");
-                            st.executeUpdate(
-                                    "DELETE FROM logbook_correction_request WHERE reading_id IN "
-                                            + "(SELECT id FROM logbook_reading WHERE site_id = '"
-                                            + siteId
-                                            + "' AND line_id = '"
-                                            + lineId
-                                            + "')");
-                            st.executeUpdate(
-                                    "DELETE FROM logbook_reading WHERE site_id = '"
-                                            + siteId
-                                            + "' AND line_id = '"
-                                            + lineId
-                                            + "'");
-                        }
-                        con.commit();
-                    } catch (Exception ex) {
-                        con.rollback();
-                        throw ex;
-                    } finally {
-                        con.setAutoCommit(priorAutoCommit);
-                    }
-                    return null;
-                });
-        jdbc.update(
-                """
-                DELETE FROM logbook_parameter lp USING logbook_equipment e
-                 WHERE lp.equipment_id = e.id AND e.site_id = ? AND e.line_id = ? AND e.business_id = 'FID-EQ'
-                """,
-                siteId,
-                lineId);
-        jdbc.update(
-                "DELETE FROM logbook_equipment WHERE site_id = ? AND line_id = ? AND business_id = 'FID-EQ'",
-                siteId,
-                lineId);
-        jdbc.update(
-                "DELETE FROM telemetry_history WHERE site_id = ? AND line_id = ? AND tag_code = 'REACTOR_TEMP_C'",
-                siteId,
-                lineId);
-    }
 }

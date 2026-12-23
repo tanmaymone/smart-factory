@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { AuditEntryDetailDialog } from "@/components/audit/AuditEntryDetailDialog";
 import { AuditFilters } from "@/components/audit/AuditFilters";
 import { AuditLogTable } from "@/components/audit/AuditLogTable";
@@ -33,25 +32,9 @@ import { resolveEntityLabels } from "@/lib/entityLabels";
 import { consoleMountState } from "@/lib/catalogSelection";
 import { subscribeTelemetryStream } from "@/lib/telemetryStreamHub";
 import type { CommandAuditResponse } from "@/lib/types";
-import { useAuth } from "@/components/AuthProvider";
-import { canAdminLogbook } from "@/lib/authPolicy";
-import { LogbookAuditFeedPanel } from "@/components/logbook/LogbookAuditFeedPanel";
-import { cn } from "@/lib/utils";
-
 const PAGE_SIZE = 50;
 
-type AuditTab = "commands" | "logbook";
-
 export function AuditConsole() {
-  const router = useRouter();
-  const urlSearchParams = useSearchParams();
-  const { state } = useAuth();
-  const authReady = state.status !== "loading";
-  const role = state.status === "authenticated" ? state.user.role : null;
-  const showLogbookTab = authReady && canAdminLogbook(role);
-  const [tab, setTab] = useState<AuditTab>("commands");
-  const tabHydratedRef = useRef(false);
-  const [commandsRefetchNonce, setCommandsRefetchNonce] = useState(0);
   const {
     selection,
     catalog,
@@ -98,49 +81,6 @@ export function AuditConsole() {
     [tagCode, statusFilter, actor, datePreset, customFrom, customTo],
   );
 
-  useEffect(() => {
-    if (!authReady) return;
-    const requested = urlSearchParams.get("tab");
-    if (requested === "logbook" && showLogbookTab) {
-      setTab("logbook");
-    } else if (requested === "logbook" && !showLogbookTab) {
-      setTab("commands");
-    } else if (requested === "commands") {
-      setTab("commands");
-    }
-    tabHydratedRef.current = true;
-  }, [authReady, urlSearchParams, showLogbookTab]);
-
-  const syncTabInUrl = useCallback(
-    (next: AuditTab) => {
-      const params = new URLSearchParams(urlSearchParams.toString());
-      if (next === "logbook") {
-        params.set("tab", "logbook");
-      } else {
-        params.delete("tab");
-      }
-      const qs = params.toString();
-      router.replace(qs ? `/audit?${qs}` : "/audit", { scroll: false });
-    },
-    [router, urlSearchParams],
-  );
-
-  const selectTab = useCallback(
-    (next: AuditTab) => {
-      if (next === "logbook" && !showLogbookTab) {
-        return;
-      }
-      if (tab === "logbook" && next === "commands") {
-        setCommandsRefetchNonce((n) => n + 1);
-      }
-      setTab(next);
-      if (authReady && tabHydratedRef.current) {
-        syncTabInUrl(next);
-      }
-    },
-    [authReady, showLogbookTab, syncTabInUrl, tab],
-  );
-
   const buildQuery = (pageIndex: number): AuditQuery => ({
     siteId: selection.siteId,
     lineId: selection.lineId,
@@ -155,7 +95,7 @@ export function AuditConsole() {
   });
 
   useEffect(() => {
-    if (tab !== "commands" || catalogLoading || catalogError || !hasValidLineSelection) return;
+    if (catalogLoading || catalogError || !hasValidLineSelection) return;
     const query = buildQuery(page);
     const controller = new AbortController();
     setLoading(true);
@@ -201,12 +141,10 @@ export function AuditConsole() {
     catalogLoading,
     catalogError,
     hasValidLineSelection,
-    tab,
-    commandsRefetchNonce,
   ]);
 
   useEffect(() => {
-    if (tab !== "commands" || catalogLoading || catalogError || !hasValidLineSelection) return;
+    if (catalogLoading || catalogError || !hasValidLineSelection) return;
     return subscribeTelemetryStream({
       onCommand: (event) => {
         if (!isCommandStatus(event.status)) {
@@ -215,7 +153,7 @@ export function AuditConsole() {
         setRows((prev) => patchAuditRow(prev, event, statusFilter || null));
       },
     });
-  }, [selection.siteId, selection.lineId, statusFilter, catalogLoading, catalogError, hasValidLineSelection, tab]);
+  }, [selection.siteId, selection.lineId, statusFilter, catalogLoading, catalogError, hasValidLineSelection]);
 
   const applyFilters = (next: {
     tagCode?: string;
@@ -288,38 +226,10 @@ export function AuditConsole() {
         }}
       />
       <PageTitleWithInfo termId="audit.page.title">
-        <ConsolePageTitle aside={loading && tab === "commands" ? "Loading…" : undefined}>
+        <ConsolePageTitle aside={loading ? "Loading…" : undefined}>
           Command Audit Logbook
         </ConsolePageTitle>
       </PageTitleWithInfo>
-      {showLogbookTab ? (
-        <nav className="flex gap-2 border-b border-border pb-3">
-          <button
-            type="button"
-            className={cn(
-              "rounded-md border px-3 py-1.5 text-sm font-medium",
-              tab === "commands"
-                ? "border-border-emphasis bg-muted text-foreground"
-                : "border-transparent text-muted-foreground",
-            )}
-            onClick={() => selectTab("commands")}
-          >
-            Commands
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "rounded-md border px-3 py-1.5 text-sm font-medium",
-              tab === "logbook"
-                ? "border-border-emphasis bg-muted text-foreground"
-                : "border-transparent text-muted-foreground",
-            )}
-            onClick={() => selectTab("logbook")}
-          >
-            Round logbook
-          </button>
-        </nav>
-      ) : null}
       <CatalogNotice
         catalogLoading={catalogLoading}
         catalogError={catalogError}
@@ -328,14 +238,7 @@ export function AuditConsole() {
         entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
-      {tab === "logbook" && showLogbookTab && authReady ? (
-        <LogbookAuditFeedPanel
-          siteId={selection.siteId}
-          lineId={selection.lineId}
-          enabled={consoleMountState({ catalogLoading, catalogError, hasValidLineSelection }) === "body"}
-        />
-      ) : null}
-      {tab === "commands" && consoleMountState({ catalogLoading, catalogError, hasValidLineSelection }) === "body" ? (
+      {consoleMountState({ catalogLoading, catalogError, hasValidLineSelection }) === "body" ? (
       <>
       <AuditFilters
         tagCode={tagCode}

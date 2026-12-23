@@ -4,7 +4,6 @@ import com.factory.central.report.persistence.ReportJdbcRepository.ReportVersion
 import com.factory.central.report.service.ReportWindowNormalizer.NormalizedWindow;
 import com.factory.central.report.web.dto.ReportWebDtos.AggregationMode;
 import com.factory.central.report.web.dto.ReportWebDtos.AreaReportRequest;
-import com.factory.central.report.web.dto.ReportWebDtos.CombinedLayout;
 import com.factory.central.report.web.dto.ReportWebDtos.FormatConfig;
 import com.factory.central.report.web.dto.ReportWebDtos.ReportScope;
 import com.factory.central.report.web.dto.ReportWebDtos.ReportWarning;
@@ -23,6 +22,7 @@ public record ReportContext(
         int bucketCount,
         int registeredColumns,
         List<ReportWarning> warnings,
+        ReportScope reportScope,
         AreaReportRequest request) {
 
     public String areaName() {
@@ -52,19 +52,15 @@ public record ReportContext(
     public String caption() {
         return version.captionTemplate()
                 .replace("{areaName}", lineDisplayName)
-                .replace("{reportScopeLabel}", scopeLabel(request.reportScope()));
+                .replace("{reportScopeLabel}", scopeLabel(reportScope));
     }
 
     public AggregationMode aggregationMode() {
         return request.aggregationMode() != null ? request.aggregationMode() : formatConfig.aggregationMode();
     }
 
-    public CombinedLayout combinedLayout() {
-        return formatConfig.combinedLayout();
-    }
-
     public boolean scopeIncludesManual() {
-        return request.reportScope() == ReportScope.MANUAL_ONLY || request.reportScope() == ReportScope.COMBINED;
+        return false;
     }
 
     private static String scopeLabel(ReportScope scope) {

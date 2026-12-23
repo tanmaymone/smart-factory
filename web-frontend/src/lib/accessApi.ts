@@ -1,5 +1,11 @@
-import type { AccessActorResponse } from "@/lib/logbookTypes";
 import type { ActorRole } from "@/lib/types";
+
+export type AccessActorResponse = {
+  actorId: string;
+  displayName: string;
+  role: ActorRole;
+  enabled: boolean;
+};
 
 const fetchInit: RequestInit = { credentials: "same-origin", cache: "no-store" };
 

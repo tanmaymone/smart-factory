@@ -11,8 +11,6 @@ import com.factory.central.command.CommandErrorCode;
 import com.factory.central.command.CommandExceptionHandler;
 import com.factory.central.ingestion.IngestionErrorCode;
 import com.factory.central.ingestion.IngestionExceptionHandler;
-import com.factory.central.logbook.domain.LogbookErrorCode;
-import com.factory.central.logbook.web.LogbookExceptionHandler;
 import com.factory.central.registry.Protocol;
 import com.factory.central.registry.RegistryErrorCode;
 import com.factory.central.registry.RegistryExceptionHandler;
@@ -104,9 +102,6 @@ class SqlStateParityIT {
     private RegistryExceptionHandler registryExceptionHandler;
 
     @Autowired
-    private LogbookExceptionHandler logbookExceptionHandler;
-
-    @Autowired
     private IngestionExceptionHandler ingestionExceptionHandler;
 
     @Autowired
@@ -147,33 +142,6 @@ class SqlStateParityIT {
     }
 
     @Test
-    void checkViolationMapsToParameterBoundsInvalid() {
-        UUID equipmentId = UUID.randomUUID();
-        jdbc.update(
-                """
-                INSERT INTO logbook_equipment (
-                    id, site_id, line_id, business_id, qr_token, active, created_at, updated_at)
-                VALUES (?, 'INDORE', 'LINE-01', ?, ?, true, now(), now())
-                """,
-                equipmentId,
-                "EQ-" + equipmentId,
-                UUID.randomUUID());
-        DataAccessException ex = catchSql(() -> jdbc.update(
-                """
-                INSERT INTO logbook_parameter (
-                    id, equipment_id, name, min_value, max_value, active, created_at, updated_at)
-                VALUES (?, ?, 'BOUNDS', 10, 1, true, now(), now())
-                """,
-                UUID.randomUUID(),
-                equipmentId));
-        ResponseEntity<?> response = logbookExceptionHandler.handleDataAccess(
-                ex, new MockHttpServletRequest(), new MockHttpServletResponse());
-        assertThat(response.getStatusCode().value()).isEqualTo(422);
-        assertThat(objectMapper.valueToTree(response.getBody()).path("code").asText())
-                .isEqualTo(LogbookErrorCode.PARAMETER_BOUNDS_INVALID);
-    }
-
-    @Test
     void commandAuditImmutabilityMapsToConflict() {
         UUID commandId = UUID.randomUUID();
         jdbc.update(
@@ -194,39 +162,6 @@ class SqlStateParityIT {
         assertThat(body.path("commandId").isNull()).isTrue();
         assertThat(body.path("message").asText()).isEqualTo("Command audit record is immutable");
         assertThat(body.toString()).doesNotContain("identity columns are immutable");
-    }
-
-    @Test
-    void logbookReadingImmutabilityWithoutGucKeepsMappedConflict() {
-        UUID equipmentId = UUID.randomUUID();
-        UUID readingId = UUID.randomUUID();
-        jdbc.update(
-                """
-                INSERT INTO logbook_equipment (
-                    id, site_id, line_id, business_id, qr_token, active, created_at, updated_at)
-                VALUES (?, 'INDORE', 'LINE-01', ?, ?, true, now(), now())
-                """,
-                equipmentId,
-                "EQ-" + equipmentId,
-                UUID.randomUUID());
-        jdbc.update(
-                """
-                INSERT INTO logbook_reading (
-                    id, site_id, line_id, equipment_id, adhoc_name, value_text, recorded_by, recorded_at, idempotency_key)
-                VALUES (?, 'INDORE', 'LINE-01', ?, 'parity', '1', 'admin', now(), ?)
-                """,
-                readingId,
-                equipmentId,
-                "idem-" + readingId);
-        DataAccessException ex = catchSql(
-                () -> jdbc.update("UPDATE logbook_reading SET value_text = 'tampered' WHERE id = ?", readingId));
-        ResponseEntity<?> response = logbookExceptionHandler.handleDataAccess(
-                ex, new MockHttpServletRequest(), new MockHttpServletResponse());
-        assertThat(response.getStatusCode().value()).isEqualTo(409);
-        assertThat(objectMapper.valueToTree(response.getBody()).path("code").asText())
-                .isEqualTo(LogbookErrorCode.VALIDATION_FAILED);
-        assertThat(objectMapper.valueToTree(response.getBody()).path("message").asText())
-                .doesNotContain("stationshift.reading_correction");
     }
 
     @Test
@@ -262,13 +197,6 @@ class SqlStateParityIT {
                 .isSameAs(timeout);
         assertThat(committed.getContentAsString()).isEqualTo("partial,csv\n");
         assertThat(committed.getContentAsString()).doesNotContain("QUERY_TIMEOUT");
-
-        MockHttpServletResponse logbookCommitted = new MockHttpServletResponse();
-        logbookCommitted.getOutputStream().write("partial,csv\n".getBytes(StandardCharsets.UTF_8));
-        logbookCommitted.flushBuffer();
-        assertThatThrownBy(() -> logbookExceptionHandler.handleDataAccess(timeout, request, logbookCommitted))
-                .isSameAs(timeout);
-        assertThat(logbookCommitted.getContentAsString()).doesNotContain("QUERY_TIMEOUT");
     }
 
     private DataAccessException queryTimeout() {

@@ -14,7 +14,6 @@ const draftSitePreview: RegistryDeletePreview = {
   tagCount: 2,
   activeEdgeTokenCount: 0,
   edgeOnline: false,
-  logbookReadingCount: 0,
   hmiScreenCount: 0,
   shiftReportScheduleCount: 0,
   recipeCount: 0,

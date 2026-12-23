@@ -219,7 +219,7 @@ export function ShiftScheduleForm() {
         <InfoDisclosure termId="shift.site-timezone" className="h-6 w-6" />
       </p>
       <p className="text-sm text-muted-foreground">
-        Report sections: telemetry, commands, logbook, and recipe executions (fixed).
+        Report sections: telemetry, commands, and recipe executions (fixed).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">

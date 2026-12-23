@@ -10,7 +10,6 @@ public record RegistryDeletePreviewResponse(
         int tagCount,
         int activeEdgeTokenCount,
         boolean edgeOnline,
-        long logbookReadingCount,
         long hmiScreenCount,
         long shiftReportScheduleCount,
         long recipeCount,

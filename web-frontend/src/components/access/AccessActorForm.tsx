@@ -6,7 +6,7 @@ import { LabelWithInfo } from "@/components/help/LabelWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { upsertActor, type AccessErrorResponse } from "@/lib/accessApi";
-import type { AccessActorResponse } from "@/lib/logbookTypes";
+import type { AccessActorResponse } from "@/lib/accessApi";
 import type { ActorRole } from "@/lib/types";
 
 const ROLES: ActorRole[] = ["VIEWER", "OPERATOR", "SUPERVISOR", "ONBOARDING_ADMIN"];

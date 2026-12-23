@@ -18,9 +18,9 @@ public final class ReportExportHeaders {
             writer.write("Eff. Date," + ctx.effectiveDate() + "\n");
         }
         writer.write("Plant," + esc(ctx.plantName()) + "\n");
-        writer.write("Logbook Caption," + esc(ctx.caption()) + "\n");
+        writer.write("Report Caption," + esc(ctx.caption()) + "\n");
         writer.write("Area," + esc(ctx.areaName()) + "\n");
-        writer.write("Scope," + ctx.request().reportScope().name() + "\n");
+        writer.write("Scope," + ctx.reportScope().name() + "\n");
         writer.write("From," + esc(INSTANT_FMT.format(ctx.window().from().atZone(zone))) + "\n");
         writer.write("To," + esc(INSTANT_FMT.format(ctx.window().to().atZone(zone))) + "\n");
         writer.write("Interval," + esc(ctx.resolvedInterval()) + "\n");

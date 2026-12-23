@@ -91,9 +91,8 @@ public class BiometricCredentialService {
         if (EnrollmentPurpose.FACE.name().equals(normalizedPurpose) && !loginPolicy.faceEnabled()) {
             throw faceUnavailable();
         }
-        if (EnrollmentTarget.FIELD.name().equals(normalizedTarget)
-                && EnrollmentPurpose.FACE.name().equals(normalizedPurpose)) {
-            throw validationFailed("FIELD face enrollment is not supported");
+        if (EnrollmentTarget.FIELD.name().equals(normalizedTarget)) {
+            throw validationFailed("FIELD enrollment is not supported");
         }
         ActorLookup.ActorSummary actor = requireActor(actorId);
         if (!actor.enabled()) {

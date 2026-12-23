@@ -66,8 +66,6 @@ class ConsoleBiometricLoginIT {
         registry.add("app.auth.public-base-url", () -> WEBAUTHN_ORIGIN);
         registry.add("app.auth.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
         registry.add("app.auth.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
-        registry.add("app.logbook.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
-        registry.add("app.logbook.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
         AuthTestSupport.registerBootstrapAdmin(registry);
     }
 

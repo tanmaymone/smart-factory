@@ -94,8 +94,10 @@ export function ShiftRunDetailDialog() {
             {run.snapshot ? (
               <p className="text-xs text-muted-foreground">
                 Telemetry tags: {run.snapshot.telemetry.tags.length} · Commands:{" "}
-                {run.snapshot.commands.total} · Logbook readings:{" "}
-                {run.snapshot.logbook.readingCount}
+                {run.snapshot.commands.total}
+                {run.snapshot.recipes.length > 0
+                  ? ` · Recipes: ${run.snapshot.recipes.length}`
+                  : ""}
               </p>
             ) : null}
           </div>

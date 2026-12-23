@@ -33,17 +33,6 @@ public class ReportPdfExporter {
             doc.add(new Paragraph("Plant: " + ctx.plantName(), font));
             doc.add(new Paragraph("Caption: " + ctx.caption(), font));
             doc.add(new Paragraph("Interval: " + ctx.resolvedInterval(), font));
-            for (var row : data.manualRows()) {
-                doc.add(new Paragraph(
-                        row.recordedAt()
-                                + " "
-                                + row.equipmentBusinessId()
-                                + " "
-                                + (row.parameterId() != null ? row.parameterName() : row.adhocName())
-                                + " "
-                                + row.valueText(),
-                        font));
-            }
             doc.add(new Paragraph("Page 1 of 1", font));
             doc.close();
         } catch (Exception ex) {

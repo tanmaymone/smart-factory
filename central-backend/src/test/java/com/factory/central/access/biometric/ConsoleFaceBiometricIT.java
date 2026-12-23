@@ -81,8 +81,6 @@ class ConsoleFaceBiometricIT {
     registry.add("app.auth.public-base-url", () -> WEBAUTHN_ORIGIN);
     registry.add("app.auth.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
     registry.add("app.auth.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
-    registry.add("app.logbook.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
-    registry.add("app.logbook.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
     registry.add("app.auth.face.verify-url", () -> "http://face-stub.test/match");
     registry.add("app.auth.biometric-object.endpoint", () -> "");
     AuthTestSupport.registerBootstrapAdmin(registry);

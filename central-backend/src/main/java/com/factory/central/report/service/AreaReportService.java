@@ -1,9 +1,7 @@
 package com.factory.central.report.service;
 
-import com.factory.central.logbook.read.AreaReportReadPort;
 import com.factory.central.registry.RegistryScopeLookup;
 import com.factory.central.registry.RegistryScopeLookup.LineScopeInfo;
-import com.factory.central.report.ReportProperties;
 import com.factory.central.report.domain.ReportErrorCode;
 import com.factory.central.report.domain.ReportException;
 import com.factory.central.report.export.ReportCsvExporter;
@@ -34,7 +32,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class AreaReportService {
 
-    private final AreaReportReadPort areaRead;
     private final ReportJdbcRepository repository;
     private final SiteBrandingService brandingService;
     private final ReportFormatJson formatJson;
@@ -42,13 +39,11 @@ public class AreaReportService {
     private final ReportIntervalResolver intervalResolver;
     private final ReportAssemblyService assemblyService;
     private final RegistryScopeLookup scopeLookup;
-    private final ReportProperties properties;
     private final ReportCsvExporter csvExporter;
     private final ReportXlsxExporter xlsxExporter;
     private final ReportPdfExporter pdfExporter;
 
     public AreaReportService(
-            AreaReportReadPort areaRead,
             ReportJdbcRepository repository,
             SiteBrandingService brandingService,
             ReportFormatJson formatJson,
@@ -56,11 +51,9 @@ public class AreaReportService {
             ReportIntervalResolver intervalResolver,
             ReportAssemblyService assemblyService,
             RegistryScopeLookup scopeLookup,
-            ReportProperties properties,
             ReportCsvExporter csvExporter,
             ReportXlsxExporter xlsxExporter,
             ReportPdfExporter pdfExporter) {
-        this.areaRead = areaRead;
         this.repository = repository;
         this.brandingService = brandingService;
         this.formatJson = formatJson;
@@ -68,7 +61,6 @@ public class AreaReportService {
         this.intervalResolver = intervalResolver;
         this.assemblyService = assemblyService;
         this.scopeLookup = scopeLookup;
-        this.properties = properties;
         this.csvExporter = csvExporter;
         this.xlsxExporter = xlsxExporter;
         this.pdfExporter = pdfExporter;
@@ -76,16 +68,7 @@ public class AreaReportService {
 
     public AreaReportPreviewResponse preview(AreaReportRequest request) {
         ReportContext ctx = resolveBaseContext(request);
-        int manualCount = 0;
-        if (ctx.scopeIncludesManual()) {
-            NormalizedWindow window = ctx.window();
-            manualCount = areaRead.countManualRows(
-                    request.siteId(), request.lineId(), window.from(), window.to(), properties.getManualRowCap() + 1);
-            if (manualCount > properties.getManualRowCap()) {
-                throw rowCap();
-            }
-        }
-        return toPreview(ctx, manualCount);
+        return toPreview(ctx);
     }
 
     public void download(AreaReportRequest request, OutputStream out) {
@@ -94,7 +77,7 @@ public class AreaReportService {
         }
         ReportContext base = resolveBaseContext(request);
         ResolvedInterval interval = intervalResolver.resolve(
-                request.reportScope(), request.interval(), base.formatConfig().defaultInterval(), base.window());
+                base.reportScope(), request.interval(), base.formatConfig().defaultInterval(), base.window());
         AssemblyResult assembled = assemblyService.assemble(request, base, interval, base.window());
         ReportExportData data = assembled.exportData();
         ZoneId zone = siteZone(request.siteId());
@@ -121,10 +104,10 @@ public class AreaReportService {
                     case XLSX -> "xlsx";
                     case CSV -> "csv";
                 };
-        return "area-report-" + slug + "-" + request.reportScope().name() + "-rev" + ctx.revNo() + "." + ext;
+        return "area-report-" + slug + "-" + ctx.reportScope().name() + "-rev" + ctx.revNo() + "." + ext;
     }
 
-    private AreaReportPreviewResponse toPreview(ReportContext ctx, int manualCount) {
+    private AreaReportPreviewResponse toPreview(ReportContext ctx) {
         return new AreaReportPreviewResponse(
                 ctx.docNo(),
                 ctx.revNo(),
@@ -135,36 +118,34 @@ public class AreaReportService {
                 ctx.caption(),
                 ctx.logoPresent(),
                 ctx.areaName(),
-                ctx.request().reportScope(),
+                ctx.reportScope(),
                 ctx.window().from(),
                 ctx.window().to(),
                 ctx.resolvedInterval(),
                 ctx.aggregationMode(),
-                ctx.combinedLayout(),
                 ctx.bucketCount(),
-                manualCount,
                 ctx.registeredColumns(),
                 ctx.warnings());
     }
 
     private ReportContext resolveBaseContext(AreaReportRequest request) {
+        ReportScope scope = ReportScopeParser.parseRequestedScope(request.reportScope());
         LineScopeInfo line = scopeLookup
                 .findLine(request.siteId(), request.lineId())
                 .orElseThrow(() -> new ReportException(
                         ReportErrorCode.LINE_NOT_FOUND, "Line not found", HttpStatus.NOT_FOUND));
         String lineDisplayName = displayLineName(line);
         NormalizedWindow window = windowNormalizer.normalize(request.from(), request.to());
-        ReportVersionRow version = resolveVersion(request);
+        ReportVersionRow version = resolveVersion(request, scope);
         FormatConfig formatConfig = formatJson.read(version.formatConfigJson());
         var branding = brandingService.get(request.siteId());
         List<ReportWarning> warnings = new ArrayList<>();
-        if (request.reportScope() != ReportScope.MANUAL_ONLY
-                && window.from().isBefore(Instant.now().minus(Duration.ofDays(90)))) {
+        if (window.from().isBefore(Instant.now().minus(Duration.ofDays(90)))) {
             warnings.add(new ReportWarning(
                     "TELEMETRY_BEYOND_RETENTION", "Registered tag data may be incomplete beyond 90-day retention"));
         }
-        ResolvedInterval interval = intervalResolver.resolve(
-                request.reportScope(), request.interval(), formatConfig.defaultInterval(), window);
+        ResolvedInterval interval =
+                intervalResolver.resolve(scope, request.interval(), formatConfig.defaultInterval(), window);
         return new ReportContext(
                 lineDisplayName,
                 window,
@@ -178,33 +159,34 @@ public class AreaReportService {
                         .filter(c -> c.source() == com.factory.central.report.web.dto.ReportWebDtos.ColumnSource.REGISTERED)
                         .count(),
                 warnings,
+                scope,
                 request);
     }
 
-    private ReportVersionRow resolveVersion(AreaReportRequest request) {
+    private ReportVersionRow resolveVersion(AreaReportRequest request, ReportScope scope) {
         if (request.formatVersionId() != null) {
             ReportVersionRow row = repository
                     .findVersionById(request.formatVersionId())
                     .orElseThrow(() -> new ReportException(
                             ReportErrorCode.VERSION_NOT_FOUND, "Version not found", HttpStatus.NOT_FOUND));
-            validateVersionScope(row, request);
+            validateVersionScope(row, request, scope);
             if (!"PUBLISHED".equals(row.status()) && !"ARCHIVED".equals(row.status())) {
                 throw new ReportException(ReportErrorCode.FORMAT_NOT_PUBLISHED, "Not published", HttpStatus.CONFLICT);
             }
             return row;
         }
         return repository
-                .findPublishedForScope(request.siteId(), request.lineId(), request.reportScope().name())
+                .findPublishedForScope(request.siteId(), request.lineId(), scope.name())
                 .orElseThrow(() -> new ReportException(
                         ReportErrorCode.FORMAT_NOT_PUBLISHED, "No published format", HttpStatus.CONFLICT));
     }
 
-    private void validateVersionScope(ReportVersionRow row, AreaReportRequest request) {
+    private void validateVersionScope(ReportVersionRow row, AreaReportRequest request, ReportScope scope) {
         Optional<ReportJdbcRepository.ReportFormatRow> format = repository.findFormat(row.formatId());
         if (format.isEmpty()
                 || !format.get().siteId().equals(request.siteId())
                 || !format.get().lineId().equals(request.lineId())
-                || !format.get().reportScope().equals(request.reportScope().name())) {
+                || !format.get().reportScope().equals(scope.name())) {
             throw new ReportException(ReportErrorCode.SCOPE_MISMATCH, "Format scope mismatch", HttpStatus.UNPROCESSABLE_ENTITY);
         }
     }
@@ -228,10 +210,5 @@ public class AreaReportService {
                     }
                 })
                 .orElse(ZoneId.of("UTC"));
-    }
-
-    static ReportException rowCap() {
-        return new ReportException(
-                ReportErrorCode.ROW_CAP_EXCEEDED, "Too many manual rows", HttpStatus.UNPROCESSABLE_ENTITY);
     }
 }

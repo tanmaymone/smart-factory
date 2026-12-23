@@ -31,7 +31,6 @@ export type RegistryDeletePreview = {
   tagCount: number;
   activeEdgeTokenCount: number;
   edgeOnline: boolean;
-  logbookReadingCount: number;
   hmiScreenCount: number;
   shiftReportScheduleCount: number;
   recipeCount: number;

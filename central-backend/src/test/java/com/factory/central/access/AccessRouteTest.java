@@ -40,43 +40,8 @@ class AccessRouteTest {
         assertThat(AccessRoute.classify("GET", "/api/onboarding/templates")).contains(AccessAction.AUTHENTICATED_READ);
         assertThat(AccessRoute.classify("GET", "/api/onboarding/checklist")).contains(AccessAction.AUTHENTICATED_READ);
 
-        assertThat(AccessRoute.classify("GET", "/api/logbook/equipment/by-qr/550e8400-e29b-41d4-a716-446655440000"))
-                .contains(AccessAction.LOGBOOK_READ);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/equipment")).contains(AccessAction.LOGBOOK_ADMIN);
-        assertThat(AccessRoute.classify("POST", "/api/logbook/field/credentials/register/options"))
-                .contains(AccessAction.OPEN);
-        assertThat(AccessRoute.classify("POST", "/api/logbook/field/auth/challenge")).contains(AccessAction.OPEN);
-        assertThat(AccessRoute.classify("POST", "/api/logbook/field/auth/verify")).contains(AccessAction.OPEN);
-        assertThat(AccessRoute.classify("POST", "/api/logbook/readings")).contains(AccessAction.LOGBOOK_WRITE);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/readings/history")).contains(AccessAction.LOGBOOK_READ);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/readings/series")).contains(AccessAction.LOGBOOK_READ);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/readings/550e8400-e29b-41d4-a716-446655440000/evidence"))
-                .contains(AccessAction.LOGBOOK_READ);
-        assertThat(AccessRoute.classify("HEAD", "/api/logbook/readings/550e8400-e29b-41d4-a716-446655440000/evidence"))
-                .contains(AccessAction.LOGBOOK_READ);
-        assertThat(AccessRoute.classify("POST", "/api/logbook/readings/550e8400-e29b-41d4-a716-446655440000/evidence"))
-                .isEmpty();
-        assertThat(AccessRoute.classify("GET", "/api/logbook/readings/history/extra/evidence")).isEmpty();
-        assertThat(AccessRoute.classify("GET", "/api/logbook/monitor/overview")).contains(AccessAction.LOGBOOK_READ);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/shift-timeline")).contains(AccessAction.LOGBOOK_READ);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/active-tags")).contains(AccessAction.LOGBOOK_ADMIN);
-        assertThat(AccessRoute.classify("POST", "/api/logbook/admin/parameters/from-active-tags"))
-                .contains(AccessAction.LOGBOOK_ADMIN);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/qr/550e8400-e29b-41d4-a716-446655440000.png"))
-                .contains(AccessAction.LOGBOOK_ADMIN);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/qr/batch")).contains(AccessAction.LOGBOOK_ADMIN);
-        assertThat(AccessRoute.classify("POST", "/api/logbook/correction-requests"))
-                .contains(AccessAction.LOGBOOK_CORRECTION_REQUEST);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/correction-requests"))
-                .contains(AccessAction.LOGBOOK_CORRECTION_APPROVE);
-        assertThat(AccessRoute.classify(
-                        "POST",
-                        "/api/logbook/admin/correction-requests/550e8400-e29b-41d4-a716-446655440000/approve"))
-                .contains(AccessAction.LOGBOOK_CORRECTION_APPROVE);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/assignments"))
-                .contains(AccessAction.LOGBOOK_ADMIN);
-        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/audit"))
-                .contains(AccessAction.LOGBOOK_ADMIN);
+        assertThat(AccessRoute.classify("GET", "/api/logbook/admin/equipment")).isEmpty();
+        assertThat(AccessRoute.classify("POST", "/api/logbook/readings")).isEmpty();
         assertThat(AccessRoute.classify("GET", "/api/recipes"))
                 .contains(AccessAction.RECIPE_READ);
         assertThat(AccessRoute.classify("PUT", "/api/recipes/550e8400-e29b-41d4-a716-446655440000/live"))

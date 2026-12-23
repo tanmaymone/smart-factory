@@ -18,15 +18,6 @@ public class ReportXlsxExporter {
             sheet.createRow(r++).createCell(0).setCellValue("Plant: " + nullToEmpty(ctx.plantName()));
             sheet.createRow(r++).createCell(0).setCellValue("Caption: " + ctx.caption());
             sheet.createRow(r++).createCell(0).setCellValue("Interval: " + ctx.resolvedInterval());
-            r++;
-            for (var row : data.manualRows()) {
-                var excelRow = sheet.createRow(r++);
-                excelRow.createCell(0).setCellValue(row.recordedAt().toString());
-                excelRow.createCell(1).setCellValue(row.equipmentBusinessId());
-                String param = row.parameterId() != null ? row.parameterName() : row.adhocName();
-                excelRow.createCell(2).setCellValue(param == null ? "" : param);
-                excelRow.createCell(3).setCellValue(row.valueText());
-            }
             wb.write(out);
             wb.dispose();
         } catch (Exception ex) {

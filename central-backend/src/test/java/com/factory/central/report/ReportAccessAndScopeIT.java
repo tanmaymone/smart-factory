@@ -90,9 +90,21 @@ class ReportAccessAndScopeIT extends ReportRptTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                                {"siteId":"INDORE","lineId":"LINE-UNKNOWN","reportScope":"MANUAL_ONLY"}
+                                {"siteId":"INDORE","lineId":"LINE-UNKNOWN","reportScope":"REGISTERED_ONLY"}
                                 """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("REPORT_LINE_NOT_FOUND"));
+    }
+
+    @Test
+    void legacyReportScopesRejectedOnFormatCreate() throws Exception {
+        adminMvc.perform(post("/api/report/formats")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"siteId":"INDORE","lineId":"LINE-01","reportScope":"COMBINED"}
+                                """))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("REPORT_SCOPE_MISMATCH"));
     }
 }

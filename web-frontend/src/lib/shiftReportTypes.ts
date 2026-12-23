@@ -92,34 +92,6 @@ export type CommandsSection = {
   failures: CommandFailure[];
 };
 
-export type ReadingItem = {
-  readingId: string;
-  parameterId: string;
-  adhoc: boolean;
-  name: string;
-  unit: string;
-  valueNumeric: number | null;
-  linkedTagCode: string | null;
-  discrepancy: boolean;
-  recordedAt: string;
-};
-
-export type CorrectionItem = {
-  correctionId: string;
-  action: string;
-  name: string;
-  correctedAt: string;
-};
-
-export type LogbookSection = {
-  readingCount: number;
-  adhocCount: number;
-  correctionCount: number;
-  discrepancyCount: number;
-  readings: ReadingItem[];
-  corrections: CorrectionItem[];
-};
-
 export type RecipeOutcomeCount = { outcome: string; count: number };
 
 export type RecipeSection = {
@@ -138,7 +110,6 @@ export type ShiftReportSnapshot = {
   generatedAt: string;
   telemetry: TelemetrySection;
   commands: CommandsSection;
-  logbook: LogbookSection;
   recipes: RecipeSection[];
 };
 

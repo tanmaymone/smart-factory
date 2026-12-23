@@ -53,9 +53,6 @@ class RegistryScopeDeleteServiceTest {
     @Mock
     private EdgeHealthCache edgeHealthCache;
 
-    @Mock
-    private LogbookRetentionGuard logbookRetentionGuard;
-
     private RegistryScopeDeleteService service;
 
     private static TransactionTemplate passthroughTemplate() {
@@ -80,7 +77,6 @@ class RegistryScopeDeleteServiceTest {
                 revisionService,
                 edgeHealthCache,
                 new StalenessProperties(),
-                logbookRetentionGuard,
                 passthroughTemplate(),
                 java.time.Clock.systemUTC());
     }
@@ -93,8 +89,6 @@ class RegistryScopeDeleteServiceTest {
         when(tagMappingRepository.countBySiteId("TEST")).thenReturn(2L);
         when(credentialRepository.countActiveBySiteId("TEST")).thenReturn(0L);
         when(edgeHealthCache.get("TEST")).thenReturn(Optional.empty());
-        when(logbookRetentionGuard.readingCount(eq("TEST"), isNull())).thenReturn(0L);
-
         RegistryDeletePreviewResponse preview = service.previewSite("TEST", false);
         assertThat(preview.blockers()).contains(RegistryErrorCode.REGISTRY_NOT_DRAFT);
     }
@@ -106,8 +100,6 @@ class RegistryScopeDeleteServiceTest {
         when(tagMappingRepository.countBySiteIdAndLineId("TEST", "LINE-A")).thenReturn(0L);
         when(credentialRepository.countActiveBySiteId("TEST")).thenReturn(0L);
         when(edgeHealthCache.get("TEST")).thenReturn(Optional.empty());
-        when(logbookRetentionGuard.readingCount("TEST", "LINE-A")).thenReturn(0L);
-
         assertThatThrownBy(() -> service.deleteLine(ActorContext.anonymous(), "TEST", "LINE-A"))
                 .isInstanceOf(RegistryException.class)
                 .extracting(ex -> ((RegistryException) ex).getCode())
@@ -125,7 +117,6 @@ class RegistryScopeDeleteServiceTest {
         when(tagMappingRepository.countBySiteId("INDORE")).thenReturn(1L);
         when(credentialRepository.countActiveBySiteId("INDORE")).thenReturn(0L);
         when(edgeHealthCache.get("INDORE")).thenReturn(Optional.empty());
-        when(logbookRetentionGuard.readingCount(eq("INDORE"), isNull())).thenReturn(0L);
         when(lineRepository.findBySiteId("INDORE")).thenReturn(List.of());
         when(credentialRepository.findBySiteIdOrderByCreatedAtDesc("INDORE")).thenReturn(List.of());
 
@@ -146,7 +137,6 @@ class RegistryScopeDeleteServiceTest {
                 revisionService,
                 edgeHealthCache,
                 new StalenessProperties(),
-                logbookRetentionGuard,
                 passthroughTemplate(),
                 Clock.fixed(now, ZoneOffset.UTC));
 
@@ -160,8 +150,6 @@ class RegistryScopeDeleteServiceTest {
         when(edgeHealthCache.get("INDORE"))
                 .thenReturn(Optional.of(new EdgeHealthState(
                         "INDORE", now, now, true, "UP", 1L, "OPC_UA", "opc.tcp://localhost", 0)));
-        when(logbookRetentionGuard.readingCount(eq("INDORE"), isNull())).thenReturn(0L);
-
         assertThatThrownBy(() -> service.clearDemoData(ActorContext.anonymous()))
                 .isInstanceOf(RegistryException.class)
                 .extracting(ex -> ((RegistryException) ex).getCode())
@@ -182,7 +170,6 @@ class RegistryScopeDeleteServiceTest {
                 revisionService,
                 edgeHealthCache,
                 new StalenessProperties(),
-                logbookRetentionGuard,
                 passthroughTemplate(),
                 Clock.fixed(now, ZoneOffset.UTC));
 
@@ -195,8 +182,6 @@ class RegistryScopeDeleteServiceTest {
         when(edgeHealthCache.get("INDORE"))
                 .thenReturn(Optional.of(new EdgeHealthState(
                         "INDORE", now, now, true, "UP", 1L, "OPC_UA", "opc.tcp://localhost", 0)));
-        when(logbookRetentionGuard.readingCount(eq("INDORE"), isNull())).thenReturn(0L);
-
         assertThatThrownBy(() -> service.clearDemoData(ActorContext.anonymous()))
                 .isInstanceOf(RegistryException.class)
                 .extracting(ex -> ((RegistryException) ex).getCode())

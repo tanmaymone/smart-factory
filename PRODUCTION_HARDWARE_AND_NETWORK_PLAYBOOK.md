@@ -41,7 +41,7 @@ MQTT is not HTTP — do not orange-proxy port **8883**.
 ### Environment (cloud / edge)
 
 - Cloud Caddy: `CADDY_SITE_ADDRESS=app.yourcompany.com`
-- `PUBLIC_BASE_URL`, `LOGBOOK_WEBAUTHN_RP_ID`, `LOGBOOK_WEBAUTHN_ALLOWED_ORIGINS` → same app origin (see `.env.example`)
+- `PUBLIC_BASE_URL`, `LOGBOOK_WEBAUTHN_RP_ID`, `LOGBOOK_WEBAUTHN_ALLOWED_ORIGINS` → same HTTPS app origin for **console** WebAuthn (env names are historical; see `.env.example`)
 - Edge: `CENTRAL_BASE_URL=https://app.yourcompany.com`, `MQTT_BROKER_URL=ssl://mqtt.yourcompany.com:8883`
 
 ### Hetzner firewall (cloud VM)

@@ -3,19 +3,16 @@ package com.factory.central.report.service;
 import com.factory.central.ingestion.read.QualityBucketRow;
 import com.factory.central.ingestion.read.TelemetryBucketAggregation;
 import com.factory.central.ingestion.read.TelemetryWindowReadPort;
-import com.factory.central.logbook.read.AreaReportReadPort;
-import com.factory.central.logbook.read.AreaReportReadPort.LinkedTagRef;
-import com.factory.central.logbook.read.AreaReportReadPort.ManualReadingRow;
+import com.factory.central.registry.ActiveTagLookup;
+import com.factory.central.registry.ActiveTagLookup.ActiveTagInfo;
 import com.factory.central.report.ReportProperties;
 import com.factory.central.report.export.ReportExportData;
-import com.factory.central.report.persistence.ReportJdbcRepository.ReportVersionRow;
 import com.factory.central.report.service.ReportIntervalResolver.ResolvedInterval;
 import com.factory.central.report.service.ReportWindowNormalizer.NormalizedWindow;
 import com.factory.central.report.web.dto.ReportWebDtos.AreaReportRequest;
 import com.factory.central.report.web.dto.ReportWebDtos.ColumnSource;
 import com.factory.central.report.web.dto.ReportWebDtos.FormatColumn;
 import com.factory.central.report.web.dto.ReportWebDtos.FormatConfig;
-import com.factory.central.report.web.dto.ReportWebDtos.ReportScope;
 import com.factory.central.report.web.dto.ReportWebDtos.ReportWarning;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -32,13 +29,13 @@ import org.springframework.stereotype.Service;
 @Service
 public class ReportAssemblyService {
 
-    private final AreaReportReadPort areaRead;
+    private final ActiveTagLookup activeTagLookup;
     private final TelemetryWindowReadPort telemetryRead;
     private final ReportProperties properties;
 
     public ReportAssemblyService(
-            AreaReportReadPort areaRead, TelemetryWindowReadPort telemetryRead, ReportProperties properties) {
-        this.areaRead = areaRead;
+            ActiveTagLookup activeTagLookup, TelemetryWindowReadPort telemetryRead, ReportProperties properties) {
+        this.activeTagLookup = activeTagLookup;
         this.telemetryRead = telemetryRead;
         this.properties = properties;
     }
@@ -49,10 +46,6 @@ public class ReportAssemblyService {
             ResolvedInterval interval,
             NormalizedWindow window) {
         List<ReportWarning> warnings = new ArrayList<>(baseContext.warnings());
-        List<ManualReadingRow> manualRows = List.of();
-        if (baseContext.scopeIncludesManual()) {
-            manualRows = loadManualBounded(request, window);
-        }
         FormatConfig config = baseContext.formatConfig();
         List<FormatColumn> registered = resolveRegisteredColumns(request, config, warnings);
         List<Instant> bucketStarts = List.of();
@@ -72,26 +65,24 @@ public class ReportAssemblyService {
                 interval.bucketCount(),
                 registered.size(),
                 warnings,
+                baseContext.reportScope(),
                 request);
-        return new AssemblyResult(new ReportExportData(ctx, manualRows, registered, bucketStarts, bucketsByTag), manualRows.size());
+        return new AssemblyResult(new ReportExportData(ctx, registered, bucketStarts, bucketsByTag), 0);
     }
 
     public record AssemblyResult(ReportExportData exportData, int manualRowCount) {}
 
     private List<FormatColumn> resolveRegisteredColumns(
             AreaReportRequest request, FormatConfig config, List<ReportWarning> warnings) {
-        if (request.reportScope() == ReportScope.MANUAL_ONLY) {
-            return List.of();
-        }
-        Map<String, LinkedTagRef> linked = areaRead.linkedTags(request.siteId(), request.lineId()).stream()
-                .collect(Collectors.toMap(LinkedTagRef::tagCode, t -> t, (a, b) -> a));
+        Map<String, ActiveTagInfo> active =
+                activeTagLookup.listActiveTags(request.siteId(), request.lineId()).stream()
+                        .collect(Collectors.toMap(ActiveTagInfo::tagCode, t -> t, (a, b) -> a));
         List<FormatColumn> out = new ArrayList<>();
         for (FormatColumn col : config.columns()) {
             if (col.source() != ColumnSource.REGISTERED || !col.visible()) {
                 continue;
             }
-            LinkedTagRef tag = linked.get(col.tagCode());
-            if (tag == null || !"ACTIVE".equals(tag.lifecycle())) {
+            if (!active.containsKey(col.tagCode())) {
                 warnings.add(new ReportWarning("INACTIVE_TAG_OMITTED", "Omitted inactive tag " + col.tagCode()));
                 continue;
             }
@@ -136,30 +127,5 @@ public class ReportAssemblyService {
             starts.add(from.plus(k * intervalMicros, ChronoUnit.MICROS));
         }
         return starts;
-    }
-
-    private List<ManualReadingRow> loadManualBounded(AreaReportRequest request, NormalizedWindow window) {
-        List<ManualReadingRow> all = new ArrayList<>();
-        Instant cursorAt = null;
-        java.util.UUID cursorId = null;
-        while (true) {
-            var page = areaRead.readManualPage(
-                    request.siteId(),
-                    request.lineId(),
-                    window.from(),
-                    window.to(),
-                    cursorAt,
-                    cursorId,
-                    500);
-            all.addAll(page.rows());
-            if (all.size() > properties.getManualRowCap()) {
-                throw AreaReportService.rowCap();
-            }
-            if (!page.hasMore()) {
-                return all;
-            }
-            cursorAt = page.nextCursorRecordedAt();
-            cursorId = page.nextCursorId();
-        }
     }
 }

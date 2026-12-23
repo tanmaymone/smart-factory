@@ -83,8 +83,6 @@ class ConsoleBiometricRegressionIT {
     registry.add("app.auth.public-base-url", () -> WEBAUTHN_ORIGIN);
     registry.add("app.auth.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
     registry.add("app.auth.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
-    registry.add("app.logbook.webauthn.rp-id", () -> WEBAUTHN_RP_ID);
-    registry.add("app.logbook.webauthn.allowed-origins", () -> WEBAUTHN_ORIGIN);
     registry.add("app.auth.face.verify-url", () -> "http://face-stub.test/match");
     registry.add("app.auth.biometric-object.endpoint", () -> "");
     AuthTestSupport.registerBootstrapAdmin(registry);
@@ -201,26 +199,13 @@ class ConsoleBiometricRegressionIT {
   }
 
   @Test
-  void legacyM5FieldEnrollmentTokenIssuesFieldWebAuthnUrl() throws Exception {
-    MvcResult tokenResult = adminMvc
-        .perform(post("/api/logbook/admin/actors/" + OPERATOR_ID + "/field-credentials/enrollment-token"))
-        .andExpect(status().isCreated())
-        .andReturn();
-    String enrollmentUrl = objectMapper
-        .readTree(tokenResult.getResponse().getContentAsString())
-        .get("enrollmentUrl")
-        .asText();
-    assertThat(enrollmentUrl).contains("/round/sign-in?enroll=");
-    String token = objectMapper
-        .readTree(tokenResult.getResponse().getContentAsString())
-        .get("enrollmentToken")
-        .asText();
-    anonymousMvc
-        .perform(post("/api/auth/enroll/inspect")
+  void fieldEnrollmentTargetRejected() throws Exception {
+    adminMvc
+        .perform(post("/api/access/actors/" + OPERATOR_ID + "/biometric/enrollment-tokens")
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"enrollmentToken\":\"" + token + "\"}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.purpose").value("WEBAUTHN"));
+            .content("{\"purpose\":\"WEBAUTHN\",\"target\":\"FIELD\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
   }
 
   @Test
@@ -415,11 +400,11 @@ class ConsoleBiometricRegressionIT {
         .perform(delete("/api/access/actors/" + OPERATOR_ID + "/biometric/face"))
         .andExpect(status().isNoContent());
 
-    long auditBefore = auditFieldCredentialCount();
+    long auditBefore = biometricCredentialAuditCount();
     adminMvc
         .perform(delete("/api/access/actors/" + OPERATOR_ID + "/biometric/credentials/" + credentialId))
         .andExpect(status().isNotFound());
-    assertThat(auditFieldCredentialCount()).isEqualTo(auditBefore);
+    assertThat(biometricCredentialAuditCount()).isEqualTo(auditBefore);
 
     anonymousMvc
         .perform(post("/api/auth/webauthn/challenge")
@@ -449,7 +434,7 @@ class ConsoleBiometricRegressionIT {
   }
 
   @Test
-  void revokeViaAccessApiAppendsLogbookAuditRow() throws Exception {
+  void revokeViaAccessApiAppendsBiometricCredentialAuditRow() throws Exception {
     enrollConsoleWebAuthn(OPERATOR_ID);
     JsonNode list = objectMapper.readTree(adminMvc
         .perform(
@@ -460,24 +445,19 @@ class ConsoleBiometricRegressionIT {
         .getResponse()
         .getContentAsString());
     UUID credentialId = UUID.fromString(list.get("webauthn").get(0).get("id").asText());
-    long before = auditFieldCredentialCount();
+    long before = biometricCredentialAuditCount();
     adminMvc
         .perform(delete("/api/access/actors/" + OPERATOR_ID + "/biometric/credentials/" + credentialId))
         .andExpect(status().isNoContent());
-    assertThat(auditFieldCredentialCount()).isEqualTo(before + 1);
-    String kind = jdbcTemplate.queryForObject(
-        "SELECT kind FROM logbook_audit_events ORDER BY occurred_at DESC, id DESC LIMIT 1",
-        String.class);
-    assertThat(kind).isEqualTo("field_credential");
+    assertThat(biometricCredentialAuditCount()).isEqualTo(before + 1);
     String action = jdbcTemplate.queryForObject(
-        "SELECT action FROM logbook_audit_events WHERE kind = 'field_credential' ORDER BY occurred_at DESC, id DESC LIMIT 1",
+        "SELECT action FROM biometric_credential_audit ORDER BY occurred_at DESC, id DESC LIMIT 1",
         String.class);
     assertThat(action).isEqualTo("CREDENTIAL_REVOKED");
   }
 
-  private long auditFieldCredentialCount() {
-    Long count = jdbcTemplate.queryForObject(
-        "SELECT COUNT(*) FROM logbook_audit_events WHERE kind = 'field_credential'", Long.class);
+  private long biometricCredentialAuditCount() {
+    Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM biometric_credential_audit", Long.class);
     return count == null ? 0 : count;
   }
 

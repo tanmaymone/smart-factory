@@ -104,6 +104,7 @@ public final class ShiftReportDtos {
     public record ShiftReportRunPageResponse(
             List<ShiftReportRunListItem> items, int page, int size, long totalElements, int totalPages) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record ShiftReportSnapshot(
             String siteId,
             String lineId,
@@ -113,7 +114,6 @@ public final class ShiftReportDtos {
             Instant generatedAt,
             TelemetrySection telemetry,
             CommandsSection commands,
-            LogbookSection logbook,
             List<RecipeSection> recipes) {}
 
     public record TelemetrySection(
@@ -142,28 +142,6 @@ public final class ShiftReportDtos {
             UUID proposalId,
             UUID aiSuggestionId,
             Instant createdAt) {}
-
-    public record LogbookSection(
-            int readingCount,
-            int adhocCount,
-            int correctionCount,
-            int discrepancyCount,
-            List<ReadingItem> readings,
-            List<CorrectionItem> corrections) {}
-
-    public record ReadingItem(
-            UUID readingId,
-            UUID parameterId,
-            boolean adhoc,
-            String name,
-            String unit,
-            Double valueNumeric,
-            String linkedTagCode,
-            boolean discrepancy,
-            Instant recordedAt) {}
-
-    public record CorrectionItem(
-            UUID correctionId, String action, String name, Instant correctedAt) {}
 
     public record RecipeSection(
             UUID recipeId, String recipeCode, boolean live, List<OutcomeCount> outcomes) {}

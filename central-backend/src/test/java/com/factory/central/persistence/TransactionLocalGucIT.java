@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.factory.central.hmi.persistence.HmiJdbcRepository;
-import com.factory.central.logbook.persistence.LogbookCorrectionJdbcRepository;
 import com.factory.central.report.persistence.ReportJdbcRepository;
 import com.factory.central.support.JdbcUrls;
 import com.factory.central.support.TimescaleImages;
@@ -50,9 +49,6 @@ class TransactionLocalGucIT {
     }
 
     @Autowired
-    private LogbookCorrectionJdbcRepository correctionJdbcRepository;
-
-    @Autowired
     private HmiJdbcRepository hmiJdbcRepository;
 
     @Autowired
@@ -82,23 +78,6 @@ class TransactionLocalGucIT {
     @Test
     void statementTimeoutClearedAfterRollback() throws Exception {
         assertStatementTimeoutCleared(false);
-    }
-
-    @Test
-    void readingCorrectionClearedAfterApproveCommit() {
-        transactionTemplate.executeWithoutResult(status -> correctionJdbcRepository.enableReadingCorrectionFlag());
-        assertSpringPoolSettingCleared("stationshift.reading_correction");
-        assertIsolatedPoolCleared("stationshift.reading_correction", true);
-    }
-
-    @Test
-    void readingCorrectionClearedAfterRollback() {
-        transactionTemplate.executeWithoutResult(status -> {
-            correctionJdbcRepository.enableReadingCorrectionFlag();
-            status.setRollbackOnly();
-        });
-        assertSpringPoolSettingCleared("stationshift.reading_correction");
-        assertIsolatedPoolCleared("stationshift.reading_correction", false);
     }
 
     @Test
@@ -137,9 +116,6 @@ class TransactionLocalGucIT {
 
     @Test
     void setConfigWithoutTransactionFailsClosed() {
-        assertThatThrownBy(correctionJdbcRepository::enableReadingCorrectionFlag)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("active transaction");
         assertThatThrownBy(hmiJdbcRepository::enableScopeDelete)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("active transaction");

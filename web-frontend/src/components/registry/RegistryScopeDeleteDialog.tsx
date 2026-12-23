@@ -93,7 +93,6 @@ export function RegistryScopeDeleteDialog({
             activeEdgeTokenCount:
               (indore?.activeEdgeTokenCount ?? 0) + (pune?.activeEdgeTokenCount ?? 0),
             edgeOnline: Boolean(indore?.edgeOnline || pune?.edgeOnline),
-            logbookReadingCount: 0,
             hmiScreenCount: (indore?.hmiScreenCount ?? 0) + (pune?.hmiScreenCount ?? 0),
             shiftReportScheduleCount:
               (indore?.shiftReportScheduleCount ?? 0) + (pune?.shiftReportScheduleCount ?? 0),
@@ -196,9 +195,6 @@ export function RegistryScopeDeleteDialog({
                 {preview.edgeOnline ? <li>{edgeOnlineForScopeMessage(entityLabels)}</li> : null}
                 {preview.blockers.includes("REGISTRY_NOT_DRAFT") ? (
                   <li>Lifecycle must be DRAFT for hard delete (or use Remove demo data for seed sites).</li>
-                ) : null}
-                {preview.blockers.includes("LOGBOOK_HISTORY_EXISTS") ? (
-                  <li>Logbook readings exist — archive instead.</li>
                 ) : null}
               </ul>
             ) : null}

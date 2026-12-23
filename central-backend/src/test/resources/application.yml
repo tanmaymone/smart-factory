@@ -13,11 +13,6 @@ app:
   history:
     max-concurrent: 4
     acquire-timeout-ms: 250
-  logbook:
-    evidence-review:
-      enabled: false
-      api-key:
-      model-id:
 
 # Spring Boot's test MetricsExportContextCustomizer disables metric exporters unless defaults
 # are re-enabled. Mirror prod loopback exposure (health,info,prometheus) here only — prod

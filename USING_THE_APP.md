@@ -1,6 +1,6 @@
 # Using the Smart Factory UI
 
-Quick guide after the stack is running. For install order, rejection demos, and registry cutover, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For the field round logbook walkthrough and phone HTTPS setup, see [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md). For recipe commissioning, shadow backtests, Batch AI, and `SF-M67` sign-off, see [RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md).
+Quick guide after the stack is running. For install order, rejection demos, and registry cutover, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For recipe commissioning, shadow backtests, Batch AI, and `SF-M67` sign-off, see [RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md).
 
 ## Docker laptop demo (`docker-compose.dev.yml`)
 
@@ -17,7 +17,6 @@ To run every automated suite and then build this stack, use `./scripts/dev.sh` f
 | What | URL |
 |------|-----|
 | **Console (via Caddy)** | **https://localhost** or **https://sf.local** after `Generate-DevTls.ps1` (port 80 redirects to HTTPS) |
-| **Field round (phone)** | **https://sf.local/round** (trust dev CA on device; see LOGBOOK_ROUND_PLAYBOOK.md) |
 | **Default demo scope** | https://localhost/?siteId=INDORE&lineId=LINE-01 |
 | **Edge diagnostics** (host only) | http://127.0.0.1:8081/ |
 
@@ -36,7 +35,9 @@ Dev compose seeds a bootstrap admin ([`docker-compose.dev.yml`](docker-compose.d
 | Actor ID | `admin@factory.local` |
 | Password | `admin-dev` |
 
-That role can use Registry, governed writes, Onboarding, and Audit. Unauthenticated navigation goes to `/login`.
+That role can use Registry, governed writes, Onboarding, Audit, and area reports. Unauthenticated navigation goes to `/login`.
+
+Console sign-in is **WebAuthn or face** on the workstation (`/login`). The bootstrap admin may use password until biometrics are enrolled; after enrollment, password login is disabled for that actor (bootstrap recovery rules still apply). Admins enroll and revoke console credentials on **Access** (`/access`).
 
 ### Live telemetry
 
@@ -61,14 +62,12 @@ Valve bounds **0–100**; setpoint **15–90**. `REACTOR_TEMP_C` is read-only.
 | `/` | Live telemetry, quality badges, **Write** on writable tags, row click → history **trend** sheet |
 | `/hmi` | Published SCADA screens (live tag binding + widget clicks) |
 | `/hmi/studio` | HMI screen editor (draft, publish; `HMI_WRITE` / `HMI_PUBLISH`) |
-| `/audit` | Command audit (validation reject, dispatch, ACK, edge failures) |
+| `/audit` | **Command audit only** — governed writes (validation reject, dispatch, ACK, edge failures). Not area reports or biometric credential history. |
+| `/reports` | Area report preview and download (registered telemetry; site/line scoped) |
+| `/reports/formats` | Report branding, format wizard, publish (`REPORT_ADMIN`) |
+| `/access` | Console biometric enrollment and credential lifecycle (admin) |
 | `/registry` | Sites, lines, tags, lifecycle (admin) |
 | `/onboarding` | OPC probe / commissioning (enabled in dev compose) |
-| `/logbook/monitor` | Round logbook supervisor board (catalog + **Unregistered** ad-hoc readings) |
-| `/logbook/export` | Readings CSV export (`parameter_source` column) |
-| `/round` | Field operator capture (catalog parameters + optional ad-hoc rows on Enter) |
-
-Console logbook admin (catalog, QR, field enrollment, approvals, timeline): see [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md).
 
 ### HMI runtime widget clicks
 

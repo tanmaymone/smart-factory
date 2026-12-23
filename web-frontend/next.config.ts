@@ -49,10 +49,6 @@ const nextConfig: NextConfig = {
         destination: `${backendOrigin}/api/commands`,
       },
       {
-        source: "/api/logbook/:path*",
-        destination: `${backendOrigin}/api/logbook/:path*`,
-      },
-      {
         source: "/api/report/:path*",
         destination: `${backendOrigin}/api/report/:path*`,
       },

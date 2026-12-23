@@ -1,5 +1,6 @@
 package com.factory.central.report.web.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -64,6 +65,7 @@ public final class ReportWebDtos {
 
     public record SiteBrandingLogoResponse(String siteId, String logoContentType, long sizeBytes, Instant updatedAt) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record FormatColumn(
             @NotNull ColumnSource source,
             @Size(max = 128) String tagCode,
@@ -77,6 +79,7 @@ public final class ReportWebDtos {
 
     public record PageLayout(@NotNull PageOrientation orientation, @NotNull PaperSize paper) {}
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     public record FormatConfig(
             int schemaVersion,
             boolean showLogo,
@@ -93,7 +96,7 @@ public final class ReportWebDtos {
     public record ReportDraftCreateRequest(
             @NotBlank @Size(max = 64) String siteId,
             @NotBlank @Size(max = 64) String lineId,
-            @NotNull ReportScope reportScope) {}
+            @NotBlank @Size(max = 32) String reportScope) {}
 
     public record ReportDraftUpdateRequest(
             @NotNull @Min(1) Integer expectedDraftRevision,
@@ -130,7 +133,7 @@ public final class ReportWebDtos {
     public record AreaReportRequest(
             @NotBlank @Size(max = 64) String siteId,
             @NotBlank @Size(max = 64) String lineId,
-            @NotNull ReportScope reportScope,
+            @NotBlank @Size(max = 32) String reportScope,
             Instant from,
             Instant to,
             @Size(max = 16) String interval,
@@ -147,7 +150,7 @@ public final class ReportWebDtos {
             UUID formatVersionId,
             String formatStatus,
             String plantName,
-            String logbookCaption,
+            String reportCaption,
             boolean logoPresent,
             String areaName,
             ReportScope reportScope,
@@ -155,9 +158,7 @@ public final class ReportWebDtos {
             Instant to,
             String resolvedInterval,
             AggregationMode aggregationMode,
-            CombinedLayout combinedLayout,
             int bucketCount,
-            int manualRowCount,
             int registeredColumnCount,
             List<ReportWarning> warnings) {}
 

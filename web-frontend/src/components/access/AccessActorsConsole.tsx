@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ConsoleHeader,
@@ -26,7 +25,7 @@ import { useRegistryCatalogSelection } from "@/hooks/useRegistryCatalogSelection
 import { canManageActors } from "@/lib/authPolicy";
 import { BiometricCredentialPanel } from "@/components/access/BiometricCredentialPanel";
 import { listActors, type AccessErrorResponse } from "@/lib/accessApi";
-import type { AccessActorResponse } from "@/lib/logbookTypes";
+import type { AccessActorResponse } from "@/lib/accessApi";
 
 export function AccessActorsConsole() {
   const { catalog, catalogLoading, selection, replaceSelection } = useRegistryCatalogSelection();
@@ -41,11 +40,6 @@ export function AccessActorsConsole() {
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
   const [editing, setEditing] = useState<AccessActorResponse | null>(null);
   const [bioActorId, setBioActorId] = useState("");
-
-  const qs =
-    selection.siteId && selection.lineId
-      ? `?siteId=${encodeURIComponent(selection.siteId)}&lineId=${encodeURIComponent(selection.lineId)}`
-      : "";
 
   const enabledOnboardingAdminCount = useMemo(
     () =>
@@ -125,16 +119,13 @@ export function AccessActorsConsole() {
         <ConsolePageTitle>Access</ConsolePageTitle>
       </PageTitleWithInfo>
       <p className="text-sm text-muted-foreground">
-        Console sign-in uses the password set here. Field rounds on operator phones use WebAuthn
-        enrolled under{" "}
-        <Link href={`/logbook/field-access${qs}`} className="text-foreground underline-offset-2 hover:underline">
-          Field access
-        </Link>
-        ; this desktop cannot enroll a device biometric.
+        Console sign-in uses the password set here. Issue WebAuthn enrollment links below when an
+        operator needs a device credential for console step-up; this desktop cannot enroll biometrics
+        directly on the handset.
       </p>
       <p className="text-sm text-muted-foreground">
-        Maker-checker needs separate accounts: use a second ONBOARDING_ADMIN for recipe approval and
-        correction review, plus distinct SUPERVISOR and OPERATOR logins.
+        Maker-checker needs separate accounts: use a second ONBOARDING_ADMIN for recipe approval,
+        plus distinct SUPERVISOR and OPERATOR logins.
       </p>
       {listError ? (
         <p className="text-sm text-rose-400" role="alert">
@@ -198,14 +189,6 @@ export function AccessActorsConsole() {
                     <Button type="button" size="sm" variant="ghost" onClick={() => openEdit(actor)}>
                       Edit
                     </Button>
-                    {actor.role === "OPERATOR" && actor.enabled ? (
-                      <Link
-                        href={`/logbook/field-access${qs ? `${qs}&` : "?"}actorId=${encodeURIComponent(actor.actorId)}`}
-                        className="inline-flex h-8 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-                      >
-                        Issue field enrollment token
-                      </Link>
-                    ) : null}
                   </div>
                 </TableCell>
               </TableRow>

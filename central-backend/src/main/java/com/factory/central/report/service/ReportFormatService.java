@@ -1,8 +1,7 @@
 package com.factory.central.report.service;
 
-import com.factory.central.logbook.read.AreaReportReadPort;
-import com.factory.central.logbook.read.AreaReportReadPort.CatalogParamRef;
-import com.factory.central.logbook.read.AreaReportReadPort.LinkedTagRef;
+import com.factory.central.registry.ActiveTagLookup;
+import com.factory.central.registry.ActiveTagLookup.ActiveTagInfo;
 import com.factory.central.registry.RegistryScopeLookup;
 import com.factory.central.report.ReportIdGenerator;
 import com.factory.central.report.ReportProperties;
@@ -43,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReportFormatService {
 
     private final ReportJdbcRepository repository;
-    private final AreaReportReadPort areaRead;
+    private final ActiveTagLookup activeTagLookup;
     private final RegistryScopeLookup scopeLookup;
     private final ReportIdGenerator idGenerator;
     private final ReportFormatJson formatJson;
@@ -52,14 +51,14 @@ public class ReportFormatService {
 
     public ReportFormatService(
             ReportJdbcRepository repository,
-            AreaReportReadPort areaRead,
+            ActiveTagLookup activeTagLookup,
             RegistryScopeLookup scopeLookup,
             ReportIdGenerator idGenerator,
             ReportFormatJson formatJson,
             ReportProperties properties,
             Clock clock) {
         this.repository = repository;
-        this.areaRead = areaRead;
+        this.activeTagLookup = activeTagLookup;
         this.scopeLookup = scopeLookup;
         this.idGenerator = idGenerator;
         this.formatJson = formatJson;
@@ -69,15 +68,15 @@ public class ReportFormatService {
 
     @Transactional
     public ReportVersionResponse createDraft(ReportDraftCreateRequest request, String actorId) {
+        ReportScope scope = ReportScopeParser.parseRequestedScope(request.reportScope());
         requireSite(request.siteId());
         requireLine(request.siteId(), request.lineId());
-        String scope = request.reportScope().name();
         Instant now = clock.instant();
-        UUID formatId = repository.upsertFormatLock(request.siteId(), request.lineId(), scope, now);
+        UUID formatId = repository.upsertFormatLock(request.siteId(), request.lineId(), scope.name(), now);
         if (repository.draftExists(formatId)) {
             throw new ReportException(ReportErrorCode.DRAFT_EXISTS, "Draft already exists", HttpStatus.CONFLICT);
         }
-        FormatConfig config = seedConfig(request);
+        FormatConfig config = seedConfig(request.siteId(), request.lineId(), scope);
         UUID versionId = idGenerator.newId();
         repository.insertVersion(new ReportVersionRow(
                 versionId,
@@ -242,55 +241,31 @@ public class ReportFormatService {
                 row.versionNumber());
     }
 
-    private FormatConfig seedConfig(ReportDraftCreateRequest request) {
+    private FormatConfig seedConfig(String siteId, String lineId, ReportScope scope) {
         List<FormatColumn> columns = new ArrayList<>();
         int order = 0;
-        if (request.reportScope() != ReportScope.REGISTERED_ONLY) {
-            for (CatalogParamRef p : areaRead.activeCatalogParams(request.siteId(), request.lineId())) {
-                if (order >= properties.getMaxColumns()) {
-                    break;
-                }
-                columns.add(new FormatColumn(
-                        ColumnSource.MANUAL_CATALOG,
-                        null,
-                        p.parameterId(),
-                        p.name(),
-                        p.unit(),
-                        null,
-                        null,
-                        true,
-                        order++));
+        for (ActiveTagInfo tag : activeTagLookup.listActiveTags(siteId, lineId)) {
+            if (order >= properties.getMaxColumns()) {
+                break;
             }
+            columns.add(new FormatColumn(
+                    ColumnSource.REGISTERED,
+                    tag.tagCode(),
+                    null,
+                    tag.tagCode(),
+                    tag.unit(),
+                    tag.minValue(),
+                    tag.maxValue(),
+                    true,
+                    order++));
         }
-        if (request.reportScope() != ReportScope.MANUAL_ONLY) {
-            for (LinkedTagRef t : areaRead.linkedTags(request.siteId(), request.lineId())) {
-                if (!"ACTIVE".equals(t.lifecycle())) {
-                    continue;
-                }
-                if (order >= properties.getMaxColumns()) {
-                    break;
-                }
-                columns.add(new FormatColumn(
-                        ColumnSource.REGISTERED,
-                        t.tagCode(),
-                        null,
-                        t.tagCode(),
-                        t.unit(),
-                        null,
-                        null,
-                        true,
-                        order++));
-            }
-        }
-        String defaultInterval =
-                request.reportScope() == ReportScope.MANUAL_ONLY ? "EXACT_EVENTS" : "AUTO";
         return new FormatConfig(
                 1,
                 true,
                 true,
                 true,
-                request.reportScope(),
-                defaultInterval,
+                scope,
+                "AUTO",
                 AggregationMode.LAST_IN_BUCKET,
                 CombinedLayout.SECTIONS,
                 new PageLayout(PageOrientation.LANDSCAPE, PaperSize.A4),
@@ -311,16 +286,14 @@ public class ReportFormatService {
         if (config.defaultReportScope() != ReportScope.valueOf(format.reportScope())) {
             throw formatInvalid();
         }
+        if (!format.reportScope().equals("REGISTERED_ONLY")) {
+            throw scopeMismatch();
+        }
         for (FormatColumn col : config.columns()) {
             if (col.order() < 0 || col.order() > 63) {
                 throw formatInvalid();
             }
-            boolean manual = format.reportScope().equals("MANUAL_ONLY");
-            boolean registered = format.reportScope().equals("REGISTERED_ONLY");
-            if (manual && col.source() == ColumnSource.REGISTERED) {
-                throw formatInvalid();
-            }
-            if (registered && col.source() == ColumnSource.MANUAL_CATALOG) {
+            if (col.source() == ColumnSource.MANUAL_CATALOG) {
                 throw formatInvalid();
             }
         }
@@ -406,6 +379,11 @@ public class ReportFormatService {
 
     private ReportException formatInvalid() {
         return new ReportException(ReportErrorCode.FORMAT_INVALID, "Invalid format", HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+
+    private ReportException scopeMismatch() {
+        return new ReportException(
+                ReportErrorCode.SCOPE_MISMATCH, "Only REGISTERED_ONLY report scope is supported", HttpStatus.UNPROCESSABLE_ENTITY);
     }
 
     private ReportException columnCap() {

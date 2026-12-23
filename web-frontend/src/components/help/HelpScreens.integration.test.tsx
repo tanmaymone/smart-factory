@@ -5,9 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TelemetryTable } from "@/components/TelemetryTable";
 import { WriteCommandModal } from "@/components/WriteCommandModal";
 import { RegistryTagTable } from "@/components/registry/RegistryTagTable";
-import { FieldLogbookLayout } from "@/components/field/FieldLogbookLayout";
-import { FieldSignInView } from "@/components/field/FieldSignInView";
-import { RoundEquipmentTabs } from "@/components/field/RoundEquipmentTabs";
 import { helpTestTelemetryRow } from "@/components/help/helpTestFixtures";
 import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import { renderWithHelpMode } from "@/components/help/helpTestRender";
@@ -137,32 +134,4 @@ describe("SF-HELP screen integration", () => {
     expect(screen.getByText(/plant clock from the site record/i)).toBeInTheDocument();
   });
 
-  it("field sign-in uses field variant and no console chrome", () => {
-    renderWithHelpMode(<FieldSignInView />);
-    expect(screen.getByRole("button", { name: /About Operator sign-in/i })).toHaveClass(
-      "min-h-11",
-    );
-    expect(screen.queryByText("Live Console")).not.toBeInTheDocument();
-  });
-
-  it("round scan nav has three tab buttons and QR grant copy outside nav", () => {
-    renderWithHelpMode(<RoundEquipmentTabs qrToken="tok" />);
-    const nav = screen.getByRole("navigation");
-    expect(nav.querySelectorAll("button")).toHaveLength(3);
-    expect(screen.getByText(/Scan the equipment QR code/i)).toBeInTheDocument();
-    const infoButtons = screen.getAllByRole("button", { name: /About /i });
-    for (const btn of infoButtons) {
-      expect(nav.contains(btn)).toBe(false);
-    }
-  });
-
-  it("field layout excludes Live Console chrome", () => {
-    renderWithHelpMode(
-      <FieldLogbookLayout>
-        <p>child</p>
-      </FieldLogbookLayout>,
-    );
-    expect(screen.getByText("Round logbook")).toBeInTheDocument();
-    expect(screen.queryByText("Live Console")).not.toBeInTheDocument();
-  });
 });

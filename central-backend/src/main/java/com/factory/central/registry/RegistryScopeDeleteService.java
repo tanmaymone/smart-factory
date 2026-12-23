@@ -30,7 +30,6 @@ public class RegistryScopeDeleteService {
     private final SiteConfigRevisionService revisionService;
     private final EdgeHealthCache edgeHealthCache;
     private final StalenessProperties stalenessProperties;
-    private final LogbookRetentionGuard logbookRetentionGuard;
     private final RecipeScopeCleanup recipeScopeCleanup;
     private final HmiScopeCleanup hmiScopeCleanup;
     private final ReportScopeCleanup reportScopeCleanup;
@@ -47,7 +46,6 @@ public class RegistryScopeDeleteService {
             SiteConfigRevisionService revisionService,
             EdgeHealthCache edgeHealthCache,
             StalenessProperties stalenessProperties,
-            LogbookRetentionGuard logbookRetentionGuard,
             TransactionTemplate transactionTemplate,
             Clock clock) {
         this(
@@ -59,7 +57,6 @@ public class RegistryScopeDeleteService {
                 revisionService,
                 edgeHealthCache,
                 stalenessProperties,
-                logbookRetentionGuard,
                 (RecipeScopeCleanup) null,
                 null,
                 null,
@@ -78,7 +75,6 @@ public class RegistryScopeDeleteService {
             SiteConfigRevisionService revisionService,
             EdgeHealthCache edgeHealthCache,
             StalenessProperties stalenessProperties,
-            LogbookRetentionGuard logbookRetentionGuard,
             ObjectProvider<RecipeScopeCleanup> recipeScopeCleanupProvider,
             ObjectProvider<HmiScopeCleanup> hmiScopeCleanupProvider,
             ObjectProvider<ReportScopeCleanup> reportScopeCleanupProvider,
@@ -94,7 +90,6 @@ public class RegistryScopeDeleteService {
                 revisionService,
                 edgeHealthCache,
                 stalenessProperties,
-                logbookRetentionGuard,
                 recipeScopeCleanupProvider.getIfAvailable(),
                 hmiScopeCleanupProvider.getIfAvailable(),
                 reportScopeCleanupProvider.getIfAvailable(),
@@ -112,7 +107,6 @@ public class RegistryScopeDeleteService {
             SiteConfigRevisionService revisionService,
             EdgeHealthCache edgeHealthCache,
             StalenessProperties stalenessProperties,
-            LogbookRetentionGuard logbookRetentionGuard,
             RecipeScopeCleanup recipeScopeCleanup,
             HmiScopeCleanup hmiScopeCleanup,
             ReportScopeCleanup reportScopeCleanup,
@@ -127,7 +121,6 @@ public class RegistryScopeDeleteService {
         this.revisionService = revisionService;
         this.edgeHealthCache = edgeHealthCache;
         this.stalenessProperties = stalenessProperties;
-        this.logbookRetentionGuard = logbookRetentionGuard;
         this.recipeScopeCleanup = recipeScopeCleanup;
         this.hmiScopeCleanup = hmiScopeCleanup;
         this.reportScopeCleanup = reportScopeCleanup;
@@ -143,11 +136,10 @@ public class RegistryScopeDeleteService {
         int tagCount = (int) tagMappingRepository.countBySiteId(site.getId());
         int tokens = (int) credentialRepository.countActiveBySiteId(site.getId());
         boolean edgeOnline = isEdgeOnline(site.getId());
-        long logbook = logbookRetentionGuard.readingCount(site.getId(), null);
         long hmiScreens = hmiScreenCount(site.getId(), null);
         long shiftReports = shiftReportScheduleCount(site.getId(), null);
         long recipes = recipeCount(site.getId(), null);
-        List<String> blockers = blockers(site.getLifecycle(), allowNonDraft, edgeOnline, logbook);
+        List<String> blockers = blockers(site.getLifecycle(), allowNonDraft, edgeOnline);
         return new RegistryDeletePreviewResponse(
                 site.getId(),
                 null,
@@ -156,7 +148,6 @@ public class RegistryScopeDeleteService {
                 tagCount,
                 tokens,
                 edgeOnline,
-                logbook,
                 hmiScreens,
                 shiftReports,
                 recipes,
@@ -169,11 +160,10 @@ public class RegistryScopeDeleteService {
         int tagCount = (int) tagMappingRepository.countBySiteIdAndLineId(line.getSiteId(), line.getLineId());
         int tokens = (int) credentialRepository.countActiveBySiteId(line.getSiteId());
         boolean edgeOnline = isEdgeOnline(line.getSiteId());
-        long logbook = logbookRetentionGuard.readingCount(line.getSiteId(), line.getLineId());
         long hmiScreens = hmiScreenCount(line.getSiteId(), line.getLineId());
         long shiftReports = shiftReportScheduleCount(line.getSiteId(), line.getLineId());
         long recipes = recipeCount(line.getSiteId(), line.getLineId());
-        List<String> blockers = blockers(line.getLifecycle(), allowNonDraft, edgeOnline, logbook);
+        List<String> blockers = blockers(line.getLifecycle(), allowNonDraft, edgeOnline);
         return new RegistryDeletePreviewResponse(
                 line.getSiteId(),
                 line.getLineId(),
@@ -182,7 +172,6 @@ public class RegistryScopeDeleteService {
                 tagCount,
                 tokens,
                 edgeOnline,
-                logbook,
                 hmiScreens,
                 shiftReports,
                 recipes,
@@ -336,24 +325,18 @@ public class RegistryScopeDeleteService {
                             "Edge collector is ONLINE for site "
                                     + preview.siteCode()
                                     + "; demote or disconnect before delete";
-                    case RegistryErrorCode.LOGBOOK_HISTORY_EXISTS ->
-                            "Logbook readings exist; archive instead of hard delete";
                     default -> "Delete blocked";
                 };
         throw new RegistryException(code, message, HttpStatus.CONFLICT);
     }
 
-    private List<String> blockers(
-            RegistryLifecycle lifecycle, boolean allowNonDraft, boolean edgeOnline, long logbookCount) {
+    private List<String> blockers(RegistryLifecycle lifecycle, boolean allowNonDraft, boolean edgeOnline) {
         List<String> out = new ArrayList<>();
         if (!allowNonDraft && lifecycle != RegistryLifecycle.DRAFT) {
             out.add(RegistryErrorCode.REGISTRY_NOT_DRAFT);
         }
         if (edgeOnline) {
             out.add(RegistryErrorCode.EDGE_ONLINE);
-        }
-        if (logbookCount > 0) {
-            out.add(RegistryErrorCode.LOGBOOK_HISTORY_EXISTS);
         }
         return List.copyOf(out);
     }

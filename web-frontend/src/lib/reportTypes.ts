@@ -38,7 +38,7 @@ export type AreaReportPreviewResponse = {
   formatVersionId: string;
   formatStatus: string;
   plantName: string;
-  logbookCaption: string;
+  reportCaption: string;
   logoPresent: boolean;
   areaName: string;
   reportScope: ReportScope;
@@ -46,9 +46,7 @@ export type AreaReportPreviewResponse = {
   to: string;
   resolvedInterval: string;
   aggregationMode: AggregationMode;
-  combinedLayout: CombinedLayout;
   bucketCount: number;
-  manualRowCount: number;
   registeredColumnCount: number;
   warnings: ReportWarning[];
 };

@@ -6,7 +6,6 @@
             "quality",
             "ingestion :: telemetry-read",
             "command :: audit-read",
-            "logbook :: shift-read",
             "recipe :: shift-read",
             "exportgate"
         })

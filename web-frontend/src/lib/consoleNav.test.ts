@@ -13,20 +13,14 @@ describe("SF-UX-NAV isConsoleNavActive", () => {
     expect(isConsoleNavActive("/onboarding", "/registry")).toBe(false);
   });
 
-  it("links Round logbook to monitor path", () => {
-    const item = CONSOLE_NAV_GROUPS.find((g) => g.id === "operations")?.items.find(
-      (entry) => entry.label === "Round logbook",
+  it("highlights area reports and nested format wizard", () => {
+    const item = CONSOLE_NAV_GROUPS.find((g) => g.id === "configuration")?.items.find(
+      (entry) => entry.label === "Area reports",
     );
-    expect(item?.href).toBe("/logbook/monitor");
-    expect(item?.disabled).toBeFalsy();
-  });
-
-  it("highlights operations logbook routes from Round logbook nav item only", () => {
-    expect(isConsoleNavActive("/logbook/monitor", "/logbook/monitor")).toBe(true);
-    expect(isConsoleNavActive("/logbook/timeline", "/logbook/monitor")).toBe(true);
-    expect(isConsoleNavActive("/logbook/catalog", "/logbook/monitor")).toBe(false);
-    expect(isConsoleNavActive("/logbook/catalog", "/logbook/catalog")).toBe(true);
-    expect(isConsoleNavActive("/round", "/logbook/monitor")).toBe(false);
+    expect(item?.href).toBe("/reports");
+    expect(isConsoleNavActive("/reports", "/reports")).toBe(true);
+    expect(isConsoleNavActive("/reports/formats", "/reports")).toBe(true);
+    expect(isConsoleNavActive("/audit", "/reports")).toBe(false);
   });
 
   it("SF-M42 includes Access nav for onboarding admin only", () => {
