@@ -1,8 +1,6 @@
 import type {
   EquipmentTemplateCatalogResponse,
   EquipmentTemplateJsonPayload,
-  PreCutoverChecklistResponse,
-  ChecklistCategory,
 } from "@/lib/types";
 
 export type TemplateDownloadQuery = {
@@ -47,32 +45,4 @@ export async function fetchEquipmentTemplateJson(
     throw new Error(`Template ${templateKey} failed (${response.status})`);
   }
   return (await response.json()) as EquipmentTemplateJsonPayload;
-}
-
-export async function fetchPreCutoverChecklist(
-  category?: ChecklistCategory,
-  signal?: AbortSignal,
-): Promise<PreCutoverChecklistResponse> {
-  const suffix = category ? `?category=${encodeURIComponent(category)}` : "";
-  const response = await fetch(`/api/onboarding/checklist${suffix}`, { cache: "no-store", signal });
-  if (!response.ok) {
-    throw new Error(`Checklist failed (${response.status})`);
-  }
-  return (await response.json()) as PreCutoverChecklistResponse;
-}
-
-export const CHECKLIST_CATEGORY_ORDER: ChecklistCategory[] = [
-  "OPC_UA_SECURITY",
-  "MQTT_BROKER_SECURITY",
-  "HEARTBEAT_AND_STALENESS",
-  "TIMESCALEDB_RETENTION",
-  "EDGE_PROVISIONING",
-];
-
-export function checklistCategoryLabel(category: ChecklistCategory): string {
-  return category
-    .toLowerCase()
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 }

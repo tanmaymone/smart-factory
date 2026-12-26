@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Chakra_Petch, JetBrains_Mono, Saira } from "next/font/google";
 import { AuthProvider } from "@/components/AuthProvider";
+import { HelpModeProvider } from "@/components/help/HelpModeProvider";
 import "./globals.css";
 
 const chakraPetch = Chakra_Petch({
@@ -48,7 +49,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${chakraPetch.variable} ${saira.variable} ${jetbrains.variable} dark h-full antialiased`}
     >
       <body className="min-h-full bg-background font-sans text-foreground">
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <HelpModeProvider>{children}</HelpModeProvider>
+        </AuthProvider>
       </body>
     </html>
   );

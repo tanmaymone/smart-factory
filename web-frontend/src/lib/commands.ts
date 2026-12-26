@@ -13,16 +13,35 @@ export function isCommandStatus(value: string): value is CommandStatus {
   return (COMMAND_STATUSES as readonly string[]).includes(value);
 }
 
-export function buildCommandBody(request: CommandRequest): CommandRequest {
-  const body: CommandRequest = {
-    siteId: request.siteId.trim(),
-    lineId: request.lineId.trim(),
-    tagId: request.tagId,
+/** POST /api/commands payload — backend requires exactly one of tagId or tagCode. */
+export type CommandSubmitBody = {
+  siteId: string;
+  lineId: string;
+  tagId?: string;
+  tagCode?: string;
+  targetValue: unknown;
+  reason: string;
+  proposalId?: string;
+  aiSuggestionId?: string;
+  aiSuggestionActionIndex?: number;
+};
+
+export function buildCommandBody(request: CommandRequest): CommandSubmitBody {
+  const siteId = request.siteId.trim();
+  const lineId = request.lineId.trim();
+  const tagId = request.tagId?.trim() ?? "";
+  const tagCode = request.tagCode?.trim() ?? "";
+
+  const body: CommandSubmitBody = {
+    siteId,
+    lineId,
     targetValue: request.targetValue,
     reason: request.reason.trim(),
   };
-  if (request.tagCode?.trim()) {
-    body.tagCode = request.tagCode.trim();
+  if (tagId) {
+    body.tagId = tagId;
+  } else if (tagCode) {
+    body.tagCode = tagCode;
   }
   if (request.proposalId) {
     body.proposalId = request.proposalId;

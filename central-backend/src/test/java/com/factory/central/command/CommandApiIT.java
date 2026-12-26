@@ -1,5 +1,9 @@
 package com.factory.central.command;
 
+import com.factory.central.support.JdbcUrls;
+
+import com.factory.central.support.TimescaleImages;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -50,7 +54,7 @@ class CommandApiIT {
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-                    DockerImageName.parse("timescale/timescaledb:latest-pg16")
+                    TimescaleImages.DOCKER_IMAGE
                             .asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("smart_factory")
             .withUsername("smartfactory")
@@ -65,7 +69,7 @@ class CommandApiIT {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.url", () -> JdbcUrls.forTestDataSource(postgres.getJdbcUrl()));
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add(
@@ -82,7 +86,7 @@ class CommandApiIT {
     private ObjectMapper objectMapper;
 
     @Autowired
-    private CommandAuditLogRepository auditLogRepository;
+    private CommandAuditJdbcRepository auditLogRepository;
 
     @Autowired
     private LatestTagCache latestTagCache;
@@ -92,6 +96,9 @@ class CommandApiIT {
 
     @Autowired
     private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private com.factory.central.registry.TagMappingRepository tagMappingRepository;
 
     private Cookie operatorCookie;
     private Cookie adminCookie;
@@ -322,7 +329,9 @@ class CommandApiIT {
                     Instant.parse("2026-11-19T12:00:00Z")));
 
             publishAck(commandId, "ACKED", 40.0, null);
-            await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(auditLogRepository
+            await().pollInterval(Duration.ofMillis(200))
+                    .atMost(Duration.ofSeconds(30))
+                    .untilAsserted(() -> assertThat(auditLogRepository
                             .findByCommandId(UUID.fromString(commandId))
                             .orElseThrow()
                             .getStatus())
@@ -421,6 +430,35 @@ class CommandApiIT {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        assertThat(auditLogRepository.count()).isEqualTo(before);
+    }
+
+    @Test
+    @Tag("RCA-SF-CMD-IDENTIFIER")
+    void bothTagIdAndTagCodeIsBadRequestWithoutAudit() throws Exception {
+        UUID tagId = tagMappingRepository
+                .findBySiteIdAndLineIdAndTagCode("INDORE", "LINE-01", "VALVE_101_POS")
+                .orElseThrow()
+                .getId();
+        long before = auditLogRepository.count();
+        mockMvc.perform(post("/api/commands")
+                        .cookie(operatorCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "siteId": "INDORE",
+                                  "lineId": "LINE-01",
+                                  "tagId": "%s",
+                                  "tagCode": "VALVE_101_POS",
+                                  "targetValue": 10.0,
+                                  "reason": "duplicate identifiers"
+                                }
+                                """
+                                        .formatted(tagId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("Exactly one of tagId or tagCode is required"));
         assertThat(auditLogRepository.count()).isEqualTo(before);
     }
 

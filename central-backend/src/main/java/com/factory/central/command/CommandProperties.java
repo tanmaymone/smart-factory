@@ -8,6 +8,9 @@ public class CommandProperties {
     private long timeoutMs = 30_000;
     private long timeoutSweepMs = 5_000;
     private int timeoutSweepBatchSize = 100;
+    private long criticalApprovalTtlMs = 900_000;
+    private long criticalApprovalSweepMs = 5_000;
+    private int criticalApprovalSweepBatchSize = 100;
 
     public long getTimeoutMs() {
         return timeoutMs;
@@ -31,5 +34,29 @@ public class CommandProperties {
 
     public void setTimeoutSweepBatchSize(int timeoutSweepBatchSize) {
         this.timeoutSweepBatchSize = timeoutSweepBatchSize;
+    }
+
+    public long getCriticalApprovalTtlMs() {
+        return criticalApprovalTtlMs;
+    }
+
+    public void setCriticalApprovalTtlMs(long criticalApprovalTtlMs) {
+        this.criticalApprovalTtlMs = criticalApprovalTtlMs;
+    }
+
+    public long getCriticalApprovalSweepMs() {
+        return criticalApprovalSweepMs;
+    }
+
+    public void setCriticalApprovalSweepMs(long criticalApprovalSweepMs) {
+        this.criticalApprovalSweepMs = criticalApprovalSweepMs;
+    }
+
+    public int getCriticalApprovalSweepBatchSize() {
+        return criticalApprovalSweepBatchSize;
+    }
+
+    public void setCriticalApprovalSweepBatchSize(int criticalApprovalSweepBatchSize) {
+        this.criticalApprovalSweepBatchSize = criticalApprovalSweepBatchSize;
     }
 }

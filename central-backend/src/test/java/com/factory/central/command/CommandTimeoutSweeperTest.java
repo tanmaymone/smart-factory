@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.mockito.ArgumentCaptor;
-import org.springframework.data.domain.Pageable;
 
 @Tag("SF-M44-03")
 class CommandTimeoutSweeperTest {
@@ -27,7 +26,7 @@ class CommandTimeoutSweeperTest {
 
   @Test
   void sweeperTransitionsExpiredDispatchedAndPublishesSse() {
-    CommandAuditLogRepository repo = mock(CommandAuditLogRepository.class);
+    CommandAuditJdbcRepository repo = mock(CommandAuditJdbcRepository.class);
     CommandAuditWriter writer = mock(CommandAuditWriter.class);
     CommandStreamSink sink = mock(CommandStreamSink.class);
     CommandProperties props = new CommandProperties();
@@ -48,7 +47,7 @@ class CommandTimeoutSweeperTest {
                     null,
                     NOW.minusSeconds(35));
 
-    when(repo.findExpiredDispatched(eq(NOW.minusMillis(30_000)), any(Pageable.class)))
+    when(repo.findExpiredDispatched(eq(NOW.minusMillis(30_000)), eq(100)))
         .thenReturn(List.of(row));
     when(writer.transitionFromDispatched(
             eq(id), eq(CommandStatus.TIMEOUT), eq(null), any(String.class), eq(NOW)))

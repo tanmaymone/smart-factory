@@ -22,13 +22,13 @@ import com.factory.central.registry.TagDataType;
 import com.factory.central.registry.TagMapping;
 import com.factory.central.stream.CommandUpdateEvent;
 import com.factory.central.stream.CommandStreamSink;
+import com.factory.central.stream.CriticalWriteStreamSink;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,7 +62,7 @@ class CommandPublishFailureTest {
     private CommandAuditWriter auditWriter;
 
     @Mock
-    private CommandAuditLogRepository auditLogRepository;
+    private CommandAuditJdbcRepository auditLogRepository;
 
     @Mock
     private CommandRejectionRecorder rejectionRecorder;
@@ -72,6 +72,15 @@ class CommandPublishFailureTest {
 
     @Mock
     private CommandStreamSink commandStreamSink;
+
+    @Mock
+    private CriticalWriteJdbcRepository criticalWriteRepository;
+
+    @Mock
+    private CriticalWriteIdGenerator criticalWriteIdGenerator;
+
+    @Mock
+    private CriticalWriteStreamSink criticalWriteStreamSink;
 
     private CommandService service;
     private final Instant now = Instant.parse("2026-11-19T12:05:00Z");
@@ -93,10 +102,13 @@ class CommandPublishFailureTest {
                 commandStreamSink,
                 new ObjectMapper(),
                 Clock.fixed(now, ZoneOffset.UTC),
-                mock(ObjectProvider.class),
-                mock(ObjectProvider.class),
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
-                new CommandOutcomeNotifier(List.of()));
+                mock(PlatformTransactionManager.class),
+                new CommandOutcomeNotifier(List.of()),
+                criticalWriteRepository,
+                criticalWriteIdGenerator,
+                criticalWriteStreamSink,
+                new CommandProperties());
         tag = new TagMapping(
                 UUID.randomUUID(),
                 "INDORE",

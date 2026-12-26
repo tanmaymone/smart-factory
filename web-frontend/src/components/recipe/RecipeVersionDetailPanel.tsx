@@ -1,248 +1,273 @@
 "use client";
 
-import type React from "react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ConsoleToast, useConsoleToast } from "@/components/ConsoleToast";
 import { DeadbandCompatibilityWarningsCard } from "@/components/recipe/DeadbandCompatibilityWarningsCard";
-import { RecipePhaseEditorDialog } from "@/components/recipe/RecipePhaseEditorDialog";
-import { RecipeRuleBuilderDialog } from "@/components/recipe/RecipeRuleBuilderDialog";
-import { RecipeRulesSection } from "@/components/recipe/RecipeRulesSection";
-import { Button } from "@/components/ui/button";
-import { StatusLedBadge } from "@/components/ui/status-led-badge";
+import { RecipeActionReadOnly } from "@/components/recipe/RecipeActionReadOnly";
+import { RecipeConditionReadOnly } from "@/components/recipe/RecipeConditionReadOnly";
+import { RecipeDraftEditor } from "@/components/recipe/RecipeDraftEditor";
+import { RecipeJsonPreviewPanel } from "@/components/recipe/RecipeJsonPreviewPanel";
+import { RecipeRuleSummaryBanner } from "@/components/recipe/RecipeRuleSummaryBanner";
+import { RecipeWorkspaceHeader } from "@/components/recipe/RecipeWorkspaceHeader";
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import {
   approveRecipeVersion,
   archiveRecipeVersion,
-  createRecipePhase,
-  createRecipeRule,
-  updateRecipePhase,
-  updateRecipeRule,
+  toggleRecipeLive,
+  updateRecipeVersion,
   type RecipeApiError,
 } from "@/lib/recipeApi";
+import { recipeErrorBannerText } from "@/lib/recipeErrorPresentation";
+import { recipeDraftSavedNextStep } from "@/lib/recipePlainLanguage";
+import {
+  createDefaultAction,
+  normalizeConditionForEdit,
+  validateDwellCooldown,
+  validateRuleAction,
+  validateRuleCondition,
+} from "@/lib/recipeRuleAst";
 import type {
-  RecipePhaseRequest,
-  RecipePhaseResponse,
-  RecipeRuleRequest,
-  RecipeRuleResponse,
   RecipeVersionDetailResponse,
-  RecipeVersionStatus,
+  RecipeVersionSummaryResponse,
+  RuleAction,
+  RuleCondition,
 } from "@/lib/recipeTypes";
-
-function statusTone(status: RecipeVersionStatus): "good" | "idle" | "warn" {
-  if (status === "APPROVED") return "good";
-  if (status === "ARCHIVED") return "idle";
-  return "warn";
-}
+import type { TagMapping } from "@/lib/types";
+import { isRegistryLive } from "@/lib/registryLiveness";
 
 export function RecipeVersionDetailPanel({
   version,
-  siteId,
-  lineId,
+  versions,
+  tags,
   actorId,
   canWrite,
   canApprove,
   onRefresh,
+  onSelectVersion,
 }: {
   version: RecipeVersionDetailResponse;
-  siteId: string;
-  lineId: string;
+  versions: RecipeVersionSummaryResponse[];
+  tags: TagMapping[];
   actorId: string;
   canWrite: boolean;
   canApprove: boolean;
   onRefresh: () => void;
+  onSelectVersion: (versionId: string) => void;
 }) {
   const readOnly = version.status !== "DRAFT";
   const selfApproval = version.createdBy === actorId;
-  const [phaseOpen, setPhaseOpen] = useState(false);
-  const [editingPhase, setEditingPhase] = useState<RecipePhaseResponse | null>(null);
-  const [ruleOpen, setRuleOpen] = useState(false);
-  const [editingRule, setEditingRule] = useState<RecipeRuleResponse | null>(null);
+  const [condition, setCondition] = useState<RuleCondition>(() =>
+    normalizeConditionForEdit(version.condition),
+  );
+  const [action, setAction] = useState<RuleAction>(version.action ?? createDefaultAction());
+  const [dwellSeconds, setDwellSeconds] = useState(version.dwellSeconds);
+  const [cooldownSeconds, setCooldownSeconds] = useState(version.cooldownSeconds);
   const [actionError, setActionError] = useState<RecipeApiError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [jsonOpen, setJsonOpen] = useState(false);
+  const { toast, show: showToast, dismiss: dismissToast } = useConsoleToast();
 
-  const savePhase = async (body: RecipePhaseRequest) => {
+  useEffect(() => {
+    setCondition(normalizeConditionForEdit(version.condition));
+    setAction(version.action ?? createDefaultAction());
+    setDwellSeconds(version.dwellSeconds);
+    setCooldownSeconds(version.cooldownSeconds);
+    setActionError(null);
+  }, [version]);
+
+  const numericTags = useMemo(
+    () =>
+      tags.filter(
+        (t) =>
+          isRegistryLive({
+            siteLifecycle: "ACTIVE",
+            lineLifecycle: "ACTIVE",
+            tagLifecycle: t.lifecycle,
+          }) && (t.dataType === "FLOAT" || t.dataType === "INT"),
+      ),
+    [tags],
+  );
+
+  const writableNumericTags = useMemo(
+    () => numericTags.filter((t) => t.writable && !t.critical),
+    [numericTags],
+  );
+
+  const targetTagDataType = useMemo(() => {
+    const code = action.targetTagCode?.trim();
+    if (!code) return null;
+    return tags.find((t) => t.tagCode === code)?.dataType ?? null;
+  }, [action.targetTagCode, tags]);
+
+  const saveDraft = async () => {
+    const fieldErrors = [
+      ...validateRuleCondition(condition),
+      ...validateRuleAction(action),
+      ...validateDwellCooldown(dwellSeconds, cooldownSeconds),
+    ];
+    if (fieldErrors.length > 0) {
+      const message = fieldErrors[0]?.message ?? "Check condition, target tag, and timing fields.";
+      showToast(`Draft not saved. ${message}`, "error");
+      return;
+    }
+    setBusy(true);
+    setActionError(null);
     try {
-      if (editingPhase) {
-        await updateRecipePhase(version.id, editingPhase.id, body);
-      } else {
-        await createRecipePhase(version.id, body);
-      }
-      setPhaseOpen(false);
+      await updateRecipeVersion(version.id, {
+        condition,
+        action,
+        dwellSeconds,
+        cooldownSeconds,
+      });
       onRefresh();
+      showToast(
+        recipeDraftSavedNextStep({ canApprove, selfApproval }),
+        "success",
+      );
     } catch (e) {
-      setActionError(e as RecipeApiError);
+      const err = e as RecipeApiError;
+      showToast(`Draft not saved. ${err.message}`, "error");
+    } finally {
+      setBusy(false);
     }
   };
 
-  const saveRule = async (body: RecipeRuleRequest) => {
+  const runApprove = async () => {
+    setBusy(true);
+    setActionError(null);
     try {
-      if (editingRule) {
-        await updateRecipeRule(version.id, editingRule.id, body);
-      } else {
-        await createRecipeRule(version.id, body);
-      }
-      setRuleOpen(false);
+      await approveRecipeVersion(version.id);
       onRefresh();
     } catch (e) {
       setActionError(e as RecipeApiError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runArchive = async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await archiveRecipeVersion(version.id);
+      onRefresh();
+    } catch (e) {
+      setActionError(e as RecipeApiError);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runLiveToggle = async (live: boolean) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await toggleRecipeLive(version.recipeId, { live });
+      onRefresh();
+    } catch (e) {
+      setActionError(e as RecipeApiError);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <VersionPanel data-testid="version-detail">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-display tracking-wide">
-          v{version.versionNumber} · {version.recipeCode}
-        </h2>
-        <StatusLedBadge tone={statusTone(version.status)}>{version.status}</StatusLedBadge>
-      </div>
-      <DeadbandCompatibilityWarningsCard
-        warnings={version.signalWarnings}
-        siteId={siteId}
-        lineId={lineId}
-      />
-      <section className="mt-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-medium">Phases</h3>
-          {canWrite && !readOnly ? (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                setEditingPhase(null);
-                setPhaseOpen(true);
-              }}
-            >
-              Add phase
-            </Button>
-          ) : null}
+    <>
+      {toast ? (
+        <ConsoleToast
+          message={toast.message}
+          variant={toast.variant}
+          onDismiss={dismissToast}
+          testId="recipe-action-toast"
+        />
+      ) : null}
+      <div
+        className="rounded-lg border border-border bg-card p-4"
+        data-testid="version-detail"
+      >
+        <RecipeWorkspaceHeader
+          recipeCode={version.recipeCode}
+          versionNumber={version.versionNumber}
+          status={version.status}
+          live={version.live}
+          notLiveReason={version.notLiveReason}
+          versions={versions}
+          selectedVersionId={version.id}
+          onSelectVersion={onSelectVersion}
+          canWrite={canWrite}
+          canApprove={canApprove}
+          selfApproval={selfApproval}
+          busy={busy}
+          jsonOpen={jsonOpen}
+          onJsonToggle={() => setJsonOpen((o) => !o)}
+          showDraftActions={!readOnly}
+          showLiveActions={version.status === "APPROVED"}
+          onSaveDraft={() => void saveDraft()}
+          onApprove={() => void runApprove()}
+          onGoLive={() => void runLiveToggle(true)}
+          onDisarm={() => void runLiveToggle(false)}
+          onArchive={() => void runArchive()}
+        />
+        <RecipeJsonPreviewPanel open={jsonOpen} condition={version.condition} className="mt-3" />
+
+        <DeadbandCompatibilityWarningsCard
+          warnings={version.signalWarnings}
+          siteId={version.siteId}
+          lineId={version.lineId}
+        />
+
+        {actionError ? (
+          <p className="mt-3 text-sm text-rose-400" role="alert">
+            <span className="font-mono text-compact">{actionError.code}</span>{" "}
+            {recipeErrorBannerText({ code: actionError.code, message: actionError.message })}
+          </p>
+        ) : null}
+
+        <div className="mt-4 space-y-4">
+          <RecipeRuleSummaryBanner
+            condition={readOnly ? version.condition : condition}
+            action={readOnly ? version.action : action}
+            dwellSeconds={readOnly ? version.dwellSeconds : dwellSeconds}
+            cooldownSeconds={readOnly ? version.cooldownSeconds : cooldownSeconds}
+            targetTagDataType={targetTagDataType}
+            muted={version.status === "ARCHIVED"}
+          />
+
+          {readOnly ? (
+            <div className="space-y-4" data-testid="recipe-readonly-spec">
+              <section>
+                <div className="mb-2 flex items-center gap-2">
+                  <h3 className="text-sm font-medium">Condition</h3>
+                  <InfoDisclosure termId="recipes.condition-all-any" cue="muted" />
+                </div>
+                <RecipeConditionReadOnly condition={version.condition} />
+              </section>
+              <section>
+                <h3 className="mb-2 text-sm font-medium">Write action &amp; guardrails</h3>
+                <RecipeActionReadOnly
+                  action={version.action}
+                  dwellSeconds={version.dwellSeconds}
+                  cooldownSeconds={version.cooldownSeconds}
+                />
+              </section>
+            </div>
+          ) : (
+            <RecipeDraftEditor
+              condition={condition}
+              onConditionChange={setCondition}
+              action={action}
+              onActionChange={setAction}
+              dwellSeconds={dwellSeconds}
+              onDwellChange={setDwellSeconds}
+              cooldownSeconds={cooldownSeconds}
+              onCooldownChange={setCooldownSeconds}
+              numericTags={numericTags}
+              writableNumericTags={writableNumericTags}
+              warnings={version.signalWarnings}
+            />
+          )}
         </div>
-        <ul className="text-sm">
-          {version.phases.map((phase) => (
-            <li key={phase.id} className="border-t border-border py-2">
-              {phase.sequenceOrder}. {phase.phaseCode} — {phase.name}
-              {canWrite && !readOnly ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="ml-2"
-                  onClick={() => {
-                    setEditingPhase(phase);
-                    setPhaseOpen(true);
-                  }}
-                >
-                  Edit
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <RecipeRulesSection
-        rules={version.rules}
-        readOnly={readOnly || !canWrite}
-        onAdd={() => {
-          setEditingRule(null);
-          setRuleOpen(true);
-        }}
-        onEdit={(rule) => {
-          setEditingRule(rule);
-          setRuleOpen(true);
-        }}
-      />
-      <VersionActions
-        version={version}
-        canWrite={canWrite}
-        canApprove={canApprove}
-        selfApproval={selfApproval}
-        onError={setActionError}
-        onRefresh={onRefresh}
-      />
-      {actionError ? (
-        <p className="mt-2 text-sm text-rose-400" role="alert">
-          {actionError.code}: {actionError.message}
-        </p>
-      ) : null}
-      <RecipePhaseEditorDialog
-        open={phaseOpen}
-        phase={editingPhase}
-        readOnly={readOnly}
-        onOpenChange={setPhaseOpen}
-        onSave={(body) => void savePhase(body)}
-      />
-      <RecipeRuleBuilderDialog
-        open={ruleOpen}
-        rule={editingRule}
-        phases={version.phases}
-        warnings={version.signalWarnings}
-        actorId={actorId}
-        readOnly={readOnly}
-        onOpenChange={setRuleOpen}
-        onSave={(body) => void saveRule(body)}
-      />
-    </VersionPanel>
-  );
-}
-
-function VersionPanel({
-  children,
-  ...rest
-}: React.ComponentProps<"div">) {
-  return (
-    <div className="rounded-lg border border-border bg-card p-4" {...rest}>
-      {children}
-    </div>
-  );
-}
-
-function VersionActions({
-  version,
-  canWrite,
-  canApprove,
-  selfApproval,
-  onError,
-  onRefresh,
-}: {
-  version: RecipeVersionDetailResponse;
-  canWrite: boolean;
-  canApprove: boolean;
-  selfApproval: boolean;
-  onError: (e: RecipeApiError) => void;
-  onRefresh: () => void;
-}) {
-  if (version.status !== "DRAFT" && version.status !== "APPROVED") return null;
-  return (
-    <div className="mt-4 flex flex-wrap gap-2">
-      {version.status === "DRAFT" && canApprove ? (
-        <Button
-          type="button"
-          disabled={selfApproval}
-          title={
-            selfApproval
-              ? "Version creator cannot approve own draft; another ONBOARDING_ADMIN must approve"
-              : undefined
-          }
-          data-testid="approve-version"
-          onClick={() =>
-            void approveRecipeVersion(version.id)
-              .then(onRefresh)
-              .catch((e) => onError(e as RecipeApiError))
-          }
-        >
-          Approve version
-        </Button>
-      ) : null}
-      {canWrite && version.status === "DRAFT" ? (
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() =>
-            void archiveRecipeVersion(version.id)
-              .then(onRefresh)
-              .catch((e) => onError(e as RecipeApiError))
-          }
-        >
-          Archive
-        </Button>
-      ) : null}
-    </div>
+      </div>
+    </>
   );
 }

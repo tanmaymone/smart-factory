@@ -83,11 +83,14 @@ final class LenientTags {
             OpcUaProperties properties,
             List<ParsedTag> tags,
             BooleanSupplier gate,
-            Consumer<TagReading> onReading)
+            Consumer<TagReading> onReading,
+            Runnable onSubscriptionFailed)
             throws UaException {
         OpcUaSubscription subscription =
                 new OpcUaSubscription(client, properties.getPublishingIntervalMs());
+        SubscriptionLifetime.configure(subscription, onSubscriptionFailed);
         subscription.create();
+        SubscriptionLifetime.logRevised(subscription);
         subscription.setPublishingMode(false);
 
         Map<NodeId, Boolean> writable =

@@ -1,38 +1,46 @@
 package com.factory.central.access;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.Instant;
 
-@Entity
-@Table(name = "auth_sessions")
 public class AuthSessionEntity {
 
-    @Id
-    @Column(name = "token_hash", nullable = false, length = 64)
     private String tokenHash;
 
-    @Column(name = "actor_id", nullable = false, length = 255)
     private String actorId;
 
-    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
-    @Column(name = "revoked_at")
     private Instant revokedAt;
+
+    private String loginMethod = LoginMethod.PASSWORD.name();
 
     protected AuthSessionEntity() {}
 
     public AuthSessionEntity(String tokenHash, String actorId, Instant createdAt, Instant expiresAt) {
+        this(tokenHash, actorId, createdAt, expiresAt, LoginMethod.PASSWORD.name());
+    }
+
+    public AuthSessionEntity(
+            String tokenHash, String actorId, Instant createdAt, Instant expiresAt, String loginMethod) {
         this.tokenHash = tokenHash;
         this.actorId = actorId;
         this.createdAt = createdAt;
         this.expiresAt = expiresAt;
+        this.loginMethod = loginMethod == null ? LoginMethod.PASSWORD.name() : loginMethod;
+    }
+
+    public static AuthSessionEntity loaded(
+            String tokenHash,
+            String actorId,
+            Instant createdAt,
+            Instant expiresAt,
+            Instant revokedAt,
+            String loginMethod) {
+        AuthSessionEntity entity = new AuthSessionEntity(tokenHash, actorId, createdAt, expiresAt, loginMethod);
+        entity.revokedAt = revokedAt;
+        return entity;
     }
 
     public String getTokenHash() {
@@ -61,5 +69,13 @@ public class AuthSessionEntity {
 
     public boolean isActive(Instant now) {
         return revokedAt == null && expiresAt.isAfter(now);
+    }
+
+    public String getLoginMethod() {
+        return loginMethod;
+    }
+
+    public void setLoginMethod(String loginMethod) {
+        this.loginMethod = loginMethod;
     }
 }

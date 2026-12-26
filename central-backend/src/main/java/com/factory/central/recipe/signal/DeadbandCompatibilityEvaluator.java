@@ -1,17 +1,14 @@
 package com.factory.central.recipe.signal;
 
 import com.factory.central.recipe.RecipeProperties;
-import com.factory.central.recipe.domain.RecipePhase;
-import com.factory.central.recipe.domain.RecipeRule;
-import com.factory.central.recipe.domain.TargetSetpoint;
 import com.factory.central.recipe.rule.ast.RuleAstValidator;
+import com.factory.central.recipe.rule.ast.RuleCondition;
+import com.factory.central.recipe.rule.ast.SignalMetric;
 import com.factory.central.recipe.web.dto.RecipeDtos.SignalCompatibilityWarningDto;
 import com.factory.central.registry.RegistryScopeLookup;
 import com.factory.central.registry.RegistryScopeLookup.LineTagInfo;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.springframework.stereotype.Component;
@@ -30,44 +27,15 @@ public class DeadbandCompatibilityEvaluator {
         this.astValidator = astValidator;
     }
 
-    public List<SignalCompatibilityWarningDto> evaluate(
-            String siteId, String lineId, List<RecipePhase> phases) {
-        return evaluate(siteId, lineId, phases, List.of());
-    }
-
-    public List<SignalCompatibilityWarningDto> evaluate(
-            String siteId, String lineId, List<RecipePhase> phases, List<RecipeRule> rules) {
-        if (phases == null || phases.isEmpty()) {
+    public List<SignalCompatibilityWarningDto> evaluate(String siteId, String lineId, RuleCondition condition) {
+        if (condition == null || !usesDerivative(condition)) {
             return List.of();
         }
         RecipeProperties.Signal signal = properties.getSignal();
         int windowSec = signal.getWindowSec();
         int nMin = signal.getMinSamplesQuadratic();
-        Map<String, Double> tightestTolerance = new HashMap<>();
         Set<String> tagCodes = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        for (RecipePhase phase : phases) {
-            collectTags(phase, tagCodes);
-            if (phase.targetSetpoints() != null) {
-                for (TargetSetpoint sp : phase.targetSetpoints()) {
-                    if (sp.tagCode() == null || sp.tolerance() == null || sp.tolerance() <= 0) {
-                        continue;
-                    }
-                    tightestTolerance.merge(sp.tagCode().trim(), sp.tolerance(), Math::min);
-                }
-            }
-        }
-        if (rules != null) {
-            for (RecipeRule rule : rules) {
-                if (rule.condition() != null) {
-                    astValidator.referencedTagCodes(rule.condition()).forEach(tagCodes::add);
-                }
-                if (rule.action() != null
-                        && rule.action().targetTagCode() != null
-                        && !rule.action().targetTagCode().isBlank()) {
-                    tagCodes.add(rule.action().targetTagCode().trim());
-                }
-            }
-        }
+        astValidator.referencedTagCodes(condition).forEach(tagCodes::add);
         List<SignalCompatibilityWarningDto> warnings = new ArrayList<>();
         for (String tagCode : tagCodes) {
             LineTagInfo tag = scopeLookup.findLineTagByCode(siteId, lineId, tagCode).orElse(null);
@@ -77,16 +45,13 @@ public class DeadbandCompatibilityEvaluator {
             double deadband = tag.deadband();
             double minResolvableD1 = (nMin * deadband) / (double) windowSec;
             double minResolvableD2 = (8.0 * deadband) / (double) (windowSec * windowSec);
-
-            if (tag.minValue() != null
-                    && tag.maxValue() != null
-                    && tag.maxValue() > tag.minValue()) {
+            if (tag.minValue() != null && tag.maxValue() != null && tag.maxValue() > tag.minValue()) {
                 double span = tag.maxValue() - tag.minValue();
                 double ratio = deadband / span;
                 if (ratio > signal.getDeadbandWarningSpanRatio()) {
                     double recommended = span * signal.getDeadbandWarningSpanRatio();
                     warnings.add(new SignalCompatibilityWarningDto(
-                            "DEADBAND_COARSE_FOR_SPAN",
+                            "DEADBAND_WINDOW_COARSE",
                             tagCode,
                             deadband,
                             recommended,
@@ -97,31 +62,12 @@ public class DeadbandCompatibilityEvaluator {
                                     + (signal.getDeadbandWarningSpanRatio() * 100)
                                     + "% of tag span; recommend deadband <= "
                                     + recommended));
+                    continue;
                 }
             }
-            Double tolerance = tightestTolerance.get(tagCode);
-            if (tolerance != null && deadband > tolerance * signal.getDeadbandWarningToleranceRatio()) {
-                double recommended = tolerance * signal.getDeadbandWarningToleranceRatio();
+            if (minResolvableD1 > signal.getDeadbandWarningMaxMinD1()) {
                 warnings.add(new SignalCompatibilityWarningDto(
-                        "DEADBAND_EXCEEDS_TOLERANCE_RATIO",
-                        tagCode,
-                        deadband,
-                        recommended,
-                        windowSec,
-                        minResolvableD1,
-                        minResolvableD2,
-                        "Deadband exceeds "
-                                + (signal.getDeadbandWarningToleranceRatio() * 100)
-                                + "% of setpoint tolerance; recommend deadband <= "
-                                + recommended));
-            }
-            boolean spanWarned = warnings.stream().anyMatch(w -> w.tagCode().equalsIgnoreCase(tagCode));
-            if (!spanWarned
-                    && (tag.minValue() == null || tag.maxValue() == null || tag.maxValue() <= tag.minValue())
-                    && tolerance == null
-                    && minResolvableD1 > signal.getDeadbandWarningMaxMinD1()) {
-                warnings.add(new SignalCompatibilityWarningDto(
-                        "DEADBAND_COARSE_FOR_WINDOW",
+                        "DEADBAND_WINDOW_COARSE",
                         tagCode,
                         deadband,
                         null,
@@ -134,21 +80,20 @@ public class DeadbandCompatibilityEvaluator {
         return List.copyOf(warnings);
     }
 
-    private static void collectTags(RecipePhase phase, Set<String> tagCodes) {
-        if (phase.targetSetpoints() != null) {
-            for (TargetSetpoint sp : phase.targetSetpoints()) {
-                if (sp.tagCode() != null && !sp.tagCode().isBlank()) {
-                    tagCodes.add(sp.tagCode().trim());
+    private static boolean usesDerivative(RuleCondition condition) {
+        if (condition instanceof com.factory.central.recipe.rule.ast.GroupCondition group
+                && group.conditions() != null) {
+            for (RuleCondition child : group.conditions()) {
+                if (usesDerivative(child)) {
+                    return true;
                 }
             }
+            return false;
         }
-        if (phase.allowedManipulatedTags() != null) {
-            for (String t : phase.allowedManipulatedTags()) {
-                if (t != null && !t.isBlank()) {
-                    tagCodes.add(t.trim());
-                }
-            }
+        if (condition instanceof com.factory.central.recipe.rule.ast.PredicateCondition pred) {
+            return pred.metric() == SignalMetric.D1 || pred.metric() == SignalMetric.D2;
         }
+        return false;
     }
 
     private static boolean isNumeric(LineTagInfo tag) {

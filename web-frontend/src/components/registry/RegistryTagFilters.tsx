@@ -1,6 +1,7 @@
 "use client";
 
 import { Settings } from "lucide-react";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -126,14 +127,18 @@ export function RegistryTagFilters({
       </div>
       <div className="flex flex-wrap gap-2">
         {onImport ? (
-          <Button type="button" variant="secondary" onClick={onImport}>
-            Import CSV/JSON
-          </Button>
+          <CommandButtonWithInfo termId="registry.import-tags" showDisclosure={false}>
+            <Button type="button" variant="secondary" onClick={onImport}>
+              Import CSV/JSON
+            </Button>
+          </CommandButtonWithInfo>
         ) : null}
         {onCreate ? (
-          <Button type="button" variant="default" onClick={onCreate}>
-            New tag
-          </Button>
+          <CommandButtonWithInfo termId="registry.create-tag" showDisclosure={false}>
+            <Button type="button" variant="default" onClick={onCreate}>
+              New tag
+            </Button>
+          </CommandButtonWithInfo>
         ) : null}
       </div>
     </div>

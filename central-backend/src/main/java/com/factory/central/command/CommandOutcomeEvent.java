@@ -5,8 +5,8 @@ import java.util.UUID;
 
 public record CommandOutcomeEvent(
         UUID commandId,
-        UUID batchRunId,
-        UUID recipeRuleId,
+        UUID recipeId,
+        UUID recipeVersionId,
         CommandOriginType originType,
         CommandStatus status,
         Instant commandCreatedAt) {}

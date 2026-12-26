@@ -8,7 +8,7 @@ export function OnboardingStepper({
   disabled,
   entityLabels,
 }: {
-  step: 1 | 2 | 3 | 4;
+  step: 1 | 2;
   disabled?: boolean;
   entityLabels: ResolvedEntityLabels;
 }) {
@@ -17,7 +17,7 @@ export function OnboardingStepper({
   return (
     <ol className="flex w-full flex-wrap items-center gap-y-2">
       {labels.map((label, index) => {
-        const number = (index + 1) as 1 | 2 | 3 | 4;
+        const number = (index + 1) as 1 | 2;
         const completed = number < step;
         const active = number === step;
         const upcoming = number > step;

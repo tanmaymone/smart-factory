@@ -66,7 +66,7 @@ class TagRegistryServiceDeleteTest {
 
         service.delete(ActorContext.anonymous(), id);
 
-        verify(tagMappingRepository).delete(tag);
+        verify(tagMappingRepository).deleteById(id);
         assertThat(latestTagCache.get("INDORE", "LINE-01", "DELETE_ME_TAG")).isEmpty();
         assertThat(latestTagCache.findAlarms("INDORE", "LINE-01")).isEmpty();
     }
@@ -90,7 +90,7 @@ class TagRegistryServiceDeleteTest {
                 .extracting(ex -> ((RegistryException) ex).getCode())
                 .isEqualTo(RegistryErrorCode.TAG_NOT_FOUND);
 
-        verify(tagMappingRepository, never()).delete(any());
+        verify(tagMappingRepository, never()).deleteById(any());
         assertThat(latestTagCache.get("INDORE", "LINE-01", "KEEP_ME")).isPresent();
     }
 

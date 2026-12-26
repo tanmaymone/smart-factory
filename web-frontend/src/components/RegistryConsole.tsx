@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { RegistryCommissionCard } from "@/components/registry/RegistryCommissionCard";
+import { readTestedEndpointFromSession } from "@/lib/onboardingWizardState";
+import type { TagDiagnostic } from "@/lib/types";
 import {
   ConsoleHeader,
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { RegistryScopeSettingsDialog } from "@/components/registry/RegistryScopeSettingsDialog";
 import { RegistryTagFilters } from "@/components/registry/RegistryTagFilters";
 import { RegistryTagForm } from "@/components/registry/RegistryTagForm";
@@ -17,7 +21,7 @@ import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
 import { useAuth } from "@/components/AuthProvider";
 import { canManageRegistry } from "@/lib/authPolicy";
 import { consoleMountState } from "@/lib/catalogSelection";
-import { resolveEntityLabels } from "@/lib/entityLabels";
+import { resolveEntityLabels, scopePairEmptyMessage } from "@/lib/entityLabels";
 import { filterRegistryTags } from "@/lib/registryTagFilter";
 import {
   createRegistryTag,
@@ -42,6 +46,7 @@ export function RegistryConsole() {
     hasValidLineSelection,
     refreshCatalog,
     advanceAfterScopeDelete,
+    patchSiteEntityLabels,
   } = useSiteLineSelection();
   const [tags, setTags] = useState<TagMapping[]>([]);
   const [protocol, setProtocol] = useState("");
@@ -59,7 +64,17 @@ export function RegistryConsole() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<RegistryErrorResponse | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [rowProbeHints, setRowProbeHints] = useState<Record<string, TagDiagnostic>>({});
   const scopeLabels = resolveEntityLabels(selection.site);
+  const testedEndpoint = useMemo(
+    () => readTestedEndpointFromSession(selection.siteId, selection.lineId),
+    [selection.siteId, selection.lineId, reloadToken],
+  );
+  const catalogSite = catalog.find((entry) => entry.id === selection.siteId);
+  const catalogLine = catalogSite?.lines.find((entry) => entry.id === selection.lineId);
+  const stableRowProbeHint = useCallback((hints: Record<string, TagDiagnostic>) => {
+    setRowProbeHints(hints);
+  }, []);
   const { state: authState } = useAuth();
   const registryWrite =
     authState.status === "authenticated" && canManageRegistry(authState.user.role);
@@ -100,12 +115,13 @@ export function RegistryConsole() {
     [tags, searchQuery, lifecycleFilter],
   );
 
+  const scopeEmpty = scopePairEmptyMessage(scopeLabels);
   const tableEmptyMessage =
     tags.length === 0
-      ? "No tag mappings for this site and line."
+      ? scopeEmpty
       : filteredTags.length === 0
         ? "No tags match the current filters."
-        : "No tag mappings for this site and line.";
+        : scopeEmpty;
 
   const openCreate = () => {
     setFormMode("create");
@@ -174,20 +190,44 @@ export function RegistryConsole() {
         onSiteChange={(siteId) => replaceSelection(siteId, selection.lineId)}
         onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
       />
-      <ConsolePageTitle>Tag Registry</ConsolePageTitle>
+      <PageTitleWithInfo termId="registry.page.title">
+        <ConsolePageTitle>Tag Registry</ConsolePageTitle>
+      </PageTitleWithInfo>
       <CatalogNotice
         catalogLoading={catalogLoading}
         catalogError={catalogError}
         hasValidLineSelection={hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={scopeLabels}
         onRetry={() => void refreshCatalog()}
       />
       {consoleMountState({ catalogLoading, catalogError, hasValidLineSelection }) === "body" ? (
       <>
       <RegistrySitesLinesPanel
         canWrite={registryWrite}
+        entityLabels={scopeLabels}
         onCatalogChange={advanceAfterScopeDelete}
       />
+      {registryWrite ? (
+        <RegistryCommissionCard
+          siteId={selection.siteId}
+          lineId={selection.lineId}
+          siteLifecycle={catalogSite?.lifecycle}
+          lineLifecycle={catalogLine?.lifecycle}
+          entityLabels={scopeLabels}
+          testedEndpoint={testedEndpoint}
+          tags={tags}
+          catalogSiteActive={catalogSite?.lifecycle === "ACTIVE"}
+          catalogLineActive={catalogLine?.lifecycle === "ACTIVE"}
+          catalogError={catalogError}
+          refreshCatalog={refreshCatalog}
+          onActivated={() => {
+            setReloadToken((token) => token + 1);
+            void refreshCatalog();
+          }}
+          onRowProbeHint={stableRowProbeHint}
+        />
+      ) : null}
       <RegistryTagFilters
         protocol={protocol}
         writableFilter={writableFilter}
@@ -209,6 +249,7 @@ export function RegistryConsole() {
         errorCode={listError?.code}
         errorMessage={listError?.message}
         emptyMessage={tableEmptyMessage}
+        rowProbeHints={rowProbeHints}
       />
 
       {registryWrite ? (
@@ -218,7 +259,10 @@ export function RegistryConsole() {
           siteId={selection.siteId}
           siteLabel={scopeLabels.siteLabel}
           lineLabel={scopeLabels.lineLabel}
-          onSaved={() => void refreshCatalog()}
+          onSaved={(labels) => {
+            patchSiteEntityLabels(selection.siteId, labels.siteLabel, labels.lineLabel);
+            void refreshCatalog();
+          }}
         />
       ) : null}
 
@@ -228,6 +272,8 @@ export function RegistryConsole() {
           onOpenChange={setImportDialogOpen}
           siteId={selection.siteId}
           lineId={selection.lineId}
+          entityLabels={scopeLabels}
+          testedEndpoint={testedEndpoint}
           onImported={() => setReloadToken((token) => token + 1)}
         />
       ) : null}
@@ -237,6 +283,8 @@ export function RegistryConsole() {
         mode={formMode}
         siteId={selection.siteId}
         lineId={selection.lineId}
+        testedEndpointUrl={testedEndpoint?.endpointUrl}
+        entityLabels={scopeLabels}
         initial={editing}
         submitting={submitting}
         error={formError}
@@ -253,7 +301,9 @@ export function RegistryConsoleFallback() {
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
-      <ConsolePageTitle>Tag Registry</ConsolePageTitle>
+      <PageTitleWithInfo termId="registry.page.title">
+        <ConsolePageTitle>Tag Registry</ConsolePageTitle>
+      </PageTitleWithInfo>
       <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
         Loading registry…
       </div>

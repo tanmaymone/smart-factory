@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Tag("SF-REG-DELETE")
 @ExtendWith(MockitoExtension.class)
@@ -52,10 +53,18 @@ class RegistryScopeDeleteServiceTest {
     @Mock
     private EdgeHealthCache edgeHealthCache;
 
-    @Mock
-    private LogbookRetentionGuard logbookRetentionGuard;
-
     private RegistryScopeDeleteService service;
+
+    private static TransactionTemplate passthroughTemplate() {
+        TransactionTemplate template = org.mockito.Mockito.mock(TransactionTemplate.class);
+        lenient()
+                .when(template.execute(org.mockito.Mockito.any()))
+                .thenAnswer(inv -> {
+                    org.springframework.transaction.support.TransactionCallback<?> cb = inv.getArgument(0);
+                    return cb.doInTransaction(null);
+                });
+        return template;
+    }
 
     @BeforeEach
     void setUp() {
@@ -68,7 +77,7 @@ class RegistryScopeDeleteServiceTest {
                 revisionService,
                 edgeHealthCache,
                 new StalenessProperties(),
-                logbookRetentionGuard,
+                passthroughTemplate(),
                 java.time.Clock.systemUTC());
     }
 
@@ -80,8 +89,6 @@ class RegistryScopeDeleteServiceTest {
         when(tagMappingRepository.countBySiteId("TEST")).thenReturn(2L);
         when(credentialRepository.countActiveBySiteId("TEST")).thenReturn(0L);
         when(edgeHealthCache.get("TEST")).thenReturn(Optional.empty());
-        when(logbookRetentionGuard.readingCount(eq("TEST"), isNull())).thenReturn(0L);
-
         RegistryDeletePreviewResponse preview = service.previewSite("TEST", false);
         assertThat(preview.blockers()).contains(RegistryErrorCode.REGISTRY_NOT_DRAFT);
     }
@@ -93,8 +100,6 @@ class RegistryScopeDeleteServiceTest {
         when(tagMappingRepository.countBySiteIdAndLineId("TEST", "LINE-A")).thenReturn(0L);
         when(credentialRepository.countActiveBySiteId("TEST")).thenReturn(0L);
         when(edgeHealthCache.get("TEST")).thenReturn(Optional.empty());
-        when(logbookRetentionGuard.readingCount("TEST", "LINE-A")).thenReturn(0L);
-
         assertThatThrownBy(() -> service.deleteLine(ActorContext.anonymous(), "TEST", "LINE-A"))
                 .isInstanceOf(RegistryException.class)
                 .extracting(ex -> ((RegistryException) ex).getCode())
@@ -112,13 +117,45 @@ class RegistryScopeDeleteServiceTest {
         when(tagMappingRepository.countBySiteId("INDORE")).thenReturn(1L);
         when(credentialRepository.countActiveBySiteId("INDORE")).thenReturn(0L);
         when(edgeHealthCache.get("INDORE")).thenReturn(Optional.empty());
-        when(logbookRetentionGuard.readingCount(eq("INDORE"), isNull())).thenReturn(0L);
         when(lineRepository.findBySiteId("INDORE")).thenReturn(List.of());
         when(credentialRepository.findBySiteIdOrderByCreatedAtDesc("INDORE")).thenReturn(List.of());
 
         service.clearDemoData(ActorContext.anonymous());
 
         verify(siteRepository).delete(indore);
+    }
+
+    @Test
+    void clearDemoDataBlocksWhenEdgeOnlineWithoutDeletingOtherDemoSites() {
+        Instant now = Instant.parse("2026-06-01T12:00:00Z");
+        service = new RegistryScopeDeleteService(
+                siteRepository,
+                lineRepository,
+                tagMappingRepository,
+                credentialRepository,
+                livenessService,
+                revisionService,
+                edgeHealthCache,
+                new StalenessProperties(),
+                passthroughTemplate(),
+                Clock.fixed(now, ZoneOffset.UTC));
+
+        Site indore = new Site("INDORE", "Indore", "UTC", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE, null, null);
+        Site pune = new Site("PUNE", "Pune", "UTC", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE, null, null);
+        when(siteRepository.findById("INDORE")).thenReturn(Optional.of(indore));
+        when(siteRepository.findById("PUNE")).thenReturn(Optional.of(pune));
+        when(lineRepository.countBySiteId("INDORE")).thenReturn(0L);
+        when(tagMappingRepository.countBySiteId("INDORE")).thenReturn(0L);
+        when(credentialRepository.countActiveBySiteId("INDORE")).thenReturn(0L);
+        when(edgeHealthCache.get("INDORE"))
+                .thenReturn(Optional.of(new EdgeHealthState(
+                        "INDORE", now, now, true, "UP", 1L, "OPC_UA", "opc.tcp://localhost", 0)));
+        assertThatThrownBy(() -> service.clearDemoData(ActorContext.anonymous()))
+                .isInstanceOf(RegistryException.class)
+                .extracting(ex -> ((RegistryException) ex).getCode())
+                .isEqualTo(RegistryErrorCode.EDGE_ONLINE);
+
+        verify(siteRepository, never()).delete(any());
     }
 
     @Test
@@ -133,7 +170,7 @@ class RegistryScopeDeleteServiceTest {
                 revisionService,
                 edgeHealthCache,
                 new StalenessProperties(),
-                logbookRetentionGuard,
+                passthroughTemplate(),
                 Clock.fixed(now, ZoneOffset.UTC));
 
         Site indore = new Site("INDORE", "Indore", "UTC", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE, null, null);
@@ -145,8 +182,6 @@ class RegistryScopeDeleteServiceTest {
         when(edgeHealthCache.get("INDORE"))
                 .thenReturn(Optional.of(new EdgeHealthState(
                         "INDORE", now, now, true, "UP", 1L, "OPC_UA", "opc.tcp://localhost", 0)));
-        when(logbookRetentionGuard.readingCount(eq("INDORE"), isNull())).thenReturn(0L);
-
         assertThatThrownBy(() -> service.clearDemoData(ActorContext.anonymous()))
                 .isInstanceOf(RegistryException.class)
                 .extracting(ex -> ((RegistryException) ex).getCode())

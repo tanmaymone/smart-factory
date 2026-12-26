@@ -1,5 +1,9 @@
 package com.factory.central.registry;
 
+import com.factory.central.support.JdbcUrls;
+
+import com.factory.central.support.TimescaleImages;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -59,7 +63,7 @@ class RegistryApiIT {
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
-                    DockerImageName.parse("timescale/timescaledb:latest-pg16")
+                    TimescaleImages.DOCKER_IMAGE
                             .asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("smart_factory")
             .withUsername("smartfactory")
@@ -74,7 +78,7 @@ class RegistryApiIT {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.url", () -> JdbcUrls.forTestDataSource(postgres.getJdbcUrl()));
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add(
@@ -97,6 +101,13 @@ class RegistryApiIT {
         Cookie admin = AuthTestSupport.adminSession(springMvc);
         mockMvc = AuthTestSupport.secureMvc(webApplicationContext, admin);
         edgeMvc = AuthTestSupport.secureMvc(webApplicationContext);
+    }
+
+    @BeforeEach
+    void ensureDemoSeedSitesForOrderedClearTests() {
+        if (siteRepository.findById("INDORE").isEmpty() || siteRepository.findById("PUNE").isEmpty()) {
+            registrySeedRunner.run();
+        }
     }
 
     @Autowired
@@ -626,6 +637,7 @@ class RegistryApiIT {
                 tag.getCriticalLow(),
                 tag.getCriticalHigh(),
                 tag.getInterlockRuleKey(),
+                tag.isCritical(),
                 tag.getLifecycle());
     }
 
@@ -649,7 +661,9 @@ class RegistryApiIT {
         mockMvc.perform(post("/api/registry/sites/SITE-DEL/delete-preview"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.blockers").isEmpty())
-                .andExpect(jsonPath("$.tagCount").value(0));
+                .andExpect(jsonPath("$.tagCount").value(0))
+                .andExpect(jsonPath("$.recipeCount").value(0))
+                .andExpect(jsonPath("$.batchRunCount").doesNotExist());
 
         mockMvc.perform(delete("/api/registry/sites/SITE-DEL"))
                 .andExpect(status().isNoContent());
@@ -668,6 +682,7 @@ class RegistryApiIT {
     }
 
     @Test
+    @Order(90)
     @Tag("SF-REG-DELETE")
     void demoClearRemovesActiveSeedSitesThenReseeds() throws Exception {
         assertThat(siteRepository.findById("INDORE").orElseThrow().getLifecycle())
@@ -680,12 +695,17 @@ class RegistryApiIT {
         assertThat(siteRepository.findById("PUNE")).isEmpty();
         registrySeedRunner.run();
         assertThat(siteRepository.findById("INDORE")).isPresent();
+        assertThat(siteRepository.findById("PUNE")).isPresent();
         assertThat(tagMappingRepository.count()).isEqualTo(7);
     }
 
     @Test
+    @Order(91)
     @Tag("SF-REG-DELETE")
     void demoClearBlocksWhenEdgeOnline() throws Exception {
+        registrySeedRunner.run();
+        assertThat(siteRepository.findById("INDORE")).isPresent();
+        assertThat(siteRepository.findById("PUNE")).isPresent();
         Instant now = Instant.now();
         edgeHealthCache.put(new EdgeHealthState(
                 "INDORE", now, now, true, "UP", 1L, "OPC_UA", "opc.tcp://localhost", 0));
@@ -703,8 +723,14 @@ class RegistryApiIT {
     }
 
     @Test
+    @Order(92)
     @Tag("SF-REG-DELETE")
     void demoClearIsIdempotentWhenSeedAbsent() throws Exception {
+        Instant stale = Instant.now().minusSeconds(120);
+        edgeHealthCache.put(new EdgeHealthState(
+                "INDORE", stale, stale, false, "STOPPED", 1L, "OPC_UA", "opc.tcp://localhost", 0));
+        edgeHealthCache.put(new EdgeHealthState(
+                "PUNE", stale, stale, false, "STOPPED", 1L, "OPC_UA", "opc.tcp://localhost", 0));
         mockMvc.perform(post("/api/registry/demo/clear")).andExpect(status().isNoContent());
         assertThat(siteRepository.findById("INDORE")).isEmpty();
         assertThat(siteRepository.findById("PUNE")).isEmpty();
@@ -742,6 +768,7 @@ class RegistryApiIT {
                 criticalLow,
                 criticalHigh,
                 null,
-                null);
+                Boolean.FALSE,
+                RegistryLifecycle.DRAFT);
     }
 }

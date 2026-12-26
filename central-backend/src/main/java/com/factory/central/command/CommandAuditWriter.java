@@ -8,20 +8,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CommandAuditWriter {
 
-    private final CommandAuditLogRepository repository;
+    private final CommandAuditJdbcRepository repository;
 
-    public CommandAuditWriter(CommandAuditLogRepository repository) {
+    public CommandAuditWriter(CommandAuditJdbcRepository repository) {
         this.repository = repository;
     }
 
     @Transactional
     public CommandAuditLog insert(CommandAuditLog log) {
-        return repository.save(log);
+        return repository.insert(log);
     }
 
     @Transactional
     public CommandAuditLog insertFlushing(CommandAuditLog log) {
-        return repository.saveAndFlush(log);
+        return repository.insertFlushing(log);
     }
 
     @Transactional

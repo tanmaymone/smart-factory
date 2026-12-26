@@ -40,7 +40,8 @@ function mergedHandlers(): StreamHandlers {
     onTag: (data) => fanOut("onTag", data),
     onAlarm: (data) => fanOut("onAlarm", data),
     onCommand: (event) => fanOut("onCommand", event),
-    onBatchEvent: (event) => fanOut("onBatchEvent", event),
+    onCriticalWrite: (event) => fanOut("onCriticalWrite", event),
+    onRecipeEvent: (event) => fanOut("onRecipeEvent", event),
     onEdgeStatus: (state) => fanOut("onEdgeStatus", state),
     onUnauthorized: () => {
       for (const subscriber of subscribers) {

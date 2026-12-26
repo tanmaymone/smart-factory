@@ -97,12 +97,10 @@ describe("SF-M66-04 audit provenance", () => {
     expect(await screen.findByText("AI-Assisted")).toBeTruthy();
   });
 
-  it("SF-M66-04 sidebar preserves siteId and lineId for batches/recipes", () => {
+  it("SF-M6R sidebar preserves siteId and lineId for recipes", () => {
     render(<ConsoleSidebar />);
-    const batches = screen.getByRole("link", { name: "Batches" });
-    expect(batches.getAttribute("href")).toContain("siteId=INDORE");
-    expect(batches.getAttribute("href")).toContain("lineId=LINE-01");
     const recipes = screen.getByRole("link", { name: "Recipes" });
     expect(recipes.getAttribute("href")).toContain("siteId=INDORE");
+    expect(recipes.getAttribute("href")).toContain("lineId=LINE-01");
   });
 });

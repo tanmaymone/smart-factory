@@ -10,6 +10,7 @@ import {
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
 import { TelemetryTable, telemetryRowDomId } from "@/components/TelemetryTable";
 import { TelemetryTrendSheet } from "@/components/TelemetryTrendSheet";
 import { WriteCommandModal } from "@/components/WriteCommandModal";
@@ -19,6 +20,7 @@ import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
 import { useAuth } from "@/components/AuthProvider";
 import { canWriteCommands } from "@/lib/authPolicy";
 import { consoleMountState } from "@/lib/catalogSelection";
+import { resolveEntityLabels } from "@/lib/entityLabels";
 import { isRegistryLive } from "@/lib/registryLiveness";
 import type { EdgeHealthState, TelemetryRow } from "@/lib/types";
 
@@ -36,6 +38,7 @@ export function LiveConsole() {
   const mount = consoleMountState({ catalogLoading, catalogError, hasValidLineSelection });
   const site = sites.find((entry) => entry.id === selection.siteId);
   const line = site?.lines.find((entry) => entry.id === selection.lineId);
+  const entityLabels = resolveEntityLabels(site);
   const parentsActive = site?.lifecycle === "ACTIVE" && line?.lifecycle === "ACTIVE";
   const [liveEdgeHealth, setLiveEdgeHealth] = useState<EdgeHealthState | null>(
     null,
@@ -55,12 +58,15 @@ export function LiveConsole() {
         onSiteChange={(siteId) => replaceSelection(siteId, selection.lineId)}
         onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
       />
-      <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
+      <PageTitleWithInfo termId="live.page.title">
+        <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
+      </PageTitleWithInfo>
       <CatalogNotice
         catalogLoading={catalogLoading}
         catalogError={catalogError}
         hasValidLineSelection={hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
       {hasValidLineSelection && selection.siteId ? (
@@ -69,8 +75,11 @@ export function LiveConsole() {
       {mount === "body" && !parentsActive ? (
         <p className="rounded-lg border border-border bg-card px-4 py-6 text-sm text-secondary-foreground">
           Pending Activation.
-          <Link className="ml-2 text-cyan-400" href={`/onboarding?siteId=${selection.siteId}&lineId=${selection.lineId}`}>
-            Open Onboarding
+          <Link
+            className="ml-2 text-cyan-400"
+            href={`/registry?siteId=${encodeURIComponent(selection.siteId)}&lineId=${encodeURIComponent(selection.lineId)}`}
+          >
+            Open Tag Registry
           </Link>
         </p>
       ) : null}
@@ -78,8 +87,10 @@ export function LiveConsole() {
         <LiveConsoleBody
           siteId={selection.siteId}
           lineId={selection.lineId}
+          lineName={line.name}
           siteLifecycle={site.lifecycle}
           lineLifecycle={line.lifecycle}
+          entityLabels={entityLabels}
           edgeHealth={edgeHealth}
           stream={stream}
           onLiveEdgeHealth={onLiveEdgeHealth}
@@ -92,16 +103,20 @@ export function LiveConsole() {
 function LiveConsoleBody({
   siteId,
   lineId,
+  lineName,
   siteLifecycle,
   lineLifecycle,
+  entityLabels,
   edgeHealth,
   stream,
   onLiveEdgeHealth,
 }: {
   siteId: string;
   lineId: string;
+  lineName: string;
   siteLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
   lineLifecycle?: "DRAFT" | "VERIFIED" | "ACTIVE" | "ARCHIVED";
+  entityLabels: ReturnType<typeof resolveEntityLabels>;
   edgeHealth: EdgeHealthState | null;
   stream: ReturnType<typeof useTelemetryStream>;
   onLiveEdgeHealth: (state: EdgeHealthState | null) => void;
@@ -127,7 +142,10 @@ function LiveConsoleBody({
     [stream.rows, siteLifecycle, lineLifecycle],
   );
   const hidden = stream.rows.length - rows.length;
-  const liveWriteRow = writeRow == null ? null : (stream.rows.find((row) => row.tagCode === writeRow.tagCode) ?? writeRow);
+  const liveWriteRow =
+    writeRow == null ? null : (stream.rows.find((row) => row.tagCode === writeRow.tagCode) ?? writeRow);
+  const liveTrendRow =
+    trendRow == null ? null : (stream.rows.find((row) => row.tagCode === trendRow.tagCode) ?? trendRow);
 
   const jumpToTag = useCallback((tagCode: string) => {
     const el = document.getElementById(telemetryRowDomId(tagCode));
@@ -144,6 +162,7 @@ function LiveConsoleBody({
         rows={rows}
         siteLifecycle={siteLifecycle}
         lineLifecycle={lineLifecycle}
+        entityLabels={entityLabels}
         edgeHealth={edgeHealth}
         showWriteColumn={writesAllowed}
         highlightTagCode={highlightTagCode}
@@ -166,7 +185,8 @@ function LiveConsoleBody({
         }}
         siteId={siteId}
         lineId={lineId}
-        row={trendRow}
+        lineName={lineName}
+        row={liveTrendRow}
       />
       <WriteCommandModal
         open={writeRow != null}
@@ -185,7 +205,9 @@ export function LiveConsoleFallback() {
   return (
     <div className="flex flex-col gap-4">
       <ConsoleHeaderFallback />
-      <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
+      <PageTitleWithInfo termId="live.page.title">
+        <ConsolePageTitle>Live Telemetry & Alarm Console</ConsolePageTitle>
+      </PageTitleWithInfo>
       <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
         Connecting to control plane…
       </div>

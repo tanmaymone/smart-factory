@@ -1,0 +1,73 @@
+package com.factory.central.report.service;
+
+import com.factory.central.report.persistence.ReportJdbcRepository.ReportVersionRow;
+import com.factory.central.report.service.ReportWindowNormalizer.NormalizedWindow;
+import com.factory.central.report.web.dto.ReportWebDtos.AggregationMode;
+import com.factory.central.report.web.dto.ReportWebDtos.AreaReportRequest;
+import com.factory.central.report.web.dto.ReportWebDtos.FormatConfig;
+import com.factory.central.report.web.dto.ReportWebDtos.ReportScope;
+import com.factory.central.report.web.dto.ReportWebDtos.ReportWarning;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+public record ReportContext(
+        String lineDisplayName,
+        NormalizedWindow window,
+        ReportVersionRow version,
+        FormatConfig formatConfig,
+        String plantName,
+        boolean logoPresent,
+        String resolvedInterval,
+        int bucketCount,
+        int registeredColumns,
+        List<ReportWarning> warnings,
+        ReportScope reportScope,
+        AreaReportRequest request) {
+
+    public String areaName() {
+        return lineDisplayName;
+    }
+
+    public String docNo() {
+        return version.docNo();
+    }
+
+    public int revNo() {
+        return version.revNo() == null ? 0 : version.revNo();
+    }
+
+    public LocalDate effectiveDate() {
+        return version.effectiveDate();
+    }
+
+    public UUID versionId() {
+        return version.id();
+    }
+
+    public String versionStatus() {
+        return version.status();
+    }
+
+    public String caption() {
+        return version.captionTemplate()
+                .replace("{areaName}", lineDisplayName)
+                .replace("{reportScopeLabel}", scopeLabel(reportScope));
+    }
+
+    public AggregationMode aggregationMode() {
+        return request.aggregationMode() != null ? request.aggregationMode() : formatConfig.aggregationMode();
+    }
+
+    public boolean scopeIncludesManual() {
+        return false;
+    }
+
+    private static String scopeLabel(ReportScope scope) {
+        return switch (scope) {
+            case MANUAL_ONLY -> "Manual Logbook";
+            case REGISTERED_ONLY -> "Registered Tags";
+            case COMBINED -> "Area Logbook";
+        };
+    }
+}

@@ -1,49 +1,44 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CatalogNotice } from "@/components/CatalogNotice";
+import { resolveEntityLabels } from "@/lib/entityLabels";
 import {
   ConsoleHeader,
   ConsoleHeaderFallback,
 } from "@/components/ConsoleHeader";
 import { ConsolePageTitle } from "@/components/ConsolePageTitle";
-import { LineProcessProfileForm } from "@/components/recipe/LineProcessProfileForm";
+import { PageTitleWithInfo } from "@/components/help/PageTitleWithInfo";
+import { CreateRecipeDraftDialog } from "@/components/recipe/CreateRecipeDraftDialog";
+import { RecipeExecutionsFeed } from "@/components/recipe/RecipeExecutionsFeed";
+import { RecipeLeftRail } from "@/components/recipe/RecipeLeftRail";
+import { RecipeLiveSignalsCard } from "@/components/recipe/RecipeLiveSignalsCard";
 import { RecipeVersionDetailPanel } from "@/components/recipe/RecipeVersionDetailPanel";
-import { TagSemanticsPanel } from "@/components/recipe/TagSemanticsPanel";
-import { Button } from "@/components/ui/button";
+import { RecipeWorkspaceGrid } from "@/components/recipe/RecipeWorkspaceGrid";
 import { useAuth } from "@/components/AuthProvider";
 import { useSiteLineSelection } from "@/hooks/useSiteLineSelection";
 import {
-  canApproveRecipes,
-  canReadRecipes,
-  canWriteRecipes,
-} from "@/lib/authPolicy";
+  mergeLiveSignalPatch,
+  useRecipeWorkspaceStream,
+} from "@/hooks/useRecipeWorkspaceStream";
+import { canApproveRecipes, canReadRecipes, canWriteRecipes } from "@/lib/authPolicy";
 import { consoleMountState } from "@/lib/catalogSelection";
+import { primaryVersionForRecipe } from "@/lib/recipeRailFilter";
 import { listRegistryTags } from "@/lib/registryApi";
 import {
-  fetchLineProcessProfile,
   fetchRecipeVersionDetail,
   listRecipes,
-  listTagSemantics,
-  upsertLineProcessProfile,
   type RecipeApiError,
 } from "@/lib/recipeApi";
-import type {
-  LineProcessProfileUpsertRequest,
-  RecipeResponse,
-  RecipeVersionDetailResponse,
-  TagProcessSemanticsResponse,
-} from "@/lib/recipeTypes";
+import { recipeErrorBannerText } from "@/lib/recipeErrorPresentation";
+import {
+  sortLineRecipes,
+  sortRecipeVersionsForDisplay,
+} from "@/lib/recipeListOrdering";
+import { recipeTriggerSuccessToast } from "@/lib/recipePlainLanguage";
+import type { LiveSignalDto, RecipeResponse, RecipeVersionDetailResponse } from "@/lib/recipeTypes";
 import type { TagMapping } from "@/lib/types";
-
-const emptyProfile = (): LineProcessProfileUpsertRequest => ({
-  processType: "",
-  unitOperations: null,
-  utilitiesSummary: null,
-  vesselConstraints: null,
-  safetyNotes: null,
-});
+import { ConsoleToast, useConsoleToast } from "@/components/ConsoleToast";
 
 export function RecipesConsoleFallback() {
   return (
@@ -55,9 +50,6 @@ export function RecipesConsoleFallback() {
 }
 
 export function RecipesConsole() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const tab = searchParams.get("tab") === "recipes" ? "recipes" : "context";
   const {
     selection,
     catalog,
@@ -66,6 +58,7 @@ export function RecipesConsole() {
     catalogError,
     hasValidLineSelection,
     refreshCatalog,
+    sites,
   } = useSiteLineSelection();
   const { state: authState } = useAuth();
   const role = authState.status === "authenticated" ? authState.user.role : null;
@@ -74,200 +67,245 @@ export function RecipesConsole() {
   const canWrite = canWriteRecipes(role);
   const canApprove = canApproveRecipes(role);
   const mount = consoleMountState({ catalogLoading, catalogError, hasValidLineSelection });
+  const scopeSite = sites.find((entry) => entry.id === selection.siteId);
+  const siteTimezone = scopeSite?.timezone?.trim() || null;
+  const entityLabels = resolveEntityLabels(scopeSite);
 
-  const [profile, setProfile] = useState<LineProcessProfileUpsertRequest>(emptyProfile());
-  const [profileMissing, setProfileMissing] = useState(false);
-  const [semantics, setSemantics] = useState<TagProcessSemanticsResponse[]>([]);
   const [tags, setTags] = useState<TagMapping[]>([]);
   const [recipes, setRecipes] = useState<RecipeResponse[]>([]);
   const [versionDetail, setVersionDetail] = useState<RecipeVersionDetailResponse | null>(null);
+  const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
-  const [profileError, setProfileError] = useState<RecipeApiError | null>(null);
-  const [savingProfile, setSavingProfile] = useState(false);
-  const loadGen = useRef(0);
+  const [loadError, setLoadError] = useState<RecipeApiError | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [liveSignals, setLiveSignals] = useState<LiveSignalDto[]>([]);
+  const [execRefreshToken, setExecRefreshToken] = useState(0);
+  const [targetTagHints, setTargetTagHints] = useState<Record<string, string | null>>({});
+  const { toast, show: showToast, dismiss: dismissToast } = useConsoleToast();
 
-  const setTab = (next: "context" | "recipes") => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("siteId", selection.siteId);
-    params.set("lineId", selection.lineId);
-    if (next === "recipes") params.set("tab", "recipes");
-    else params.delete("tab");
-    router.replace(`/recipes?${params}`);
-  };
+  const effectiveSiteId = selection.siteId;
+  const effectiveLineId = selection.lineId;
 
-  const reloadContext = useCallback(
-    async (signal: AbortSignal, gen: number) => {
-      if (!hasValidLineSelection || !canRead) return;
-      const { siteId, lineId } = selection;
-      const prof = await fetchLineProcessProfile(siteId, lineId, signal);
-      if (loadGen.current !== gen) return;
-      if (prof) {
-        setProfile(prof);
-        setProfileMissing(false);
-      } else {
-        setProfile(emptyProfile());
-        setProfileMissing(true);
+  const selectedRecipeVersions = useMemo(() => {
+    const versions = recipes.find((r) => r.id === selectedRecipeId)?.versions ?? [];
+    return sortRecipeVersionsForDisplay(versions);
+  }, [recipes, selectedRecipeId]);
+
+  const refreshRecipes = useCallback(
+    async (focus?: { recipeId: string; versionId: string }) => {
+      if (!effectiveSiteId || !effectiveLineId) return;
+      setLoadError(null);
+      try {
+        const list = await listRecipes(effectiveSiteId, effectiveLineId);
+        setRecipes(list);
+        if (list.length === 0) {
+          setSelectedRecipeId(null);
+          setSelectedVersionId(null);
+          setVersionDetail(null);
+          return;
+        }
+        const recipe =
+          (focus ? list.find((r) => r.id === focus.recipeId) : null) ??
+          list.find((r) => r.id === selectedRecipeId) ??
+          list.find((r) => r.live) ??
+          sortLineRecipes(list)[0];
+        setSelectedRecipeId(recipe.id);
+        const versionId =
+          (focus?.versionId &&
+          recipe.versions.some((v) => v.id === focus.versionId)
+            ? focus.versionId
+            : null) ??
+          (selectedVersionId && recipe.versions.some((v) => v.id === selectedVersionId)
+            ? selectedVersionId
+            : null) ??
+          recipe.versions.find((v) => v.status === "DRAFT")?.id ??
+          recipe.versions.find((v) => v.status === "APPROVED")?.id ??
+          recipe.versions[0]?.id;
+        if (versionId) {
+          setSelectedVersionId(versionId);
+          const detail = await fetchRecipeVersionDetail(versionId);
+          setVersionDetail(detail);
+          const tag = detail.action?.targetTagCode?.trim();
+          if (tag) {
+            setTargetTagHints((prev) => ({ ...prev, [recipe.id]: tag }));
+          }
+        }
+      } catch (e) {
+        setLoadError(e as RecipeApiError);
       }
-      const [sem, tagList, recipeList] = await Promise.all([
-        listTagSemantics(siteId, lineId, signal),
-        listRegistryTags({ siteId, lineId }, signal),
-        listRecipes(siteId, lineId, signal),
-      ]);
-      if (loadGen.current !== gen) return;
-      setSemantics(sem);
-      setTags(tagList);
-      setRecipes(recipeList);
     },
-    [selection, hasValidLineSelection, canRead],
+    [effectiveSiteId, effectiveLineId, selectedRecipeId, selectedVersionId],
   );
 
   useEffect(() => {
-    const gen = ++loadGen.current;
-    const controller = new AbortController();
-    void reloadContext(controller.signal, gen);
-    return () => controller.abort();
-  }, [reloadContext, selection.siteId, selection.lineId]);
+    if (!effectiveSiteId || !effectiveLineId || !canRead) return;
+    void listRegistryTags({ siteId: effectiveSiteId, lineId: effectiveLineId })
+      .then(setTags)
+      .catch(() => setTags([]));
+    void refreshRecipes();
+  }, [effectiveSiteId, effectiveLineId, canRead, refreshRecipes]);
 
-  useEffect(() => {
-    if (!selectedVersionId || !canRead) {
-      setVersionDetail(null);
-      return;
+  useRecipeWorkspaceStream(effectiveSiteId, effectiveLineId, canRead && Boolean(effectiveSiteId), {
+    onSignalsLoaded: setLiveSignals,
+    onSignalPatch: (summaries) => {
+      setLiveSignals((prev) => mergeLiveSignalPatch(prev, summaries));
+    },
+    onLiveChanged: () => {
+      void refreshRecipes();
+    },
+    onCircuitTripped: () => {
+      void refreshRecipes();
+    },
+    onExecution: (event) => {
+      if (event.recipeId && event.recipeId === selectedRecipeId) {
+        setExecRefreshToken((t) => t + 1);
+      }
+      if (
+        event.recipeId === selectedRecipeId &&
+        event.outcome === "AUTO_DISPATCHED"
+      ) {
+        const code = versionDetail?.recipeCode ?? "";
+        showToast(recipeTriggerSuccessToast(code), "success");
+      }
+    },
+  });
+
+  const selectRecipe = useCallback(
+    async (recipeId: string) => {
+      const recipe = recipes.find((r) => r.id === recipeId);
+      if (!recipe) return;
+      const ver = primaryVersionForRecipe(recipe);
+      if (!ver) return;
+      setSelectedRecipeId(recipeId);
+      setSelectedVersionId(ver.id);
+      try {
+        const detail = await fetchRecipeVersionDetail(ver.id);
+        setVersionDetail(detail);
+        const tag = detail.action?.targetTagCode?.trim();
+        if (tag) setTargetTagHints((prev) => ({ ...prev, [recipeId]: tag }));
+      } catch (e) {
+        setLoadError(e as RecipeApiError);
+      }
+    },
+    [recipes],
+  );
+
+  const selectVersion = async (versionId: string) => {
+    if (!selectedRecipeId) return;
+    setSelectedVersionId(versionId);
+    try {
+      const detail = await fetchRecipeVersionDetail(versionId);
+      setVersionDetail(detail);
+      const tag = detail.action?.targetTagCode?.trim();
+      if (tag) setTargetTagHints((prev) => ({ ...prev, [selectedRecipeId]: tag }));
+    } catch (e) {
+      setLoadError(e as RecipeApiError);
     }
-    const gen = loadGen.current;
-    const controller = new AbortController();
-    void fetchRecipeVersionDetail(selectedVersionId, controller.signal)
-      .then((detail) => {
-        if (loadGen.current === gen) setVersionDetail(detail);
-      })
-      .catch(() => {
-        if (loadGen.current === gen) setVersionDetail(null);
-      });
-    return () => controller.abort();
-  }, [selectedVersionId, canRead]);
-
-  const versionOptions = useMemo(() => {
-    return recipes.flatMap((r) =>
-      r.versions.map((v) => ({
-        id: v.id,
-        label: `${r.code} v${v.versionNumber} (${v.status})`,
-      })),
-    );
-  }, [recipes]);
-
-  const refreshVersion = () => {
-    if (!selectedVersionId) return;
-    const id = selectedVersionId;
-    void fetchRecipeVersionDetail(id).then(setVersionDetail);
   };
 
   if (!canRead) {
-    return <p className="text-sm text-rose-400">Recipes require RECIPE_READ access.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">Sign in with recipe read access.</p>
+    );
+  }
+
+  if (mount !== "body") {
+    return <RecipesConsoleFallback />;
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <ConsoleHeader
-        catalog={catalog}
-        siteId={selection.siteId}
-        lineId={selection.lineId}
-        onSiteChange={(siteId) => replaceSelection(siteId, selection.lineId)}
-        onLineChange={(lineId) => replaceSelection(selection.siteId, lineId)}
-      />
-      <ConsolePageTitle>Recipes &amp; Process Context</ConsolePageTitle>
+      {toast ? (
+        <ConsoleToast
+          message={toast.message}
+          variant={toast.variant}
+          onDismiss={dismissToast}
+          testId="recipe-stream-toast"
+        />
+      ) : null}
+      {catalogLoading ? (
+        <ConsoleHeaderFallback />
+      ) : (
+        <ConsoleHeader
+          catalog={catalog}
+          siteId={selection.siteId}
+          lineId={selection.lineId}
+          onSiteChange={(nextSiteId) => replaceSelection(nextSiteId, selection.lineId)}
+          onLineChange={(nextLineId) => replaceSelection(selection.siteId, nextLineId)}
+          showStream
+        />
+      )}
       <CatalogNotice
         catalogLoading={catalogLoading}
         catalogError={catalogError}
         hasValidLineSelection={hasValidLineSelection}
         siteId={selection.siteId}
+        entityLabels={entityLabels}
         onRetry={() => void refreshCatalog()}
       />
-      {mount === "body" && hasValidLineSelection ? (
-        <>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant={tab === "context" ? "default" : "secondary"}
-              onClick={() => setTab("context")}
-            >
-              Process Context
-            </Button>
-            <Button
-              type="button"
-              variant={tab === "recipes" ? "default" : "secondary"}
-              onClick={() => setTab("recipes")}
-            >
-              Recipes &amp; Rules
-            </Button>
-          </div>
-          {tab === "context" ? (
-            <div className="flex flex-col gap-4">
-              <LineProcessProfileForm
-                profile={profile}
-                notConfigured={profileMissing}
-                canWrite={canWrite}
-                saving={savingProfile}
-                saveError={profileError}
-                onSave={(body) => {
-                  setSavingProfile(true);
-                  setProfileError(null);
-                  void upsertLineProcessProfile(selection.siteId, selection.lineId, body)
-                    .then((saved) => {
-                      setProfile(saved);
-                      setProfileMissing(false);
-                    })
-                    .catch((e) => setProfileError(e as RecipeApiError))
-                    .finally(() => setSavingProfile(false));
-                }}
-              />
-              <TagSemanticsPanel
-                siteId={selection.siteId}
-                lineId={selection.lineId}
-                semantics={semantics}
-                tags={tags}
-                canWrite={canWrite}
-                onReload={() => {
-                  const gen = loadGen.current;
-                  void reloadContext(new AbortController().signal, gen);
-                }}
-              />
-            </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="text-sm" htmlFor="version-select">
-                  Version
-                </label>
-                <select
-                  id="version-select"
-                  className="rounded border border-border bg-background px-2 py-1 text-sm"
-                  value={selectedVersionId ?? ""}
-                  onChange={(e) => setSelectedVersionId(e.target.value || null)}
-                >
-                  <option value="">Select version…</option>
-                  {versionOptions.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {versionDetail ? (
-                <RecipeVersionDetailPanel
-                  version={versionDetail}
-                  siteId={selection.siteId}
-                  lineId={selection.lineId}
-                  actorId={actorId}
-                  canWrite={canWrite}
-                  canApprove={canApprove}
-                  onRefresh={refreshVersion}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">Select a recipe version to edit.</p>
-              )}
-            </div>
-          )}
-        </>
+      <PageTitleWithInfo termId="recipes.page.title">
+        <ConsolePageTitle>Recipes</ConsolePageTitle>
+      </PageTitleWithInfo>
+      {loadError ? (
+        <p className="text-sm text-rose-400" role="alert">
+          <span className="font-mono text-compact">{loadError.code}</span>{" "}
+          {recipeErrorBannerText({ code: loadError.code, message: loadError.message })}
+        </p>
       ) : null}
+      <RecipeWorkspaceGrid
+        left={
+          <RecipeLeftRail
+            recipes={recipes}
+            selectedRecipeId={selectedRecipeId}
+            targetTagHints={targetTagHints}
+            canWrite={canWrite}
+            onSelectRecipe={(id) => void selectRecipe(id)}
+            onCreateClick={() => setCreateOpen(true)}
+          />
+        }
+        center={
+          versionDetail && selectedRecipeId ? (
+            <RecipeVersionDetailPanel
+              version={versionDetail}
+              versions={selectedRecipeVersions}
+              tags={tags}
+              actorId={actorId}
+              canWrite={canWrite}
+              canApprove={canApprove}
+              onRefresh={() => void refreshRecipes()}
+              onSelectVersion={(id) => void selectVersion(id)}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">Select or create a recipe.</p>
+          )
+        }
+        right={
+          versionDetail && selectedRecipeId ? (
+            <>
+              <RecipeLiveSignalsCard
+                condition={versionDetail.condition}
+                action={versionDetail.action}
+                signals={liveSignals}
+              />
+              <RecipeExecutionsFeed
+                recipeId={versionDetail.recipeId}
+                liveEpoch={versionDetail.liveEpoch}
+                siteTimezone={siteTimezone}
+                refreshToken={execRefreshToken}
+              />
+            </>
+          ) : null
+        }
+      />
+      <CreateRecipeDraftDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        siteId={effectiveSiteId}
+        lineId={effectiveLineId}
+        onCreated={async (recipeId, versionId) => {
+          await refreshRecipes({ recipeId, versionId });
+        }}
+      />
     </div>
   );
 }

@@ -16,9 +16,6 @@ public class CommandOutcomeNotifier {
         if (event == null || event.originType() != CommandOriginType.RECIPE_AUTO) {
             return;
         }
-        if (event.batchRunId() == null) {
-            return;
-        }
         CommandStatus status = event.status();
         if (status == CommandStatus.ACKED
                 || status == CommandStatus.REJECTED_VALIDATION
@@ -26,7 +23,11 @@ public class CommandOutcomeNotifier {
                 || status == CommandStatus.FAILED_EDGE
                 || status == CommandStatus.TIMEOUT) {
             for (CommandOutcomeListener listener : listeners) {
-                listener.onCommandTerminalOutcome(event);
+                try {
+                    listener.onCommandTerminalOutcome(event);
+                } catch (RuntimeException ignored) {
+                    // Terminal audit status is already committed; a listener fault must not undo it.
+                }
             }
         }
     }

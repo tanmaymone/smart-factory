@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { canManageRegistry, canRunOnboardingProbe } from "@/lib/authPolicy";
 import { useEffect, useRef, useState } from "react";
@@ -8,13 +9,12 @@ import { OnboardingStepper } from "@/components/onboarding/OnboardingStepper";
 import { ProbeErrorAlert } from "@/components/onboarding/ProbeErrorAlert";
 import { ProbeOutcomeAlert } from "@/components/onboarding/ProbeOutcomeAlert";
 import { Button } from "@/components/ui/button";
-import { runActivation } from "@/lib/onboardingActivate";
-import { buildBatchRows } from "@/lib/onboardingBatch";
 import { isStep2Pass, postOnboardingProbe, type ParsedProbeError } from "@/lib/onboardingApi";
 import {
+  advanceAfterStep2,
   applyCreateSuccess,
-  applySaveSuccess,
   beginProbe,
+  bumpFieldEdit,
   commitProbe,
   emptyWizard,
   invalidateFromStep1,
@@ -22,34 +22,40 @@ import {
   serializeWizard,
   storageKey,
   type WizardState,
+  type WizardStep,
 } from "@/lib/onboardingWizardState";
+import type { SavedEntityLabels } from "@/components/registry/RegistryScopeLabelsForm";
 import { catalogPairExists, defaultStep1Mode, type Step1CreatePayload, type Step1Mode } from "@/lib/onboardingStep1";
-import { entityLabelPatternOk, resolveEntityLabels } from "@/lib/entityLabels";
-import { createLine, createSite, getLine, getSite, importTagsBatch, listRegistryTags } from "@/lib/registryApi";
+import {
+  createSiteBeforeLineNotice,
+  entityLabelPatternOk,
+  invalidScopeCodeNotice,
+  resolveEntityLabels,
+} from "@/lib/entityLabels";
+import { createLine, createSite, getLine, getSite } from "@/lib/registryApi";
 import { isValidRegistryNaturalKey } from "@/lib/registryNaturalKey";
 import { parentsLookActive } from "@/lib/catalogSelection";
 import type { OnboardingProbeResponse } from "@/lib/types";
 import type { SiteInfo } from "@/lib/sites";
-import { useOnboardingSmokeStream } from "@/hooks/useOnboardingSmokeStream";
 
 export function OnboardingWizard({
   siteId,
   lineId,
   sites,
   refreshCatalog,
-  catalogError,
   replaceSelection,
   onScopeDeleted,
+  patchSiteEntityLabels,
   onStepChange,
 }: {
   siteId: string;
   lineId: string;
   sites: SiteInfo[];
-  refreshCatalog: () => Promise<unknown>;
-  catalogError: boolean;
-  replaceSelection: (siteId: string, lineId: string) => void;
+  refreshCatalog: () => Promise<SiteInfo[]>;
+  replaceSelection: (siteId: string, lineId: string, catalogOverride?: SiteInfo[]) => void;
   onScopeDeleted: () => void | Promise<void>;
-  onStepChange?: (step: 1 | 2 | 3 | 4) => void;
+  patchSiteEntityLabels: (siteId: string, siteLabel: string, lineLabel: string) => void;
+  onStepChange?: (step: WizardStep) => void;
 }) {
   const { state: authState } = useAuth();
   const canManage =
@@ -60,41 +66,25 @@ export function OnboardingWizard({
   const [state, setState] = useState<WizardState>(() => emptyWizard(siteId, lineId));
   const [step1Mode, setStep1Mode] = useState<Step1Mode>(() => defaultStep1Mode(sites, siteId, lineId));
   const [registerAnchorSiteId, setRegisterAnchorSiteId] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"create" | "save" | "probe" | "activate" | null>(null);
+  const [busy, setBusy] = useState<"create" | "probe" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [probeError, setProbeError] = useState<ParsedProbeError | null>(null);
   const [probeOutcome, setProbeOutcome] = useState<OnboardingProbeResponse | null>(null);
-  const [smokeOn, setSmokeOn] = useState(false);
   const stateRef = useRef(state);
   stateRef.current = state;
 
   useEffect(() => {
-    const raw = sessionStorage.getItem(storageKey(siteId, lineId));
-    const parsed = raw ? (JSON.parse(raw) as Partial<WizardState>) : null;
-    setState(restoreWizard(parsed, emptyWizard(siteId, lineId)));
-    return () => {
-      setState((current) => ({
-        ...current,
-        wizardGeneration: current.wizardGeneration + 1,
-        probeRunId: current.probeRunId + 1,
-        step2Passed: false,
-        probeDiagnostics: {},
-        probeSubject: {},
-        preActivationProbePassed: false,
-      }));
-    };
-  }, [siteId, lineId]);
-
-  useEffect(() => {
-    if (sites.length === 0) {
-      setStep1Mode("register");
+    setStep1Mode(defaultStep1Mode(sites, siteId, lineId));
+    setRegisterAnchorSiteId(null);
+    const fallback = emptyWizard(siteId, lineId);
+    if (!siteId.trim() || !lineId.trim()) {
+      setState(fallback);
       return;
     }
-    if (registerAnchorSiteId) return;
-    if (catalogPairExists(sites, siteId, lineId)) {
-      setStep1Mode("existing");
-    }
-  }, [siteId, lineId, sites, registerAnchorSiteId]);
+    const raw = sessionStorage.getItem(storageKey(siteId, lineId));
+    const parsed = raw ? (JSON.parse(raw) as Partial<WizardState>) : null;
+    setState(restoreWizard(parsed, fallback));
+  }, [siteId, lineId, sites]);
 
   useEffect(() => {
     sessionStorage.setItem(storageKey(state.siteId, state.lineId), JSON.stringify(serializeWizard(state)));
@@ -121,11 +111,44 @@ export function OnboardingWizard({
     siteLabel: state.siteLabel,
     lineLabel: state.lineLabel,
   });
-  const smoke = useOnboardingSmokeStream(smokeOn, state.siteId, state.lineId, state.smokeGeneration);
 
   const headerPairReady = catalogPairExists(sites, siteId, lineId);
+  const wizardPairReady = catalogPairExists(sites, state.siteId, state.lineId);
   const step1NextBlocked =
-    state.step === 1 && (step1Mode === "register" || !headerPairReady);
+    state.step === 1 && (step1Mode === "register" || (!headerPairReady && !wizardPairReady));
+
+  const registryHref = `/registry?siteId=${encodeURIComponent(state.siteId)}&lineId=${encodeURIComponent(state.lineId)}`;
+
+  const advanceToEndpointStep = (current: WizardState, catalog: SiteInfo[] = sites): WizardState => {
+    const wizardPairValid = catalogPairExists(catalog, current.siteId, current.lineId);
+    const targetSiteId = wizardPairValid ? current.siteId : siteId;
+    const targetLineId = wizardPairValid ? current.lineId : lineId;
+    if (wizardPairValid && (targetSiteId !== siteId || targetLineId !== lineId)) {
+      replaceSelection(targetSiteId, targetLineId, catalog);
+    }
+    if (current.siteId === targetSiteId && current.lineId === targetLineId) {
+      return { ...current, step: 2 };
+    }
+    return { ...invalidateFromStep1(current, targetSiteId, targetLineId), step: 2 };
+  };
+
+  const applyDisplayLabelsSaved = async (scopeSiteId: string, labels: SavedEntityLabels) => {
+    patchSiteEntityLabels(scopeSiteId, labels.siteLabel, labels.lineLabel);
+    setState((current) => ({
+      ...current,
+      siteLabel: labels.siteLabel,
+      lineLabel: labels.lineLabel,
+      siteLabelDirty: false,
+      lineLabelDirty: false,
+    }));
+    await refreshCatalog();
+  };
+
+  const onDisplayLabelsDraftChange = (nextSiteLabel: string, nextLineLabel: string) => {
+    setState((current) =>
+      bumpFieldEdit(bumpFieldEdit(current, "siteLabel", nextSiteLabel), "lineLabel", nextLineLabel),
+    );
+  };
 
   const createFromStep1 = async (payload: Step1CreatePayload) => {
     const which = payload.which;
@@ -140,7 +163,7 @@ export function OnboardingWizard({
     const code = which === "site" ? payload.siteCode : payload.lineCode;
     const parentSite = payload.parentSiteCode.trim();
     if (!isValidRegistryNaturalKey(code)) {
-      setNotice("Use a site or line code that matches the edge site id pattern.");
+      setNotice(invalidScopeCodeNotice(stepEntityLabels));
       return;
     }
     if (which === "site") {
@@ -150,7 +173,7 @@ export function OnboardingWizard({
       }
     }
     if (which === "line" && !parentSite) {
-      setNotice("Pick or create a site before creating a line.");
+      setNotice(createSiteBeforeLineNotice(stepEntityLabels));
       return;
     }
     setBusy("create");
@@ -200,11 +223,17 @@ export function OnboardingWizard({
     }
     setRegisterAnchorSiteId(null);
     setStep1Mode("existing");
-    setState((current) =>
-      applyCreateSuccess(invalidateFromStep1(current, parentSite, payload.lineCode), which, captured),
-    );
-    await refreshCatalog();
-    replaceSelection(parentSite, payload.lineCode);
+    setNotice(null);
+    const fresh = await refreshCatalog();
+    const nextLineId = payload.lineCode.trim();
+    setState((current) => {
+      const afterCreate = applyCreateSuccess(
+        invalidateFromStep1(current, parentSite, nextLineId),
+        which,
+        captured,
+      );
+      return advanceToEndpointStep(afterCreate, fresh);
+    });
   };
 
   const probeConnection = async () => {
@@ -231,58 +260,9 @@ export function OnboardingWizard({
       setNotice(null);
       return;
     }
-    setState((current) => commitProbe(current, captured, {}, {}, true));
+    setState((current) => advanceAfterStep2(commitProbe(current, captured, {}, {}, true)));
     setProbeOutcome(null);
     setNotice(null);
-  };
-
-  const saveTags = async () => {
-    if (busy === "probe" || busy === "save") return;
-    const captured = { generation: state.wizardGeneration, step3EditRevision: state.step3EditRevision };
-    setBusy("save");
-    const existing = await listRegistryTags({ siteId: state.siteId, lineId: state.lineId });
-    const byCode = Object.fromEntries(existing.map((tag) => [tag.tagCode.trim(), tag]));
-    const built = buildBatchRows(state.drafts, {
-      siteId: state.siteId,
-      lineId: state.lineId,
-      endpointUrl: state.endpointUrl,
-      securityMode: state.securityMode,
-    }, byCode, state.probeSubject);
-    if (!built.rows) {
-      setNotice(built.error);
-      setBusy(null);
-      return;
-    }
-    const saved = await importTagsBatch(built.rows);
-    setBusy(null);
-    if (!saved.ok) {
-      setNotice(saved.error.message);
-      return;
-    }
-    setState((current) => applySaveSuccess(current, built.rows!.map((row) => row.tagCode), captured));
-  };
-
-  const activate = async (allowBad: boolean) => {
-    if (busy) return;
-    const runGeneration = stateRef.current.wizardGeneration;
-    setBusy("activate");
-    const site = sites.find((entry) => entry.id === state.siteId);
-    const line = site?.lines.find((entry) => entry.id === state.lineId);
-    const result = await runActivation({
-      state: stateRef.current,
-      runGeneration,
-      currentGeneration: () => stateRef.current.wizardGeneration,
-      catalogSiteActive: site?.lifecycle === "ACTIVE",
-      catalogLineActive: line?.lifecycle === "ACTIVE",
-      catalogError,
-      allowBad,
-      refreshCatalog,
-      onActivated: (codes) => setState((current) => ({ ...current, activatedTagCodes: codes })),
-    });
-    setBusy(null);
-    setNotice(result.message);
-    if (result.ok) setSmokeOn(true);
-    if (result.step) setState((current) => ({ ...current, step: result.step! }));
   };
 
   const parentStatus = parentsLookActive(sites, siteId, lineId)
@@ -307,21 +287,20 @@ export function OnboardingWizard({
       <OnboardingStepBody
         state={state}
         locked={locked}
-        sampleCount={Object.keys(smoke.tags).length}
         sites={sites}
         headerSiteId={siteId}
         headerLineId={lineId}
         step1Mode={step1Mode}
         registerAnchorSiteId={registerAnchorSiteId}
         setState={setState}
-        setNotice={setNotice}
         onStep1ModeChange={setStep1Mode}
         onCreateFromStep1={(payload) => void createFromStep1(payload)}
         canManageRegistry={canManage}
         onScopeDeleted={onScopeDeleted}
+        onDisplayLabelsSaved={applyDisplayLabelsSaved}
+        onDisplayLabelsDraftChange={onDisplayLabelsDraftChange}
         onProbe={() => void probeConnection()}
-        onSave={() => void saveTags()}
-        onActivate={(allowBad) => void activate(allowBad)}
+        onAdvanceToEndpoint={() => setState((current) => advanceToEndpointStep(current))}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-2">
@@ -329,24 +308,28 @@ export function OnboardingWizard({
             <Button
               variant="secondary"
               disabled={locked}
-              onClick={() => setState((current) => ({ ...current, step: (current.step - 1) as 1 | 2 | 3 | 4 }))}
+              onClick={() => setState((current) => ({ ...current, step: 1 }))}
             >
               Back
             </Button>
           ) : null}
-          <Button
-            variant={state.step === 1 ? "secondary" : "default"}
-            disabled={
-              locked
-              || state.step === 4
-              || step1NextBlocked
-              || (state.step === 2 && !state.step2Passed)
-              || (state.step === 3 && (state.step3Dirty || state.savedTagCodes.length === 0))
-            }
-            onClick={() => setState((current) => ({ ...current, step: (current.step + 1) as 1 | 2 | 3 | 4 }))}
-          >
-            Next
-          </Button>
+          {state.step === 1 ? (
+            <Button
+              variant="secondary"
+              disabled={locked || step1NextBlocked}
+              onClick={() => setState((current) => advanceToEndpointStep(current))}
+            >
+              Next
+            </Button>
+          ) : state.step2Passed ? (
+            <Button variant="default" disabled={locked} asChild>
+              <Link href={registryHref}>Open Tag Registry</Link>
+            </Button>
+          ) : (
+            <Button variant="default" disabled>
+              Open Tag Registry
+            </Button>
+          )}
         </div>
         <p className="text-xs text-muted-foreground">{parentStatus}</p>
       </div>

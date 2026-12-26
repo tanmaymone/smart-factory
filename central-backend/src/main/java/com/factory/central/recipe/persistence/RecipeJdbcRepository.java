@@ -1,14 +1,15 @@
 package com.factory.central.recipe.persistence;
 
 import com.factory.central.recipe.domain.Recipe;
-import com.factory.central.recipe.domain.RecipePhase;
 import com.factory.central.recipe.domain.RecipeVersion;
 import com.factory.central.recipe.domain.RecipeVersionStatus;
-import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +29,19 @@ public class RecipeJdbcRepository {
         this.jsonb = jsonb;
     }
 
+    public void insertRecipe(Recipe recipe) {
+        jdbc.update(
+                """
+                INSERT INTO recipe (
+                    id, site_id, line_id, code, name, description, owner_actor_id, created_at,
+                    live, live_version_id, live_epoch, consecutive_auto_failures)
+                VALUES (
+                    :id, :siteId, :lineId, :code, :name, :description, :ownerActorId, :createdAt,
+                    FALSE, NULL, 0, 0)
+                """,
+                recipeParams(recipe));
+    }
+
     public Optional<Recipe> findRecipe(UUID recipeId) {
         return queryRecipe("id = :id", Map.of("id", recipeId));
     }
@@ -36,57 +50,131 @@ public class RecipeJdbcRepository {
         return queryRecipe("id = :id FOR UPDATE", Map.of("id", recipeId));
     }
 
-    public List<Recipe> listRecipes(String siteId, String lineId) {
-        StringBuilder sql = new StringBuilder(
-                """
-                SELECT id, site_id, line_id, code, name, description, owner_actor_id, created_at
-                  FROM recipe WHERE 1=1
-                """);
-        MapSqlParameterSource params = new MapSqlParameterSource();
-        if (siteId != null && !siteId.isBlank()) {
-            sql.append(" AND site_id = :siteId");
-            params.addValue("siteId", siteId.trim());
-        }
-        if (lineId != null && !lineId.isBlank()) {
-            sql.append(" AND line_id = :lineId");
-            params.addValue("lineId", lineId.trim());
-        }
-        sql.append(" ORDER BY code");
-        return jdbc.query(sql.toString(), params, RecipeJdbcRepository::mapRecipe);
+    public Optional<Recipe> lockRecipeForShare(UUID recipeId) {
+        return queryRecipe("id = :id FOR SHARE", Map.of("id", recipeId));
     }
 
-    public void insertRecipe(Recipe recipe) {
-        jdbc.update(
+    public List<Recipe> listBySiteLine(String siteId, String lineId) {
+        return jdbc.query(
                 """
-                INSERT INTO recipe (id, site_id, line_id, code, name, description, owner_actor_id, created_at)
-                VALUES (:id, :siteId, :lineId, :code, :name, :description, :ownerActorId, :createdAt)
+                SELECT id, site_id, line_id, code, name, description, owner_actor_id, created_at,
+                       live, live_version_id, live_epoch, live_changed_by, live_changed_at,
+                       not_live_reason, consecutive_auto_failures
+                  FROM recipe
+                 WHERE site_id = :siteId AND line_id = :lineId
+                 ORDER BY code
                 """,
-                recipeParams(recipe));
+                Map.of("siteId", siteId, "lineId", lineId),
+                this::mapRecipe);
     }
 
-    public void updateRecipeMeta(UUID id, String name, String description) {
+    public List<Recipe> listLiveBySiteLine(String siteId, String lineId) {
+        return jdbc.query(
+                """
+                SELECT id, site_id, line_id, code, name, description, owner_actor_id, created_at,
+                       live, live_version_id, live_epoch, live_changed_by, live_changed_at,
+                       not_live_reason, consecutive_auto_failures
+                  FROM recipe
+                 WHERE site_id = :siteId AND line_id = :lineId AND live = TRUE
+                 ORDER BY code
+                """,
+                Map.of("siteId", siteId, "lineId", lineId),
+                this::mapRecipe);
+    }
+
+    public List<Recipe> listAllLive() {
+        return jdbc.query(
+                """
+                SELECT id, site_id, line_id, code, name, description, owner_actor_id, created_at,
+                       live, live_version_id, live_epoch, live_changed_by, live_changed_at,
+                       not_live_reason, consecutive_auto_failures
+                  FROM recipe
+                 WHERE live = TRUE
+                """,
+                Map.of(),
+                this::mapRecipe);
+    }
+
+    public void updateHeader(UUID recipeId, String name, String description) {
         jdbc.update(
                 "UPDATE recipe SET name = :name, description = :description WHERE id = :id",
-                Map.of("id", id, "name", name, "description", description));
+                new MapSqlParameterSource()
+                        .addValue("id", recipeId)
+                        .addValue("name", name)
+                        .addValue("description", description));
     }
 
-    public int nextVersionNumber(UUID recipeId) {
-        Integer n = jdbc.queryForObject(
-                "SELECT COALESCE(MAX(version_number), 0) + 1 FROM recipe_version WHERE recipe_id = :recipeId",
-                Map.of("recipeId", recipeId),
-                Integer.class);
-        return n == null ? 1 : n;
+    public int setLive(
+            UUID recipeId,
+            UUID liveVersionId,
+            long liveEpoch,
+            String actorId,
+            Instant changedAt) {
+        return jdbc.update(
+                """
+                UPDATE recipe
+                   SET live = TRUE,
+                       live_version_id = :liveVersionId,
+                       live_epoch = :liveEpoch,
+                       not_live_reason = NULL,
+                       consecutive_auto_failures = 0,
+                       live_changed_by = :actorId,
+                       live_changed_at = :changedAt
+                 WHERE id = :id
+                """,
+                new MapSqlParameterSource()
+                        .addValue("id", recipeId)
+                        .addValue("liveVersionId", liveVersionId)
+                        .addValue("liveEpoch", liveEpoch)
+                        .addValue("actorId", actorId)
+                        .addValue("changedAt", ts(changedAt), Types.TIMESTAMP_WITH_TIMEZONE));
+    }
+
+    public int clearLive(UUID recipeId, String reason, String actorId, Instant changedAt) {
+        return jdbc.update(
+                """
+                UPDATE recipe
+                   SET live = FALSE,
+                       live_version_id = NULL,
+                       not_live_reason = :reason,
+                       live_changed_by = :actorId,
+                       live_changed_at = :changedAt
+                 WHERE id = :id
+                """,
+                new MapSqlParameterSource()
+                        .addValue("id", recipeId)
+                        .addValue("reason", reason)
+                        .addValue("actorId", actorId)
+                        .addValue("changedAt", ts(changedAt), Types.TIMESTAMP_WITH_TIMEZONE));
+    }
+
+    public int incrementFailures(UUID recipeId) {
+        return jdbc.update(
+                """
+                UPDATE recipe
+                   SET consecutive_auto_failures = consecutive_auto_failures + 1
+                 WHERE id = :id
+                """,
+                Map.of("id", recipeId));
+    }
+
+    public int resetFailures(UUID recipeId) {
+        return jdbc.update(
+                "UPDATE recipe SET consecutive_auto_failures = 0 WHERE id = :id", Map.of("id", recipeId));
     }
 
     public void insertVersion(RecipeVersion version) {
         jdbc.update(
                 """
                 INSERT INTO recipe_version (
-                    id, recipe_id, version_number, status, product_family, cqa_jsonb, failure_modes_jsonb,
-                    config_hash, created_by, created_at, approved_by, approved_at)
+                    id, recipe_id, version_number, status, condition_jsonb, action_jsonb,
+                    dwell_seconds, cooldown_seconds, max_delta_per_command, config_hash,
+                    created_by, created_at, approved_by, approved_at)
                 VALUES (
-                    :id, :recipeId, :versionNumber, :status, :productFamily, :cqa::jsonb, :failureModes::jsonb,
-                    :configHash, :createdBy, :createdAt, :approvedBy, :approvedAt)
+                    :id, :recipeId, :versionNumber, :status,
+                    CAST(:conditionJson AS jsonb), CAST(:actionJson AS jsonb),
+                    :dwellSeconds, :cooldownSeconds, :maxDelta, :configHash,
+                    :createdBy, :createdAt, :approvedBy, :approvedAt)
                 """,
                 versionParams(version));
     }
@@ -99,137 +187,133 @@ public class RecipeJdbcRepository {
         return queryVersion("id = :id FOR UPDATE", Map.of("id", versionId));
     }
 
-    public Optional<RecipeVersion> lockVersionForShare(UUID versionId) {
-        return queryVersion("id = :id FOR SHARE", Map.of("id", versionId));
-    }
-
     public List<RecipeVersion> listVersions(UUID recipeId) {
         return jdbc.query(
                 """
-                SELECT id, recipe_id, version_number, status, product_family, cqa_jsonb, failure_modes_jsonb,
-                       config_hash, created_by, created_at, approved_by, approved_at
-                  FROM recipe_version WHERE recipe_id = :recipeId
+                SELECT id, recipe_id, version_number, status, condition_jsonb, action_jsonb,
+                       dwell_seconds, cooldown_seconds, max_delta_per_command, config_hash,
+                       created_by, created_at, approved_by, approved_at
+                  FROM recipe_version
+                 WHERE recipe_id = :recipeId
                  ORDER BY version_number DESC
                 """,
                 Map.of("recipeId", recipeId),
                 this::mapVersion);
     }
 
-    public void updateVersionDraft(RecipeVersion version) {
-        jdbc.update(
-                """
-                UPDATE recipe_version SET product_family = :productFamily, cqa_jsonb = :cqa::jsonb,
-                       failure_modes_jsonb = :failureModes::jsonb
-                 WHERE id = :id
-                """,
-                new MapSqlParameterSource()
-                        .addValue("id", version.id())
-                        .addValue("productFamily", version.productFamily())
-                        .addValue("cqa", jsonb.writeCqa(version.cqa()))
-                        .addValue("failureModes", jsonb.writeFailureModes(version.failureModes())));
+    public Optional<RecipeVersion> findApproved(UUID recipeId) {
+        return queryVersion("recipe_id = :recipeId AND status = 'APPROVED'", Map.of("recipeId", recipeId));
     }
 
-    public int approveVersion(UUID versionId, String configHash, String approvedBy, Instant approvedAt) {
+    public Optional<RecipeVersion> findDraft(UUID recipeId) {
+        return queryVersion("recipe_id = :recipeId AND status = 'DRAFT'", Map.of("recipeId", recipeId));
+    }
+
+    public int maxVersionNumber(UUID recipeId) {
+        Integer max = jdbc.queryForObject(
+                "SELECT COALESCE(MAX(version_number), 0) FROM recipe_version WHERE recipe_id = :recipeId",
+                Map.of("recipeId", recipeId),
+                Integer.class);
+        return max == null ? 0 : max;
+    }
+
+    public int updateDraft(RecipeVersion version) {
         return jdbc.update(
                 """
-                UPDATE recipe_version SET status = 'APPROVED', config_hash = :configHash,
-                       approved_by = :approvedBy, approved_at = :approvedAt
+                UPDATE recipe_version
+                   SET condition_jsonb = CAST(:conditionJson AS jsonb),
+                       action_jsonb = CAST(:actionJson AS jsonb),
+                       dwell_seconds = :dwellSeconds,
+                       cooldown_seconds = :cooldownSeconds,
+                       max_delta_per_command = :maxDelta
                  WHERE id = :id AND status = 'DRAFT'
                 """,
-                Map.of(
-                        "id",
-                        versionId,
-                        "configHash",
-                        configHash,
-                        "approvedBy",
-                        approvedBy,
-                        "approvedAt",
-                        Timestamp.from(approvedAt)));
+                versionParams(version));
     }
 
-    public void archiveVersion(UUID versionId) {
-        jdbc.update("UPDATE recipe_version SET status = 'ARCHIVED' WHERE id = :id", Map.of("id", versionId));
-    }
-
-    public List<RecipePhase> listPhases(UUID versionId) {
-        return jdbc.query(
+    public int approveDraft(UUID versionId, String approvedBy, Instant approvedAt, String configHash) {
+        return jdbc.update(
                 """
-                SELECT id, recipe_version_id, sequence_order, phase_code, name, phase_objective,
-                       entry_criteria, exit_criteria, target_duration_sec, max_duration_sec,
-                       target_setpoints_jsonb, allowed_manipulated_tags
-                  FROM recipe_phase WHERE recipe_version_id = :versionId
-                 ORDER BY sequence_order ASC
+                UPDATE recipe_version
+                   SET status = 'APPROVED',
+                       approved_by = :approvedBy,
+                       approved_at = :approvedAt,
+                       config_hash = :configHash
+                 WHERE id = :id AND status = 'DRAFT'
                 """,
-                Map.of("versionId", versionId),
-                this::mapPhase);
+                new MapSqlParameterSource()
+                        .addValue("id", versionId)
+                        .addValue("approvedBy", approvedBy)
+                        .addValue("approvedAt", ts(approvedAt), Types.TIMESTAMP_WITH_TIMEZONE)
+                        .addValue("configHash", configHash));
     }
 
-    public void insertPhase(RecipePhase phase) {
+    public int archiveVersion(UUID versionId) {
+        return jdbc.update(
+                "UPDATE recipe_version SET status = 'ARCHIVED' WHERE id = :id AND status IN ('DRAFT', 'APPROVED')",
+                Map.of("id", versionId));
+    }
+
+    public long countByScope(String siteId, String lineId) {
+        String sql = lineId == null
+                ? "SELECT COUNT(*) FROM recipe WHERE site_id = :siteId"
+                : "SELECT COUNT(*) FROM recipe WHERE site_id = :siteId AND line_id = :lineId";
+        MapSqlParameterSource params = new MapSqlParameterSource("siteId", siteId);
+        if (lineId != null) {
+            params.addValue("lineId", lineId);
+        }
+        Long count = jdbc.queryForObject(sql, params, Long.class);
+        return count == null ? 0L : count;
+    }
+
+    public void enableScopeDelete() {
+        jdbc.getJdbcTemplate()
+                .queryForObject("SELECT set_config(?, ?, true)", String.class, "smartfactory.recipe_scope_delete", "on");
+    }
+
+    public void purgeScope(String siteId, String lineId) {
+        enableScopeDelete();
+        MapSqlParameterSource params = new MapSqlParameterSource("siteId", siteId);
+        String lineFilter = "";
+        if (lineId != null) {
+            params.addValue("lineId", lineId);
+            lineFilter = " AND line_id = :lineId";
+        }
+        jdbc.update(
+                "UPDATE recipe SET live = FALSE, live_version_id = NULL WHERE site_id = :siteId" + lineFilter,
+                params);
+        jdbc.update(
+                "DELETE FROM recipe_execution_log WHERE site_id = :siteId" + lineFilter, params);
         jdbc.update(
                 """
-                INSERT INTO recipe_phase (
-                    id, recipe_version_id, sequence_order, phase_code, name, phase_objective,
-                    entry_criteria, exit_criteria, target_duration_sec, max_duration_sec,
-                    target_setpoints_jsonb, allowed_manipulated_tags)
-                VALUES (
-                    :id, :versionId, :sequenceOrder, :phaseCode, :name, :phaseObjective,
-                    :entryCriteria, :exitCriteria, :targetDurationSec, :maxDurationSec,
-                    :targetSetpoints::jsonb, :allowedTags)
-                """,
-                phaseParams(phase));
-    }
-
-    public void updatePhase(RecipePhase phase) {
-        jdbc.update(
-                """
-                UPDATE recipe_phase SET sequence_order = :sequenceOrder, phase_code = :phaseCode, name = :name,
-                       phase_objective = :phaseObjective, entry_criteria = :entryCriteria,
-                       exit_criteria = :exitCriteria, target_duration_sec = :targetDurationSec,
-                       max_duration_sec = :maxDurationSec, target_setpoints_jsonb = :targetSetpoints::jsonb,
-                       allowed_manipulated_tags = :allowedTags
-                 WHERE id = :id AND recipe_version_id = :versionId
-                """,
-                phaseParams(phase));
-    }
-
-    public void deletePhase(UUID phaseId) {
-        jdbc.update("DELETE FROM recipe_phase WHERE id = :id", Map.of("id", phaseId));
-    }
-
-    public void deletePhasesForVersion(UUID versionId) {
-        jdbc.update("DELETE FROM recipe_phase WHERE recipe_version_id = :versionId", Map.of("versionId", versionId));
-    }
-
-    public Optional<RecipePhase> findPhase(UUID phaseId) {
-        List<RecipePhase> rows = jdbc.query(
-                """
-                SELECT id, recipe_version_id, sequence_order, phase_code, name, phase_objective,
-                       entry_criteria, exit_criteria, target_duration_sec, max_duration_sec,
-                       target_setpoints_jsonb, allowed_manipulated_tags
-                  FROM recipe_phase WHERE id = :id
-                """,
-                Map.of("id", phaseId),
-                this::mapPhase);
-        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+                DELETE FROM recipe_version
+                 WHERE recipe_id IN (SELECT id FROM recipe WHERE site_id = :siteId"""
+                        + lineFilter
+                        + ")",
+                params);
+        jdbc.update("DELETE FROM recipe WHERE site_id = :siteId" + lineFilter, params);
     }
 
     private Optional<Recipe> queryRecipe(String where, Map<String, ?> params) {
         List<Recipe> rows = jdbc.query(
                 """
-                SELECT id, site_id, line_id, code, name, description, owner_actor_id, created_at
+                SELECT id, site_id, line_id, code, name, description, owner_actor_id, created_at,
+                       live, live_version_id, live_epoch, live_changed_by, live_changed_at,
+                       not_live_reason, consecutive_auto_failures
                   FROM recipe WHERE """
                         + " "
                         + where,
                 params,
-                RecipeJdbcRepository::mapRecipe);
+                this::mapRecipe);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
     private Optional<RecipeVersion> queryVersion(String where, Map<String, ?> params) {
         List<RecipeVersion> rows = jdbc.query(
                 """
-                SELECT id, recipe_id, version_number, status, product_family, cqa_jsonb, failure_modes_jsonb,
-                       config_hash, created_by, created_at, approved_by, approved_at
+                SELECT id, recipe_id, version_number, status, condition_jsonb, action_jsonb,
+                       dwell_seconds, cooldown_seconds, max_delta_per_command, config_hash,
+                       created_by, created_at, approved_by, approved_at
                   FROM recipe_version WHERE """
                         + " "
                         + where,
@@ -238,51 +322,7 @@ public class RecipeJdbcRepository {
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
-    private static MapSqlParameterSource recipeParams(Recipe r) {
-        return new MapSqlParameterSource()
-                .addValue("id", r.id())
-                .addValue("siteId", r.siteId())
-                .addValue("lineId", r.lineId())
-                .addValue("code", r.code())
-                .addValue("name", r.name())
-                .addValue("description", r.description())
-                .addValue("ownerActorId", r.ownerActorId())
-                .addValue("createdAt", Timestamp.from(r.createdAt()));
-    }
-
-    private MapSqlParameterSource versionParams(RecipeVersion v) {
-        return new MapSqlParameterSource()
-                .addValue("id", v.id())
-                .addValue("recipeId", v.recipeId())
-                .addValue("versionNumber", v.versionNumber())
-                .addValue("status", v.status().name())
-                .addValue("productFamily", v.productFamily())
-                .addValue("cqa", jsonb.writeCqa(v.cqa()))
-                .addValue("failureModes", jsonb.writeFailureModes(v.failureModes()))
-                .addValue("configHash", v.configHash())
-                .addValue("createdBy", v.createdBy())
-                .addValue("createdAt", Timestamp.from(v.createdAt()))
-                .addValue("approvedBy", v.approvedBy())
-                .addValue("approvedAt", v.approvedAt() == null ? null : Timestamp.from(v.approvedAt()));
-    }
-
-    private MapSqlParameterSource phaseParams(RecipePhase p) {
-        return new MapSqlParameterSource()
-                .addValue("id", p.id())
-                .addValue("versionId", p.recipeVersionId())
-                .addValue("sequenceOrder", p.sequenceOrder())
-                .addValue("phaseCode", p.phaseCode())
-                .addValue("name", p.name())
-                .addValue("phaseObjective", p.phaseObjective())
-                .addValue("entryCriteria", p.entryCriteria())
-                .addValue("exitCriteria", p.exitCriteria())
-                .addValue("targetDurationSec", p.targetDurationSec())
-                .addValue("maxDurationSec", p.maxDurationSec())
-                .addValue("targetSetpoints", jsonb.writeSetpoints(p.targetSetpoints()))
-                .addValue("allowedTags", jsonb.toPgTextArray(p.allowedManipulatedTags()));
-    }
-
-    private static Recipe mapRecipe(ResultSet rs, int rowNum) throws SQLException {
+    private Recipe mapRecipe(ResultSet rs, int rowNum) throws SQLException {
         return new Recipe(
                 rs.getObject("id", UUID.class),
                 rs.getString("site_id"),
@@ -291,40 +331,74 @@ public class RecipeJdbcRepository {
                 rs.getString("name"),
                 rs.getString("description"),
                 rs.getString("owner_actor_id"),
-                rs.getTimestamp("created_at").toInstant());
+                instant(rs, "created_at"),
+                rs.getBoolean("live"),
+                rs.getObject("live_version_id", UUID.class),
+                rs.getLong("live_epoch"),
+                rs.getString("live_changed_by"),
+                instant(rs, "live_changed_at"),
+                rs.getString("not_live_reason"),
+                rs.getInt("consecutive_auto_failures"));
     }
 
     private RecipeVersion mapVersion(ResultSet rs, int rowNum) throws SQLException {
-        Timestamp approvedAt = rs.getTimestamp("approved_at");
+        Double maxDelta = rs.getObject("max_delta_per_command") == null ? null : rs.getDouble("max_delta_per_command");
         return new RecipeVersion(
                 rs.getObject("id", UUID.class),
                 rs.getObject("recipe_id", UUID.class),
                 rs.getInt("version_number"),
                 RecipeVersionStatus.valueOf(rs.getString("status")),
-                rs.getString("product_family"),
-                jsonb.readCqa(rs.getString("cqa_jsonb")),
-                jsonb.readFailureModes(rs.getString("failure_modes_jsonb")),
+                jsonb.readCondition(rs.getString("condition_jsonb")),
+                jsonb.readAction(rs.getString("action_jsonb")),
+                rs.getInt("dwell_seconds"),
+                rs.getInt("cooldown_seconds"),
+                maxDelta,
                 rs.getString("config_hash"),
                 rs.getString("created_by"),
-                rs.getTimestamp("created_at").toInstant(),
+                instant(rs, "created_at"),
                 rs.getString("approved_by"),
-                approvedAt == null ? null : approvedAt.toInstant());
+                instant(rs, "approved_at"));
     }
 
-    private RecipePhase mapPhase(ResultSet rs, int rowNum) throws SQLException {
-        Array tags = rs.getArray("allowed_manipulated_tags");
-        return new RecipePhase(
-                rs.getObject("id", UUID.class),
-                rs.getObject("recipe_version_id", UUID.class),
-                rs.getInt("sequence_order"),
-                rs.getString("phase_code"),
-                rs.getString("name"),
-                rs.getString("phase_objective"),
-                rs.getString("entry_criteria"),
-                rs.getString("exit_criteria"),
-                (Integer) rs.getObject("target_duration_sec"),
-                (Integer) rs.getObject("max_duration_sec"),
-                jsonb.readSetpoints(rs.getString("target_setpoints_jsonb")),
-                jsonb.fromPgTextArray(tags == null ? null : (String[]) tags.getArray()));
+    private MapSqlParameterSource recipeParams(Recipe recipe) {
+        return new MapSqlParameterSource()
+                .addValue("id", recipe.id())
+                .addValue("siteId", recipe.siteId())
+                .addValue("lineId", recipe.lineId())
+                .addValue("code", recipe.code())
+                .addValue("name", recipe.name())
+                .addValue("description", recipe.description())
+                .addValue("ownerActorId", recipe.ownerActorId())
+                .addValue("createdAt", ts(recipe.createdAt()), Types.TIMESTAMP_WITH_TIMEZONE);
+    }
+
+    private MapSqlParameterSource versionParams(RecipeVersion version) {
+        return new MapSqlParameterSource()
+                .addValue("id", version.id())
+                .addValue("recipeId", version.recipeId())
+                .addValue("versionNumber", version.versionNumber())
+                .addValue("status", version.status().name())
+                .addValue("conditionJson", jsonb.writeCondition(version.condition()))
+                .addValue("actionJson", jsonb.writeAction(version.action()))
+                .addValue("dwellSeconds", version.dwellSeconds())
+                .addValue("cooldownSeconds", version.cooldownSeconds())
+                .addValue("maxDelta", version.maxDeltaPerCommand())
+                .addValue("configHash", version.configHash())
+                .addValue("createdBy", version.createdBy())
+                .addValue("createdAt", ts(version.createdAt()), Types.TIMESTAMP_WITH_TIMEZONE)
+                .addValue("approvedBy", version.approvedBy())
+                .addValue(
+                        "approvedAt",
+                        version.approvedAt() == null ? null : ts(version.approvedAt()),
+                        Types.TIMESTAMP_WITH_TIMEZONE);
+    }
+
+    private static OffsetDateTime ts(Instant instant) {
+        return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        Timestamp ts = rs.getTimestamp(column);
+        return ts == null ? null : ts.toInstant();
     }
 }

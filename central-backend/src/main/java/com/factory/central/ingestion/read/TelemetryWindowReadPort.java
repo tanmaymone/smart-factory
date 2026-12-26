@@ -28,6 +28,16 @@ public interface TelemetryWindowReadPort {
             int queryTimeoutMs,
             int maxSamples);
 
+    List<QualityBucketRow> readQualityBuckets(
+            String siteId,
+            String lineId,
+            Collection<String> tagCodes,
+            Instant from,
+            Instant to,
+            String postgresInterval,
+            TelemetryBucketAggregation aggregation,
+            int queryTimeoutMs);
+
     record TelemetrySampleRow(String tagCode, Instant time, double numericValue) {}
 
     record RawTelemetrySampleRow(String tagCode, Instant time, Double numericValue, String quality) {}

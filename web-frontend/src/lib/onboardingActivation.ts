@@ -2,9 +2,16 @@ import type { ProbeSubject } from "@/lib/onboardingProbe";
 import type { LineResponse, SiteResponse, TagMapping, TagMappingRequest } from "@/lib/types";
 import type { WizardState } from "@/lib/onboardingWizardState";
 
-export function activateBlockReason(state: Pick<WizardState, "step3Dirty" | "savedTagCodes">): string | null {
-  if (state.step3Dirty) return "Save tags before activation.";
-  if (state.savedTagCodes.length === 0) return "Save at least one tag before activation.";
+export function activateBlockReason(
+  state: Pick<WizardState, "step3Dirty" | "savedTagCodes">,
+  opts?: { registryCommission?: boolean },
+): string | null {
+  if (!opts?.registryCommission && state.step3Dirty) return "Save tags before activation.";
+  if (state.savedTagCodes.length === 0) {
+    return opts?.registryCommission
+      ? "Import at least one OPC UA tag on the tested endpoint before activation."
+      : "Save at least one tag before activation.";
+  }
   return null;
 }
 

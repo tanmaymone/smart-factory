@@ -3,12 +3,11 @@
         allowedDependencies = {
             "registry",
             "access",
-            "logbook",
             "cache",
             "ingestion",
-            "ingestion :: telemetry-read",
             "stream",
             "quality",
-            "command"
+            "command",
+            "command :: audit-read"
         })
 package com.factory.central.recipe;

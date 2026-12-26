@@ -12,7 +12,6 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { fetchCurrentUser, logoutSession, sanitizeNextPath } from "@/lib/authApi";
-import { isFieldRoundPath, isFieldSignInPath } from "@/lib/fieldAuthPaths";
 import type { AuthUser } from "@/lib/types";
 
 type AuthState =
@@ -37,7 +36,7 @@ export function useAuth(): AuthContextValue {
 }
 
 function isAuthBypassPath(pathname: string): boolean {
-  return pathname === "/login" || isFieldSignInPath(pathname);
+  return pathname === "/login";
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -79,9 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={value}>
-      <Suspense fallback={<ViewLoadingShell message="Checking session…" />}>
-        <AuthPathnameGate state={state}>{children}</AuthPathnameGate>
-      </Suspense>
+      <AuthPathnameGate state={state}>{children}</AuthPathnameGate>
     </AuthContext.Provider>
   );
 }
@@ -93,19 +90,67 @@ function AuthPathnameGate({
   state: AuthState;
   children: ReactNode;
 }) {
-  const pathname = usePathname();
+  return (
+    <Suspense
+      fallback={
+        <AuthPathnameGateView state={state} pathname={null}>
+          {children}
+        </AuthPathnameGateView>
+      }
+    >
+      <AuthPathnameGateResolved state={state}>{children}</AuthPathnameGateResolved>
+    </Suspense>
+  );
+}
 
-  let body: ReactNode = children;
-  if (state.status === "loading" && !isAuthBypassPath(pathname)) {
-    body = <ViewLoadingShell message="Checking session…" />;
-  } else if (state.status === "anonymous" && !isAuthBypassPath(pathname)) {
-    body = <ViewLoadingShell message="Redirecting to sign in…" />;
-  }
+function AuthPathnameGateResolved({
+  state,
+  children,
+}: {
+  state: AuthState;
+  children: ReactNode;
+}) {
+  const pathname = usePathname();
+  return (
+    <AuthPathnameGateView state={state} pathname={pathname}>
+      {children}
+    </AuthPathnameGateView>
+  );
+}
+
+function AuthPathnameGateView({
+  state,
+  pathname,
+  children,
+}: {
+  state: AuthState;
+  pathname: string | null;
+  children: ReactNode;
+}) {
+  const bypass = pathname != null && isAuthBypassPath(pathname);
+  const gated =
+    pathname == null
+      ? state.status !== "authenticated"
+      : !bypass && state.status !== "authenticated";
+  const message =
+    state.status === "anonymous" ? "Redirecting to sign in…" : "Checking session…";
 
   return (
     <>
-      <AuthSearchParamsEffects state={state} pathname={pathname} />
-      {body}
+      {pathname != null ? (
+        <Suspense fallback={null}>
+          <AuthSearchParamsEffects state={state} pathname={pathname} />
+        </Suspense>
+      ) : null}
+      {/* Replacing children drops the segment from the static shell and fails instant validation. */}
+      <div
+        className={gated ? "min-h-screen" : "contents"}
+        inert={gated ? true : undefined}
+        aria-hidden={gated || undefined}
+      >
+        {children}
+      </div>
+      {gated ? <ViewLoadingShell message={message} /> : null}
     </>
   );
 }
@@ -131,15 +176,8 @@ function AuthSearchParamsEffects({
       }
       return;
     }
-    if (isFieldSignInPath(pathname)) {
-      return;
-    }
     if (state.status === "anonymous") {
       const next = encodeURIComponent(`${pathname}?${searchParams.toString()}`);
-      if (isFieldRoundPath(pathname)) {
-        router.replace(`/round/sign-in?next=${next}`);
-        return;
-      }
       router.replace(`/login?next=${next}`);
     }
   }, [state.status, pathname, router, searchParams]);
@@ -149,7 +187,7 @@ function AuthSearchParamsEffects({
 
 function ViewLoadingShell({ message }: { message: string }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background text-muted-foreground">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background text-muted-foreground">
       <p className="text-sm">{message}</p>
     </div>
   );

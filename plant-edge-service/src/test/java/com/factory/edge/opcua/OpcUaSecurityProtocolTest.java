@@ -371,12 +371,15 @@ class OpcUaSecurityProtocolTest {
                                 t.setDaemon(true);
                                 return t;
                             });
+            StoreAndForwardQueue queue = mock(StoreAndForwardQueue.class);
+            OpcUaDiagnosticsSink diagnostics = new OpcUaDiagnosticsSink(linkHealth, observations);
             OpcUaProbe probe =
                     new OpcUaProbe(
                             properties,
                             session,
-                            mock(StoreAndForwardQueue.class),
-                            new OpcUaDiagnosticsSink(linkHealth, observations),
+                            queue,
+                            diagnostics,
+                            new ReadingPipeline(diagnostics, queue),
                             executor,
                             true,
                             new OpcUaProbe.SyncDeps(
@@ -493,12 +496,15 @@ class OpcUaSecurityProtocolTest {
                                 t.setDaemon(true);
                                 return t;
                             });
+            StoreAndForwardQueue queueWatch = mock(StoreAndForwardQueue.class);
+            OpcUaDiagnosticsSink diagnosticsWatch = new OpcUaDiagnosticsSink(linkHealth, observations);
             OpcUaProbe probe =
                     new OpcUaProbe(
                             properties,
                             session,
-                            mock(StoreAndForwardQueue.class),
-                            new OpcUaDiagnosticsSink(linkHealth, observations),
+                            queueWatch,
+                            diagnosticsWatch,
+                            new ReadingPipeline(diagnosticsWatch, queueWatch),
                             executor,
                             true,
                             new OpcUaProbe.SyncDeps(
@@ -579,12 +585,16 @@ class OpcUaSecurityProtocolTest {
                                 t.setDaemon(true);
                                 return t;
                             });
+            StoreAndForwardQueue queueClientRej = mock(StoreAndForwardQueue.class);
+            OpcUaDiagnosticsSink diagnosticsClientRej =
+                    new OpcUaDiagnosticsSink(linkHealth, new TagObservationStore(catalog));
             OpcUaProbe probe =
                     new OpcUaProbe(
                             properties,
                             session,
-                            mock(StoreAndForwardQueue.class),
-                            new OpcUaDiagnosticsSink(linkHealth, new TagObservationStore(catalog)),
+                            queueClientRej,
+                            diagnosticsClientRej,
+                            new ReadingPipeline(diagnosticsClientRej, queueClientRej),
                             executor,
                             true,
                             new OpcUaProbe.SyncDeps(

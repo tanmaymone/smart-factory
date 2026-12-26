@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoDisclosure } from "@/components/help/InfoDisclosure";
 import { formatValue } from "@/lib/format";
 import type { TelemetryRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -26,17 +27,19 @@ export function WriteSnapshotPanel({
 
   return (
     <div className="rounded-md border border-border bg-background/50 px-3 py-2">
-      <p className="text-compact uppercase tracking-wide text-muted-foreground">
+      <p className="flex items-center gap-1 text-compact uppercase tracking-wide text-muted-foreground">
         Snapshot at open
+        <InfoDisclosure
+          termIds={["write.snapshot", "write.bounds"]}
+          className="h-6 w-6"
+        />
       </p>
       <p className="mono font-mono tabular-nums text-foreground">
         {formatValue(snapshot?.value, snapshot?.unit ?? "") || "—"}
         {" · quality "}
         {snapshot?.quality ?? "—"}
       </p>
-      <p className="mono font-mono tabular-nums text-muted-foreground">
-        Bounds {boundsLabel}
-      </p>
+      <p className="mono font-mono tabular-nums text-muted-foreground">Bounds {boundsLabel}</p>
       {liveDrift ? (
         <p
           className={cn(

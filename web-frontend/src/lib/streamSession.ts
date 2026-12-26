@@ -1,14 +1,20 @@
-import { parseBatchStreamEvent } from "@/lib/batchStreamTypes";
+import { parseRecipeStreamEvent } from "@/lib/recipeStreamTypes";
 import { parseEdgeHealthEvent } from "@/lib/edgeHealth";
-import type { BatchStreamEvent } from "@/lib/batchStreamTypes";
-import type { CommandUpdateEvent, ConnectionStatus, EdgeHealthState } from "@/lib/types";
+import type { RecipeStreamEvent } from "@/lib/recipeStreamTypes";
+import type {
+  CommandUpdateEvent,
+  ConnectionStatus,
+  CriticalWriteUpdateEvent,
+  EdgeHealthState,
+} from "@/lib/types";
 
 export type StreamEventName =
   | "TAG_UPDATE"
   | "ALARM_EVENT"
   | "COMMAND_UPDATE"
+  | "CRITICAL_WRITE_UPDATE"
   | "EDGE_STATUS"
-  | "BATCH_EVENT"
+  | "RECIPE_EVENT"
   | "connected"
   | "ping";
 
@@ -17,7 +23,8 @@ export type StreamHandlers = {
   onTag?: (data: string) => void;
   onAlarm?: (data: string) => void;
   onCommand?: (event: CommandUpdateEvent) => void;
-  onBatchEvent?: (event: BatchStreamEvent) => void;
+  onCriticalWrite?: (event: CriticalWriteUpdateEvent) => void;
+  onRecipeEvent?: (event: RecipeStreamEvent) => void;
   onEdgeStatus?: (state: EdgeHealthState) => void;
   onUnauthorized?: () => void;
 };
@@ -105,6 +112,15 @@ function dispatchFrame(
     }
     return;
   }
+  if (eventName === "CRITICAL_WRITE_UPDATE") {
+    try {
+      const parsed = JSON.parse(data) as CriticalWriteUpdateEvent;
+      handlers.onCriticalWrite?.(parsed);
+    } catch {
+      // ignore malformed
+    }
+    return;
+  }
   if (eventName === "EDGE_STATUS") {
     const parsed = parseEdgeHealthEvent(data);
     if (parsed) {
@@ -112,10 +128,10 @@ function dispatchFrame(
     }
     return;
   }
-  if (eventName === "BATCH_EVENT") {
-    const parsed = parseBatchStreamEvent(data);
+  if (eventName === "RECIPE_EVENT") {
+    const parsed = parseRecipeStreamEvent(data);
     if (parsed) {
-      handlers.onBatchEvent?.(parsed);
+      handlers.onRecipeEvent?.(parsed);
     }
   }
 }

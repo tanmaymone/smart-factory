@@ -12,6 +12,10 @@ import {
   isConsoleNavActive,
   type ConsoleNavItem,
 } from "@/lib/consoleNav";
+import { useAuth } from "@/components/AuthProvider";
+import { canManageActors, canWriteHmi } from "@/lib/authPolicy";
+import { NavItemWithInfo } from "@/components/help/NavItemWithInfo";
+import { CONSOLE_NAV_HELP_BY_LABEL } from "@/lib/help/consoleNavHelp";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "sf-console-sidebar-collapsed";
@@ -102,11 +106,18 @@ function NavItem({
     );
   }
 
-  return (
+  const link = (
     <Link href={href} className={className} title={collapsed ? item.label : undefined}>
       {label}
     </Link>
   );
+
+  const helpId = CONSOLE_NAV_HELP_BY_LABEL[item.label];
+  if (collapsed || !helpId) {
+    return link;
+  }
+
+  return <NavItemWithInfo link={link} termId={helpId} />;
 }
 
 export function ConsoleSidebarFallback() {
@@ -123,6 +134,11 @@ export function ConsoleSidebarFallback() {
 export function ConsoleSidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { state: authState } = useAuth();
+  const manageActors =
+    authState.status === "authenticated" && canManageActors(authState.user.role);
+  const writeHmi =
+    authState.status === "authenticated" && canWriteHmi(authState.user.role);
   const { collapsed, toggle } = useSidebarCollapsed();
   const siteId = searchParams.get("siteId")?.trim() ?? "";
   const lineId = searchParams.get("lineId")?.trim() ?? "";
@@ -165,6 +181,8 @@ export function ConsoleSidebar() {
               <div className="mx-auto h-px w-6 bg-border" aria-hidden />
             )}
             {group.items.map((item) => {
+              if (item.adminOnly && !manageActors) return null;
+              if (item.hmiWriteOnly && !writeHmi) return null;
               const active = item.href
                 ? isConsoleNavActive(pathname, item.href)
                 : false;

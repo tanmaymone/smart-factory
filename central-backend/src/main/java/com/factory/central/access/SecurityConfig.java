@@ -19,9 +19,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfException;
-import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
 @Configuration
 @EnableWebSecurity
@@ -56,30 +53,18 @@ public class SecurityConfig {
     }
 
     @Bean
-    CookieCsrfTokenRepository cookieCsrfTokenRepository() {
-        CookieCsrfTokenRepository repo = CookieCsrfTokenRepository.withHttpOnlyFalse();
-        repo.setCookiePath("/");
-        repo.setCookieCustomizer(cookie -> cookie.sameSite("Lax"));
-        return repo;
-    }
-
-    @Bean
-    SecurityFilterChain securityFilterChain(
-            HttpSecurity http, CookieCsrfTokenRepository cookieCsrfTokenRepository) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         SessionCookieAuthenticationFilter sessionFilter =
                 new SessionCookieAuthenticationFilter(
                         authProperties, sessionRepository, actorRepository, clock);
         EdgeTokenAuthenticationFilter edgeFilter = new EdgeTokenAuthenticationFilter(credentialRepository);
-        CsrfTokenRequestAttributeHandler requestHandler = new CsrfTokenRequestAttributeHandler();
-        http.csrf(csrf -> csrf.csrfTokenRepository(cookieCsrfTokenRepository)
-                .csrfTokenRequestHandler(requestHandler)
-                .requireCsrfProtectionMatcher(new LogbookReadingsCsrfMatcher(authProperties)));
-        http.exceptionHandling(ex -> ex.accessDeniedHandler(logbookCsrfAccessDeniedHandler()));
+        http.csrf(AbstractHttpConfigurer::disable);
         http.httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .headers(headers -> headers.cacheControl(cache -> {}))
+                // RBAC enforced by AccessInterceptor; OPEN /api/auth biometric routes rely on permitAll here.
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .addFilterBefore(edgeFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(sessionFilter, EdgeTokenAuthenticationFilter.class);
@@ -95,18 +80,4 @@ public class SecurityConfig {
     return new ProviderManager(provider);
   }
 
-    private AccessDeniedHandler logbookCsrfAccessDeniedHandler() {
-        return (HttpServletRequest request, HttpServletResponse response, org.springframework.security.access.AccessDeniedException ex)
-                -> {
-            if (!(ex instanceof CsrfException)) {
-                response.sendError(HttpStatus.FORBIDDEN.value());
-                return;
-            }
-            response.setStatus(HttpStatus.FORBIDDEN.value());
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            objectMapper.writeValue(
-                    response.getOutputStream(),
-                    AccessErrorResponse.of(AccessErrorCode.CSRF_TOKEN_INVALID, "Missing or invalid CSRF token"));
-        };
-    }
 }

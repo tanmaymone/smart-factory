@@ -121,4 +121,22 @@ body {
       linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
     background-size: 24px 24px;
   }
+
+  .scada-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) var(--muted);
+  }
+
+  .scada-scrollbar::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .scada-scrollbar::-webkit-scrollbar-track {
+    background: var(--muted);
+  }
+
+  .scada-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: var(--radius-sm);
+  }
 }

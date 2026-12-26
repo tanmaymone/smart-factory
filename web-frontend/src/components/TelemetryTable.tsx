@@ -16,6 +16,13 @@ import { TelemetryQualityBadge } from "@/components/TelemetryQualityBadge";
 import { TelemetryValueCell } from "@/components/TelemetryValueCell";
 import { formatDeadband } from "@/lib/format";
 import type { EdgeHealthState, RegistryLifecycle, TelemetryRow } from "@/lib/types";
+import {
+  resolveEntityLabels,
+  telemetryScopeEmptyMessage,
+  type ResolvedEntityLabels,
+} from "@/lib/entityLabels";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
+import { ColumnHeaderWithInfo } from "@/components/help/ColumnHeaderWithInfo";
 import { cn } from "@/lib/utils";
 
 function severityVariant(severity: string): "emerald" | "amber" | "rose" | "slate" {
@@ -39,6 +46,7 @@ export function TelemetryTable({
   isWriteEnabled,
   showWriteColumn = true,
   highlightTagCode,
+  entityLabels = resolveEntityLabels(null),
 }: {
   rows: TelemetryRow[];
   onWrite?: (row: TelemetryRow) => void;
@@ -49,6 +57,7 @@ export function TelemetryTable({
   isWriteEnabled?: (row: TelemetryRow) => boolean;
   showWriteColumn?: boolean;
   highlightTagCode?: string | null;
+  entityLabels?: ResolvedEntityLabels;
 }) {
   const colSpan = showWriteColumn ? 7 : 6;
 
@@ -64,13 +73,24 @@ export function TelemetryTable({
               <TableHead>Tag</TableHead>
               <TableHead>Value</TableHead>
               <TableHead>Timestamp</TableHead>
-              <TableHead title="OPC quality and sample freshness are separate signals">
-                OPC / Freshness
+              <TableHead>
+                <ColumnHeaderWithInfo
+                  termId="live.column.opc-freshness"
+                  labels={{ siteLabel: entityLabels.siteLabel, lineLabel: entityLabels.lineLabel }}
+                >
+                  OPC / Freshness
+                </ColumnHeaderWithInfo>
               </TableHead>
-              <TableHead>Deadband</TableHead>
-              <TableHead>Severity</TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="live.column.deadband">Deadband</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="live.column.severity">Severity</ColumnHeaderWithInfo>
+              </TableHead>
               {showWriteColumn ? (
-                <TableHead className="w-[5.5rem]">Write</TableHead>
+                <TableHead className="w-[5.5rem]">
+                  <ColumnHeaderWithInfo termId="live.column.write">Write</ColumnHeaderWithInfo>
+                </TableHead>
               ) : null}
             </TableRow>
           </TableHeader>
@@ -78,7 +98,7 @@ export function TelemetryTable({
             {rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={colSpan} className="py-8 text-center text-muted-foreground">
-                  No tags for this site and line yet.
+                  {telemetryScopeEmptyMessage(entityLabels)}
                 </TableCell>
               </TableRow>
             ) : (
@@ -145,13 +165,18 @@ export function TelemetryTable({
                       onClick={(event) => event.stopPropagation()}
                     >
                       {row.registered && row.writable && (isWriteEnabled?.(row) ?? true) ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => onWrite?.(row)}
+                        <CommandButtonWithInfo
+                          termId="live.column.write"
+                          showDisclosure={false}
                         >
-                          Write
-                        </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => onWrite?.(row)}
+                          >
+                            Write
+                          </Button>
+                        </CommandButtonWithInfo>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}

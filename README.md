@@ -59,6 +59,8 @@ Named volumes (`timescale_data`, `mosquitto_data`, `mosquitto_log`) retain data 
 
 Three images, two machines. Docker Desktop has to be running. Prosys or a live PLC stays outside the containers. Anonymous MQTT on port 1883 is the dev broker: keep it on a VPN, and do not publish it on the public internet.
 
+For **Hetzner sizing**, plant-edge RAM/disk, DNS (app vs mqtt), firewall, Cloudflare + SSE, and egress-only OT networking, see **[PRODUCTION_HARDWARE_AND_NETWORK_PLAYBOOK.md](PRODUCTION_HARDWARE_AND_NETWORK_PLAYBOOK.md)**.
+
 Cloud control plane (TimescaleDB, Mosquitto, central backend, Next.js):
 
 ```powershell
@@ -78,14 +80,37 @@ docker compose -f docker-compose.edge.yml up -d --build
 
 Edge diagnostics stay on that PC: `http://127.0.0.1:8081/`. The SQLite store-and-forward file is the `edge_buffer` volume.
 
-Laptop demo with both units, Prosys still on the Windows host (`host.docker.internal` from the edge container):
+Laptop demo with both units, Prosys still on the host (`host.docker.internal` from the edge container):
 
 ```powershell
 .\scripts\Generate-DevTls.ps1   # first time only
 docker compose -f docker-compose.dev.yml up -d --build
 ```
 
-Then open **https://localhost** and sign in — details in [USING_THE_APP.md](USING_THE_APP.md). `OPC_UA_ENDPOINT` overrides the simulator URL when Prosys advertises a hostname. From inside a container use `host.docker.internal`, not `localhost`.
+On macOS or Linux, one script runs the suites and then that same dev build:
+
+```bash
+./scripts/dev.sh
+```
+
+Docker Desktop must already be running. **Node.js + `npm`** are required for the `web-frontend` Vitest step (nvm is picked up automatically when `~/.nvm/nvm.sh` exists). The script stops on the first failing suite and does not deploy. Each run writes a full transcript to `logs/dev-test-build-deploy/<timestamp>.log` and keeps the latest five. Order:
+
+| Step | Command | What it covers |
+|------|---------|----------------|
+| 1 | `central-backend/mvnw verify` | Surefire unit tests and Failsafe `*IT` (Testcontainers) |
+| 2 | `plant-edge-service/mvnw test` | Unit tests and `*IT` (Surefire includes `*IT`) |
+| 3 | `npm test` in `web-frontend` | Vitest (`npm ci` first if `node_modules` is missing) |
+| 4 | `scripts/generate-dev-tls.sh` | Only when `infra/certs/caddy.crt`, `infra/certs/ca.crt`, or `infra/mosquitto/passwd` is missing |
+| 5 | `docker compose -f docker-compose.dev.yml up -d --build` | Laptop cloud unit + edge; waits until `https://127.0.0.1/` answers |
+
+Live Prosys groups (`SF-M67-PROSYS` and the edge Prosys probe) assumption-skip when port 53530 is down. That skip is not a failure. A passing Prosys run is still required before production sign-off ([RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md)).
+
+```bash
+./scripts/dev.sh --tests-only    # suites only
+./scripts/dev.sh --deploy-only   # TLS if needed, then compose up --build
+```
+
+Then open **https://localhost** and sign in — details in [USING_THE_APP.md](USING_THE_APP.md). Edge diagnostics: `http://127.0.0.1:8081/`. `OPC_UA_ENDPOINT` overrides the simulator URL when Prosys advertises a hostname. From inside a container use `host.docker.internal`, not `localhost`.
 
 Stop a unit with the same `-f` file and `down`. Add `-v` only when you mean to drop database or edge-buffer data.
 

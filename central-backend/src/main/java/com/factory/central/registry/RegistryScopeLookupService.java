@@ -30,7 +30,7 @@ public class RegistryScopeLookupService implements RegistryScopeLookup {
             return Optional.empty();
         }
         return siteRepository.findById(siteId.trim()).map(site -> new SiteScopeInfo(
-                site.getId(), site.getName(), site.getLifecycle()));
+                site.getId(), site.getName(), site.getTimezone(), site.getLifecycle()));
     }
 
     @Override
@@ -120,6 +120,7 @@ public class RegistryScopeLookupService implements RegistryScopeLookup {
                 tag.getMaxValue(),
                 tag.getDeadband(),
                 tag.isWritable(),
+                tag.isCritical(),
                 tag.getLifecycle());
     }
 }

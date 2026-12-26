@@ -104,6 +104,7 @@ class TagBoundsValidatorTest {
                 criticalLow,
                 criticalHigh,
                 null,
+                Boolean.FALSE,
                 null);
     }
 }

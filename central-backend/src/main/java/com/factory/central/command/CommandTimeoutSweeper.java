@@ -8,7 +8,6 @@ import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +16,7 @@ public class CommandTimeoutSweeper {
 
     private static final Logger log = LoggerFactory.getLogger(CommandTimeoutSweeper.class);
 
-    private final CommandAuditLogRepository auditLogRepository;
+    private final CommandAuditJdbcRepository auditLogRepository;
     private final CommandAuditWriter auditWriter;
     private final CommandStreamSink commandStreamSink;
     private final CommandProperties commandProperties;
@@ -26,7 +25,7 @@ public class CommandTimeoutSweeper {
     private final CommandOutcomeNotifier outcomeNotifier;
 
     public CommandTimeoutSweeper(
-            CommandAuditLogRepository auditLogRepository,
+            CommandAuditJdbcRepository auditLogRepository,
             CommandAuditWriter auditWriter,
             CommandStreamSink commandStreamSink,
             CommandProperties commandProperties,
@@ -52,8 +51,7 @@ public class CommandTimeoutSweeper {
         Instant cutoff = now.minusMillis(commandProperties.getTimeoutMs());
         String reason = "Command timed out after " + commandProperties.getTimeoutMs() + "ms without edge ACK";
         List<CommandAuditLog> expired =
-                auditLogRepository.findExpiredDispatched(
-                        cutoff, PageRequest.of(0, commandProperties.getTimeoutSweepBatchSize()));
+                auditLogRepository.findExpiredDispatched(cutoff, commandProperties.getTimeoutSweepBatchSize());
         int timedOut = 0;
         for (CommandAuditLog row : expired) {
             int updated =
@@ -64,8 +62,8 @@ public class CommandTimeoutSweeper {
                 meterRegistry.counter("command.timeouts", "site", row.getSiteId()).increment();
                 outcomeNotifier.notifyTerminal(new CommandOutcomeEvent(
                         row.getCommandId(),
-                        row.getBatchRunId(),
-                        row.getRecipeRuleId(),
+                        row.getRecipeId(),
+                        row.getRecipeVersionId(),
                         row.getOriginType(),
                         CommandStatus.TIMEOUT,
                         row.getCreatedAt()));

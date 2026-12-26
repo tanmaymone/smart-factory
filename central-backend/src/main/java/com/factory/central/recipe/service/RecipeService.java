@@ -1,84 +1,114 @@
 package com.factory.central.recipe.service;
 
+import com.factory.central.command.read.RecipeCommandAuditReadPort;
 import com.factory.central.recipe.RecipeIdGenerator;
-import com.factory.central.recipe.domain.CqaSpec;
-import com.factory.central.recipe.domain.FailureModeSpec;
 import com.factory.central.recipe.domain.Recipe;
 import com.factory.central.recipe.domain.RecipeErrorCode;
-import com.factory.central.recipe.domain.RecipeErrorResponse;
 import com.factory.central.recipe.domain.RecipeException;
-import com.factory.central.recipe.domain.RecipePhase;
+import com.factory.central.recipe.domain.RecipeExecutionLog;
 import com.factory.central.recipe.domain.RecipeVersion;
 import com.factory.central.recipe.domain.RecipeVersionStatus;
-import com.factory.central.recipe.domain.TargetSetpoint;
+import com.factory.central.recipe.persistence.RecipeExecutionLogJdbcRepository;
 import com.factory.central.recipe.persistence.RecipeJdbcRepository;
-import com.factory.central.recipe.domain.RecipeRule;
+import com.factory.central.recipe.rule.ast.RuleAction;
+import com.factory.central.recipe.rule.ast.RuleAstValidator;
 import com.factory.central.recipe.signal.DeadbandCompatibilityEvaluator;
-import com.factory.central.recipe.web.dto.RecipeDtos.SignalCompatibilityWarningDto;
+import com.factory.central.recipe.signal.LineSignalEngine;
+import com.factory.central.recipe.signal.RecipeTrackedTagResolver;
 import com.factory.central.recipe.web.dto.RecipeDtos;
-import com.factory.central.recipe.web.dto.RecipeDtos.CqaDto;
-import com.factory.central.recipe.web.dto.RecipeDtos.FailureModeDto;
-import com.factory.central.recipe.web.dto.RecipeDtos.RecipePhaseRequest;
-import com.factory.central.recipe.web.dto.RecipeDtos.RecipePhaseResponse;
+import com.factory.central.recipe.web.dto.RecipeDtos.ExecutionLogItem;
+import com.factory.central.recipe.web.dto.RecipeDtos.ExecutionLogPage;
+import com.factory.central.recipe.web.dto.RecipeDtos.LiveToggleResponse;
 import com.factory.central.recipe.web.dto.RecipeDtos.RecipeResponse;
 import com.factory.central.recipe.web.dto.RecipeDtos.RecipeVersionDetailResponse;
 import com.factory.central.recipe.web.dto.RecipeDtos.RecipeVersionSummaryResponse;
-import com.factory.central.recipe.web.dto.RecipeDtos.TargetSetpointDto;
+import com.factory.central.registry.RegistryLivenessService;
 import com.factory.central.registry.RegistryScopeLookup;
-import com.factory.central.registry.RegistryScopeLookup.LineTagInfo;
+import com.factory.central.stream.RecipeStreamEvent;
+import com.factory.central.stream.RecipeStreamSink;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class RecipeService {
 
-    private final RecipeJdbcRepository repository;
-    private final RegistryScopeLookup scopeLookup;
-    private final RecipeVersionCanonicalHash canonicalHash;
+    private final RecipeJdbcRepository recipeRepository;
+    private final RecipeExecutionLogJdbcRepository executionLogRepository;
     private final RecipeIdGenerator idGenerator;
-    private final DeadbandCompatibilityEvaluator signalCompatibility;
-    private final RecipeRuleService ruleService;
+    private final RecipeConditionValidator conditionValidator;
+    private final RecipeVersionCanonicalHash canonicalHash;
+    private final DeadbandCompatibilityEvaluator deadbandEvaluator;
+    private final RecipeTrackedTagResolver tagResolver;
+    private final RuleAstValidator astValidator;
+    private final RegistryScopeLookup scopeLookup;
+    private final RegistryLivenessService livenessService;
+    private final RecipeCommandAuditReadPort auditReadPort;
+    private final LineSignalEngine lineSignalEngine;
+    private final RecipeStreamSink recipeStreamSink;
     private final Clock clock;
+    private final com.factory.central.recipe.RecipeProperties properties;
 
     public RecipeService(
-            RecipeJdbcRepository repository,
-            RegistryScopeLookup scopeLookup,
-            RecipeVersionCanonicalHash canonicalHash,
+            RecipeJdbcRepository recipeRepository,
+            RecipeExecutionLogJdbcRepository executionLogRepository,
             RecipeIdGenerator idGenerator,
-            DeadbandCompatibilityEvaluator signalCompatibility,
-            RecipeRuleService ruleService,
-            Clock clock) {
-        this.repository = repository;
-        this.scopeLookup = scopeLookup;
-        this.canonicalHash = canonicalHash;
+            RecipeConditionValidator conditionValidator,
+            RecipeVersionCanonicalHash canonicalHash,
+            DeadbandCompatibilityEvaluator deadbandEvaluator,
+            RecipeTrackedTagResolver tagResolver,
+            RuleAstValidator astValidator,
+            RegistryScopeLookup scopeLookup,
+            RegistryLivenessService livenessService,
+            RecipeCommandAuditReadPort auditReadPort,
+            @Lazy LineSignalEngine lineSignalEngine,
+            @Lazy RecipeStreamSink recipeStreamSink,
+            Clock clock,
+            com.factory.central.recipe.RecipeProperties properties) {
+        this.recipeRepository = recipeRepository;
+        this.executionLogRepository = executionLogRepository;
         this.idGenerator = idGenerator;
-        this.signalCompatibility = signalCompatibility;
-        this.ruleService = ruleService;
+        this.conditionValidator = conditionValidator;
+        this.canonicalHash = canonicalHash;
+        this.deadbandEvaluator = deadbandEvaluator;
+        this.tagResolver = tagResolver;
+        this.astValidator = astValidator;
+        this.scopeLookup = scopeLookup;
+        this.livenessService = livenessService;
+        this.auditReadPort = auditReadPort;
+        this.lineSignalEngine = lineSignalEngine;
+        this.recipeStreamSink = recipeStreamSink;
         this.clock = clock;
+        this.properties = properties;
     }
 
     @Transactional(readOnly = true)
     public List<RecipeResponse> listRecipes(String siteId, String lineId) {
-        if (lineId != null && !lineId.isBlank() && (siteId == null || siteId.isBlank())) {
-            throw new RecipeException(
-                    RecipeErrorCode.VALIDATION_FAILED, "siteId required when lineId is set", HttpStatus.BAD_REQUEST);
-        }
-        return repository.listRecipes(siteId, lineId).stream().map(this::toRecipeResponse).toList();
+        requireScope(siteId, lineId);
+        return recipeRepository.listBySiteLine(siteId.trim(), lineId.trim()).stream()
+                .map(this::toRecipeResponse)
+                .toList();
     }
 
     @Transactional
     public RecipeResponse createRecipe(RecipeDtos.RecipeCreateRequest request, String actorId) {
-        if (scopeLookup.findLine(request.siteId(), request.lineId()).isEmpty()) {
-            throw new RecipeException(RecipeErrorCode.LINE_NOT_FOUND, "Line not found", HttpStatus.NOT_FOUND);
+        requireScope(request.siteId(), request.lineId());
+        if (scopeLookup.findLine(request.siteId().trim(), request.lineId().trim()).isEmpty()) {
+            throw notFound(RecipeErrorCode.LINE_NOT_FOUND, "Line not found");
         }
-        Instant now = clock.instant();
+        Instant now = now();
         Recipe recipe = new Recipe(
                 idGenerator.newId(),
                 request.siteId().trim(),
@@ -87,294 +117,295 @@ public class RecipeService {
                 request.name().trim(),
                 request.description(),
                 actorId,
-                now);
-        try {
-            repository.insertRecipe(recipe);
-        } catch (DataIntegrityViolationException ex) {
-            throw conflict(RecipeErrorCode.RECIPE_CODE_EXISTS, "Recipe code already exists for site/line");
-        }
+                now,
+                false,
+                null,
+                0L,
+                null,
+                null,
+                null,
+                0);
+        recipeRepository.insertRecipe(recipe);
+        RecipeVersion draft = new RecipeVersion(
+                idGenerator.newId(),
+                recipe.id(),
+                1,
+                RecipeVersionStatus.DRAFT,
+                null,
+                null,
+                0,
+                0,
+                null,
+                null,
+                actorId,
+                now,
+                null,
+                null);
+        recipeRepository.insertVersion(draft);
         return toRecipeResponse(recipe);
     }
 
     @Transactional(readOnly = true)
     public RecipeResponse getRecipe(UUID recipeId) {
-        Recipe recipe = requireRecipe(recipeId);
-        return toRecipeResponse(recipe);
+        return toRecipeResponse(requireRecipe(recipeId));
     }
 
     @Transactional
     public RecipeResponse updateRecipe(UUID recipeId, RecipeDtos.RecipeUpdateRequest request) {
-        requireRecipe(recipeId);
-        repository.updateRecipeMeta(recipeId, request.name().trim(), request.description());
-        return getRecipe(recipeId);
+        Recipe recipe = recipeRepository.lockRecipeForUpdate(recipeId).orElseThrow(() -> notFoundRecipe());
+        recipeRepository.updateHeader(recipe.id(), request.name().trim(), request.description());
+        return toRecipeResponse(requireRecipe(recipeId));
     }
 
     @Transactional(readOnly = true)
     public List<RecipeVersionSummaryResponse> listVersions(UUID recipeId) {
         requireRecipe(recipeId);
-        return repository.listVersions(recipeId).stream().map(RecipeService::toVersionSummary).toList();
+        return recipeRepository.listVersions(recipeId).stream().map(this::toSummary).toList();
     }
 
     @Transactional
-    public RecipeVersionDetailResponse createVersion(UUID recipeId, RecipeDtos.RecipeVersionCreateRequest request, String actorId) {
-        Recipe recipe = repository
-                .lockRecipeForUpdate(recipeId)
-                .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_NOT_FOUND, "Recipe not found"));
-        int versionNumber = repository.nextVersionNumber(recipeId);
-        RecipeVersion seed = resolveSeedVersion(recipeId, request);
-        UUID versionId = idGenerator.newId();
-        RecipeVersion version = new RecipeVersion(
-                versionId,
+    public RecipeVersionDetailResponse createVersion(
+            UUID recipeId, RecipeDtos.RecipeVersionCreateRequest request, String actorId) {
+        Recipe recipe = recipeRepository.lockRecipeForUpdate(recipeId).orElseThrow(() -> notFoundRecipe());
+        if (recipeRepository.findDraft(recipeId).isPresent()) {
+            throw conflict(RecipeErrorCode.RECIPE_DRAFT_EXISTS, "A draft version already exists");
+        }
+        if (recipeRepository.findApproved(recipeId).isPresent()) {
+            throw conflict(
+                    RecipeErrorCode.RECIPE_APPROVED_EXISTS,
+                    "Archive the approved version before creating a new draft");
+        }
+        RecipeVersion source = null;
+        if (request != null && request.cloneFromVersionId() != null) {
+            source = recipeRepository
+                    .findVersion(request.cloneFromVersionId())
+                    .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_VERSION_NOT_FOUND, "Clone source not found"));
+            if (!source.recipeId().equals(recipeId)) {
+                throw unprocessable(RecipeErrorCode.RECIPE_LINE_MISMATCH, "Clone source belongs to another recipe");
+            }
+        }
+        Instant now = now();
+        RecipeVersion draft = new RecipeVersion(
+                idGenerator.newId(),
                 recipeId,
-                versionNumber,
+                recipeRepository.maxVersionNumber(recipeId) + 1,
                 RecipeVersionStatus.DRAFT,
-                firstNonBlank(request.productFamily(), seed == null ? null : seed.productFamily()),
-                request.cqa() == null ? (seed == null ? List.of() : seed.cqa()) : toCqa(request.cqa()),
-                request.failureModes() == null
-                        ? (seed == null ? List.of() : seed.failureModes())
-                        : toFailureModes(request.failureModes()),
+                source == null ? null : source.condition(),
+                source == null ? null : source.action(),
+                source == null ? 0 : source.dwellSeconds(),
+                source == null ? 0 : source.cooldownSeconds(),
+                source == null || source.action() == null ? null : source.action().maxDeltaPerCommand(),
                 null,
                 actorId,
-                clock.instant(),
+                now,
                 null,
                 null);
-        repository.insertVersion(version);
-        if (seed != null) {
-            java.util.Map<UUID, UUID> phaseMap = new java.util.HashMap<>();
-            for (RecipePhase phase : repository.listPhases(seed.id())) {
-                UUID newPhaseId = idGenerator.newId();
-                phaseMap.put(phase.id(), newPhaseId);
-                repository.insertPhase(clonePhase(versionId, phase, newPhaseId));
-            }
-            ruleService.cloneRulesToVersion(seed.id(), versionId, phaseMap);
-        }
-        return getVersion(versionId);
+        recipeRepository.insertVersion(draft);
+        return toDetail(recipe, draft);
     }
 
     @Transactional(readOnly = true)
     public RecipeVersionDetailResponse getVersion(UUID versionId) {
-        RecipeVersion version = requireVersion(versionId);
-        Recipe recipe = requireRecipe(version.recipeId());
-        List<RecipePhase> phaseEntities = repository.listPhases(versionId);
-        List<RecipePhaseResponse> phases = phaseEntities.stream().map(RecipeService::toPhaseResponse).toList();
-        var rules = ruleService.listRules(versionId);
-        List<RecipeRule> ruleEntities = ruleService.listRuleEntities(versionId);
-        List<SignalCompatibilityWarningDto> signalWarnings =
-                signalWarnings(recipe.siteId(), recipe.lineId(), phaseEntities, ruleEntities);
-        return new RecipeVersionDetailResponse(
-                version.id(),
-                version.recipeId(),
-                recipe.siteId(),
-                recipe.lineId(),
-                recipe.code(),
-                version.versionNumber(),
-                version.status(),
-                version.productFamily(),
-                toCqaDto(version.cqa()),
-                toFailureDto(version.failureModes()),
-                version.configHash(),
-                version.createdBy(),
-                version.createdAt(),
-                version.approvedBy(),
-                version.approvedAt(),
-                phases,
-                signalWarnings,
-                rules);
-    }
-
-    private List<SignalCompatibilityWarningDto> signalWarnings(
-            String siteId, String lineId, List<RecipePhase> phases, List<RecipeRule> rules) {
-        return signalCompatibility.evaluate(siteId, lineId, phases, rules);
+        RecipeVersion version = recipeRepository
+                .findVersion(versionId)
+                .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_VERSION_NOT_FOUND, "Recipe version not found"));
+        return toDetail(requireRecipe(version.recipeId()), version);
     }
 
     @Transactional
     public RecipeVersionDetailResponse updateVersion(UUID versionId, RecipeDtos.RecipeVersionUpdateRequest request) {
-        RecipeVersion locked = lockDraftVersion(versionId);
+        RecipeVersion version = recipeRepository
+                .lockVersionForUpdate(versionId)
+                .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_VERSION_NOT_FOUND, "Recipe version not found"));
+        if (version.status() != RecipeVersionStatus.DRAFT) {
+            throw conflict(RecipeErrorCode.RECIPE_VERSION_NOT_DRAFT, "Only DRAFT versions can be edited");
+        }
+        Recipe recipe = recipeRepository.lockRecipeForUpdate(version.recipeId()).orElseThrow(() -> notFoundRecipe());
+        RuleAction action = request.action();
+        conditionValidator.validateDraftPayload(recipe.siteId(), recipe.lineId(), request.condition(), action);
         RecipeVersion updated = new RecipeVersion(
-                locked.id(),
-                locked.recipeId(),
-                locked.versionNumber(),
-                locked.status(),
-                request.productFamily(),
-                toCqa(request.cqa()),
-                toFailureModes(request.failureModes()),
-                locked.configHash(),
-                locked.createdBy(),
-                locked.createdAt(),
-                locked.approvedBy(),
-                locked.approvedAt());
-        repository.updateVersionDraft(updated);
-        return getVersion(versionId);
+                version.id(),
+                version.recipeId(),
+                version.versionNumber(),
+                version.status(),
+                request.condition(),
+                action,
+                request.dwellSeconds() == null ? version.dwellSeconds() : request.dwellSeconds(),
+                request.cooldownSeconds() == null ? version.cooldownSeconds() : request.cooldownSeconds(),
+                action == null ? null : action.maxDeltaPerCommand(),
+                null,
+                version.createdBy(),
+                version.createdAt(),
+                null,
+                null);
+        recipeRepository.updateDraft(updated);
+        return toDetail(recipe, updated);
     }
 
     @Transactional
     public RecipeVersionDetailResponse approveVersion(UUID versionId, String actorId) {
-        RecipeVersion locked = repository
+        RecipeVersion version = recipeRepository
                 .lockVersionForUpdate(versionId)
                 .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_VERSION_NOT_FOUND, "Recipe version not found"));
-        if (locked.status() != RecipeVersionStatus.DRAFT) {
+        if (version.status() != RecipeVersionStatus.DRAFT) {
             throw conflict(RecipeErrorCode.RECIPE_VERSION_NOT_DRAFT, "Only DRAFT versions can be approved");
         }
-        if (actorId.equals(locked.createdBy())) {
+        Recipe recipe = recipeRepository.lockRecipeForUpdate(version.recipeId()).orElseThrow(() -> notFoundRecipe());
+        recipeRepository.listVersions(recipe.id()).forEach(v -> recipeRepository.lockVersionForUpdate(v.id()));
+        if (actorId.equals(version.createdBy())) {
             throw new RecipeException(
-                    RecipeErrorCode.SELF_APPROVAL_FORBIDDEN, "Creator cannot approve own version", HttpStatus.FORBIDDEN);
+                    RecipeErrorCode.SELF_APPROVAL_FORBIDDEN,
+                    "Creator cannot approve their own draft",
+                    HttpStatus.FORBIDDEN);
         }
-        Recipe recipe = requireRecipe(locked.recipeId());
-        List<RecipePhase> phases = repository.listPhases(versionId);
-        if (phases.isEmpty()) {
-            throw unprocessable(RecipeErrorCode.RECIPE_VERSION_NO_PHASES, "Approved version requires at least one phase");
+        conditionValidator.validateForApproveOrLive(
+                recipe.siteId(), recipe.lineId(), version.condition(), version.action());
+        Instant now = now();
+        if (recipe.live()) {
+            recipeRepository.clearLive(recipe.id(), "VERSION_SUPERSEDED", actorId, now);
+            afterCommit(() -> {
+                lineSignalEngine.reconcileLine(recipe.siteId(), recipe.lineId());
+                recipeStreamSink.publishRecipeEvent(RecipeStreamEvent.liveChanged(
+                        recipe.siteId(), recipe.lineId(), recipe.id(), recipe.liveVersionId(), false, "VERSION_SUPERSEDED"));
+            });
         }
-        validatePhaseTags(recipe.siteId(), recipe.lineId(), phases);
-        ruleService.validateRulesForApproval(recipe, versionId);
-        List<RecipeRule> rules = ruleService.listEnabledRules(versionId);
-        String hash = canonicalHash.compute(recipe, locked, phases, rules);
-        Instant approvedAt = clock.instant();
-        int updated = repository.approveVersion(versionId, hash, actorId, approvedAt);
-        if (updated == 0) {
-            throw conflict(RecipeErrorCode.RECIPE_VERSION_NOT_DRAFT, "Version is no longer DRAFT");
+        recipeRepository.findApproved(recipe.id()).ifPresent(approved -> recipeRepository.archiveVersion(approved.id()));
+        String hash = canonicalHash.compute(recipe, version);
+        if (recipeRepository.approveDraft(version.id(), actorId, now, hash) != 1) {
+            throw conflict(RecipeErrorCode.RECIPE_VERSION_NOT_DRAFT, "Draft could not be approved");
         }
-        return getVersion(versionId);
+        return toDetail(requireRecipe(recipe.id()), recipeRepository.findVersion(version.id()).orElseThrow());
     }
 
     @Transactional
-    public RecipeVersionDetailResponse archiveVersion(UUID versionId) {
-        RecipeVersion locked = repository
+    public RecipeVersionDetailResponse archiveVersion(UUID versionId, String actorId) {
+        RecipeVersion version = recipeRepository
                 .lockVersionForUpdate(versionId)
                 .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_VERSION_NOT_FOUND, "Recipe version not found"));
-        if (locked.status() == RecipeVersionStatus.ARCHIVED) {
-            throw conflict(RecipeErrorCode.RECIPE_VERSION_ALREADY_ARCHIVED, "Version already archived");
+        if (version.status() == RecipeVersionStatus.ARCHIVED) {
+            throw conflict(RecipeErrorCode.RECIPE_VERSION_ALREADY_ARCHIVED, "Version is already archived");
         }
-        repository.archiveVersion(versionId);
-        return getVersion(versionId);
+        Recipe recipe = recipeRepository.lockRecipeForUpdate(version.recipeId()).orElseThrow(() -> notFoundRecipe());
+        Instant now = now();
+        if (recipe.live() && version.id().equals(recipe.liveVersionId())) {
+            recipeRepository.clearLive(recipe.id(), "VERSION_ARCHIVED", actorId, now);
+            afterCommit(() -> {
+                lineSignalEngine.reconcileLine(recipe.siteId(), recipe.lineId());
+                recipeStreamSink.publishRecipeEvent(RecipeStreamEvent.liveChanged(
+                        recipe.siteId(), recipe.lineId(), recipe.id(), version.id(), false, "VERSION_ARCHIVED"));
+            });
+        }
+        if (recipeRepository.archiveVersion(version.id()) != 1) {
+            throw conflict(RecipeErrorCode.RECIPE_VERSION_IMMUTABLE, "Version could not be archived");
+        }
+        return toDetail(requireRecipe(recipe.id()), recipeRepository.findVersion(version.id()).orElseThrow());
     }
 
     @Transactional
-    public RecipePhaseResponse addPhase(UUID versionId, RecipePhaseRequest request) {
-        lockDraftVersion(versionId);
-        RecipePhase phase = toPhaseEntity(versionId, idGenerator.newId(), request);
-        try {
-            repository.insertPhase(phase);
-        } catch (DataIntegrityViolationException ex) {
-            throw mapPhaseConflict(ex);
-        }
-        return toPhaseResponse(phase);
-    }
-
-    @Transactional
-    public RecipePhaseResponse updatePhase(UUID versionId, UUID phaseId, RecipePhaseRequest request) {
-        lockDraftVersion(versionId);
-        RecipePhase existing = repository
-                .findPhase(phaseId)
-                .filter(p -> p.recipeVersionId().equals(versionId))
-                .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_PHASE_NOT_FOUND, "Recipe phase not found"));
-        RecipePhase phase = toPhaseEntity(versionId, existing.id(), request);
-        try {
-            repository.updatePhase(phase);
-        } catch (DataIntegrityViolationException ex) {
-            throw mapPhaseConflict(ex);
-        }
-        return toPhaseResponse(phase);
-    }
-
-    @Transactional
-    public void deletePhase(UUID versionId, UUID phaseId) {
-        lockDraftVersion(versionId);
-        if (repository.findPhase(phaseId).filter(p -> p.recipeVersionId().equals(versionId)).isEmpty()) {
-            throw notFound(RecipeErrorCode.RECIPE_PHASE_NOT_FOUND, "Recipe phase not found");
-        }
-        ruleService.assertPhaseNotReferenced(phaseId);
-        repository.deletePhase(phaseId);
-    }
-
-    @Transactional
-    public List<RecipePhaseResponse> replacePhases(UUID versionId, RecipeDtos.RecipePhaseReplaceRequest request) {
-        lockDraftVersion(versionId);
-        repository.deletePhasesForVersion(versionId);
-        List<RecipePhaseResponse> out = new ArrayList<>();
-        for (RecipePhaseRequest phaseRequest : request.phases()) {
-            RecipePhase phase = toPhaseEntity(versionId, idGenerator.newId(), phaseRequest);
-            try {
-                repository.insertPhase(phase);
-            } catch (DataIntegrityViolationException ex) {
-                throw mapPhaseConflict(ex);
+    public LiveToggleResponse toggleLive(UUID recipeId, boolean live, String actorId) {
+        Recipe recipe = recipeRepository.lockRecipeForUpdate(recipeId).orElseThrow(() -> notFoundRecipe());
+        Instant now = now();
+        if (live) {
+            if (recipe.live()) {
+                throw conflict(RecipeErrorCode.RECIPE_ALREADY_LIVE, "Recipe is already Live");
             }
-            out.add(toPhaseResponse(phase));
+            if (!livenessService.isLineLive(recipe.siteId(), recipe.lineId())) {
+                throw unprocessable(RecipeErrorCode.LINE_NOT_ACTIVE, "Line is not ACTIVE");
+            }
+            RecipeVersion approved = recipeRepository
+                    .findApproved(recipe.id())
+                    .orElseThrow(() -> conflict(RecipeErrorCode.RECIPE_NOT_APPROVED, "Live requires an APPROVED version"));
+            conditionValidator.validateForApproveOrLive(
+                    recipe.siteId(), recipe.lineId(), approved.condition(), approved.action());
+            assertTrackedTagLimit(recipe, approved);
+            long nextEpoch = recipe.liveEpoch() + 1;
+            recipeRepository.setLive(recipe.id(), approved.id(), nextEpoch, actorId, now);
+            afterCommit(() -> {
+                lineSignalEngine.reconcileLine(recipe.siteId(), recipe.lineId());
+                recipeStreamSink.publishRecipeEvent(RecipeStreamEvent.liveChanged(
+                        recipe.siteId(), recipe.lineId(), recipe.id(), approved.id(), true, null));
+            });
+        } else {
+            if (!recipe.live()) {
+                throw conflict(RecipeErrorCode.RECIPE_NOT_LIVE, "Recipe is not Live");
+            }
+            recipeRepository.clearLive(recipe.id(), null, actorId, now);
+            afterCommit(() -> {
+                lineSignalEngine.reconcileLine(recipe.siteId(), recipe.lineId());
+                recipeStreamSink.publishRecipeEvent(RecipeStreamEvent.liveChanged(
+                        recipe.siteId(), recipe.lineId(), recipe.id(), recipe.liveVersionId(), false, null));
+            });
         }
-        return out;
+        Recipe updated = requireRecipe(recipeId);
+        return new LiveToggleResponse(
+                updated.id(),
+                updated.live(),
+                updated.liveVersionId(),
+                updated.liveEpoch(),
+                updated.notLiveReason(),
+                updated.liveChangedBy(),
+                updated.liveChangedAt());
     }
 
     @Transactional(readOnly = true)
-    public List<RecipePhaseResponse> listPhases(UUID versionId) {
-        requireVersion(versionId);
-        return repository.listPhases(versionId).stream().map(RecipeService::toPhaseResponse).toList();
-    }
-
-    private RecipeVersion lockDraftVersion(UUID versionId) {
-        RecipeVersion locked = repository
-                .lockVersionForUpdate(versionId)
-                .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_VERSION_NOT_FOUND, "Recipe version not found"));
-        if (locked.status() != RecipeVersionStatus.DRAFT) {
-            throw conflict(RecipeErrorCode.RECIPE_VERSION_IMMUTABLE, "Only DRAFT versions are mutable");
+    public ExecutionLogPage listExecutions(UUID recipeId, Integer page, Integer size, String outcome) {
+        requireRecipe(recipeId);
+        int pageIndex = page == null || page < 0 ? 0 : page;
+        int pageSize = size == null ? 50 : Math.min(Math.max(size, 1), 200);
+        String outcomeFilter = outcome == null || outcome.isBlank() ? null : outcome.trim();
+        long total = executionLogRepository.countByRecipe(recipeId, outcomeFilter);
+        List<RecipeExecutionLog> rows =
+                executionLogRepository.listByRecipe(recipeId, outcomeFilter, pageSize, pageIndex * pageSize);
+        List<UUID> commandIds = rows.stream().map(RecipeExecutionLog::commandId).filter(id -> id != null).toList();
+        Map<UUID, RecipeCommandAuditReadPort.CommandStatusSnapshot> statuses =
+                auditReadPort.findStatusesByCommandIds(commandIds);
+        List<ExecutionLogItem> items = new ArrayList<>();
+        for (RecipeExecutionLog row : rows) {
+            RecipeCommandAuditReadPort.CommandStatusSnapshot snap =
+                    row.commandId() == null ? null : statuses.get(row.commandId());
+            items.add(new ExecutionLogItem(
+                    row.id(),
+                    row.recipeId(),
+                    row.recipeVersionId(),
+                    row.triggeredAt(),
+                    row.outcome().name(),
+                    row.detail(),
+                    row.liveEpoch(),
+                    row.commandId(),
+                    snap == null ? null : snap.status(),
+                    snap == null ? null : snap.rejectionReason(),
+                    row.inputVector()));
         }
-        return locked;
+        int totalPages = pageSize == 0 ? 0 : (int) Math.ceil(total / (double) pageSize);
+        return new ExecutionLogPage(items, pageIndex, pageSize, total, totalPages);
     }
 
-    private void validatePhaseTags(String siteId, String lineId, List<RecipePhase> phases) {
-        List<RecipeErrorResponse.FieldErrorDetail> fields = new ArrayList<>();
-        for (RecipePhase phase : phases) {
-            for (String tagCode : phase.allowedManipulatedTags()) {
-                LineTagInfo tag = scopeLookup
-                        .findLineTagByCode(siteId, lineId, tagCode)
-                        .orElse(null);
-                if (tag == null || !tag.writable()) {
-                    fields.add(new RecipeErrorResponse.FieldErrorDetail(
-                            "allowedManipulatedTags", "Tag " + tagCode + " missing or not writable"));
-                }
+    private void assertTrackedTagLimit(Recipe recipe, RecipeVersion candidate) {
+        List<RecipeVersion> liveVersions = new ArrayList<>();
+        liveVersions.add(candidate);
+        for (Recipe live : recipeRepository.listLiveBySiteLine(recipe.siteId(), recipe.lineId())) {
+            if (live.liveVersionId() != null) {
+                recipeRepository.findVersion(live.liveVersionId()).ifPresent(liveVersions::add);
             }
-            for (TargetSetpoint setpoint : phase.targetSetpoints()) {
-                if (scopeLookup.findLineTagByCode(siteId, lineId, setpoint.tagCode()).isEmpty()) {
-                    fields.add(new RecipeErrorResponse.FieldErrorDetail(
-                            "targetSetpoints", "Setpoint tag " + setpoint.tagCode() + " not found"));
-                }
+        }
+        Set<String> tags = new HashSet<>();
+        for (RecipeVersion version : liveVersions) {
+            if (version.condition() != null) {
+                tags.addAll(astValidator.referencedTagCodes(version.condition()));
+            }
+            if (version.action() != null && version.action().targetTagCode() != null) {
+                tags.add(version.action().targetTagCode());
             }
         }
-        if (!fields.isEmpty()) {
-            String code = fields.stream().anyMatch(f -> f.field().equals("allowedManipulatedTags"))
-                    ? RecipeErrorCode.INVALID_MANIPULATED_TAG
-                    : RecipeErrorCode.INVALID_SETPOINT_TAG;
-            throw new RecipeException(code, "Phase tag validation failed", HttpStatus.UNPROCESSABLE_ENTITY, fields);
+        if (tags.size() > properties.getSignal().getMaxTrackedTagsPerLine()) {
+            throw unprocessable(
+                    RecipeErrorCode.TRACKED_TAG_LIMIT_EXCEEDED,
+                    "Live recipes on this line exceed the tracked tag limit");
         }
-    }
-
-    private RecipeVersion resolveSeedVersion(UUID recipeId, RecipeDtos.RecipeVersionCreateRequest request) {
-        if (request.cloneFromVersionId() == null) {
-            return null;
-        }
-        RecipeVersion seed = repository
-                .findVersion(request.cloneFromVersionId())
-                .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_VERSION_NOT_FOUND, "Clone source version not found"));
-        if (!seed.recipeId().equals(recipeId)) {
-            throw new RecipeException(
-                    RecipeErrorCode.VALIDATION_FAILED, "cloneFromVersionId must belong to recipe", HttpStatus.BAD_REQUEST);
-        }
-        return seed;
-    }
-
-    private Recipe requireRecipe(UUID recipeId) {
-        return repository
-                .findRecipe(recipeId)
-                .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_NOT_FOUND, "Recipe not found"));
-    }
-
-    private RecipeVersion requireVersion(UUID versionId) {
-        return repository
-                .findVersion(versionId)
-                .orElseThrow(() -> notFound(RecipeErrorCode.RECIPE_VERSION_NOT_FOUND, "Recipe version not found"));
+        tagResolver.resolve(recipe.siteId(), recipe.lineId(), liveVersions);
     }
 
     private RecipeResponse toRecipeResponse(Recipe recipe) {
-        List<RecipeVersionSummaryResponse> versions =
-                repository.listVersions(recipe.id()).stream().map(RecipeService::toVersionSummary).toList();
         return new RecipeResponse(
                 recipe.id(),
                 recipe.siteId(),
@@ -384,16 +415,21 @@ public class RecipeService {
                 recipe.description(),
                 recipe.ownerActorId(),
                 recipe.createdAt(),
-                versions);
+                recipe.live(),
+                recipe.liveVersionId(),
+                recipe.liveEpoch(),
+                recipe.notLiveReason(),
+                recipe.liveChangedBy(),
+                recipe.liveChangedAt(),
+                recipeRepository.listVersions(recipe.id()).stream().map(this::toSummary).toList());
     }
 
-    private static RecipeVersionSummaryResponse toVersionSummary(RecipeVersion version) {
+    private RecipeVersionSummaryResponse toSummary(RecipeVersion version) {
         return new RecipeVersionSummaryResponse(
                 version.id(),
                 version.recipeId(),
                 version.versionNumber(),
                 version.status(),
-                version.productFamily(),
                 version.configHash(),
                 version.createdBy(),
                 version.createdAt(),
@@ -401,111 +437,63 @@ public class RecipeService {
                 version.approvedAt());
     }
 
-    private static RecipePhase clonePhase(UUID versionId, RecipePhase phase, UUID phaseId) {
-        return new RecipePhase(
-                phaseId,
-                versionId,
-                phase.sequenceOrder(),
-                phase.phaseCode(),
-                phase.name(),
-                phase.phaseObjective(),
-                phase.entryCriteria(),
-                phase.exitCriteria(),
-                phase.targetDurationSec(),
-                phase.maxDurationSec(),
-                phase.targetSetpoints(),
-                phase.allowedManipulatedTags());
+    private RecipeVersionDetailResponse toDetail(Recipe recipe, RecipeVersion version) {
+        return new RecipeVersionDetailResponse(
+                version.id(),
+                version.recipeId(),
+                recipe.siteId(),
+                recipe.lineId(),
+                recipe.code(),
+                version.versionNumber(),
+                version.status(),
+                version.condition(),
+                version.action(),
+                version.dwellSeconds(),
+                version.cooldownSeconds(),
+                version.configHash(),
+                version.createdBy(),
+                version.createdAt(),
+                version.approvedBy(),
+                version.approvedAt(),
+                recipe.live(),
+                recipe.liveVersionId(),
+                recipe.liveEpoch(),
+                recipe.notLiveReason(),
+                deadbandEvaluator.evaluate(recipe.siteId(), recipe.lineId(), version.condition()));
     }
 
-    private RecipePhase toPhaseEntity(UUID versionId, UUID phaseId, RecipePhaseRequest request) {
-        validateDurations(request);
-        return new RecipePhase(
-                phaseId,
-                versionId,
-                request.sequenceOrder(),
-                request.phaseCode().trim(),
-                request.name().trim(),
-                request.phaseObjective(),
-                request.entryCriteria(),
-                request.exitCriteria(),
-                request.targetDurationSec(),
-                request.maxDurationSec(),
-                request.targetSetpoints().stream()
-                        .map(s -> new TargetSetpoint(s.tagCode().trim(), s.targetValue(), s.tolerance(), s.unit()))
-                        .toList(),
-                request.allowedManipulatedTags().stream().map(String::trim).toList());
+    private Recipe requireRecipe(UUID recipeId) {
+        return recipeRepository.findRecipe(recipeId).orElseThrow(this::notFoundRecipe);
     }
 
-    private static void validateDurations(RecipePhaseRequest request) {
-        if (request.targetDurationSec() != null
-                && request.maxDurationSec() != null
-                && request.maxDurationSec() < request.targetDurationSec()) {
+    private void requireScope(String siteId, String lineId) {
+        if (siteId == null || siteId.isBlank() || lineId == null || lineId.isBlank()) {
             throw new RecipeException(
                     RecipeErrorCode.VALIDATION_FAILED,
-                    "maxDurationSec must be >= targetDurationSec",
+                    "siteId and lineId are required",
                     HttpStatus.BAD_REQUEST);
         }
     }
 
-    private static RecipePhaseResponse toPhaseResponse(RecipePhase phase) {
-        List<TargetSetpointDto> setpoints = phase.targetSetpoints().stream()
-                .map(s -> new TargetSetpointDto(s.tagCode(), s.targetValue(), s.tolerance(), s.unit()))
-                .toList();
-        return new RecipePhaseResponse(
-                phase.id(),
-                phase.recipeVersionId(),
-                phase.sequenceOrder(),
-                phase.phaseCode(),
-                phase.name(),
-                phase.phaseObjective(),
-                phase.entryCriteria(),
-                phase.exitCriteria(),
-                phase.targetDurationSec(),
-                phase.maxDurationSec(),
-                setpoints,
-                phase.allowedManipulatedTags());
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
-    private static List<CqaSpec> toCqa(List<CqaDto> items) {
-        return items.stream()
-                .map(c -> new CqaSpec(c.metric(), c.unit(), c.targetMin(), c.targetMax(), c.notes()))
-                .toList();
-    }
-
-    private static List<FailureModeSpec> toFailureModes(List<FailureModeDto> items) {
-        return items.stream()
-                .map(f -> new FailureModeSpec(f.code(), f.symptom(), f.likelyCause(), f.mitigation()))
-                .toList();
-    }
-
-    private static List<CqaDto> toCqaDto(List<CqaSpec> items) {
-        return items.stream()
-                .map(c -> new CqaDto(c.metric(), c.unit(), c.targetMin(), c.targetMax(), c.notes()))
-                .toList();
-    }
-
-    private static List<FailureModeDto> toFailureDto(List<FailureModeSpec> items) {
-        return items.stream()
-                .map(f -> new FailureModeDto(f.code(), f.symptom(), f.likelyCause(), f.mitigation()))
-                .toList();
-    }
-
-    private static String firstNonBlank(String a, String b) {
-        if (a != null && !a.isBlank()) {
-            return a;
+    private static void afterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+            return;
         }
-        return b;
+        action.run();
     }
 
-    private static RecipeException mapPhaseConflict(DataIntegrityViolationException ex) {
-        String msg = ex.getMostSpecificCause().getMessage();
-        if (msg != null && msg.contains("uq_recipe_phase_version_order")) {
-            return conflict(RecipeErrorCode.DUPLICATE_PHASE_ORDER, "Duplicate phase sequence order");
-        }
-        if (msg != null && msg.contains("uq_recipe_phase_version_code")) {
-            return conflict(RecipeErrorCode.DUPLICATE_PHASE_CODE, "Duplicate phase code");
-        }
-        throw ex;
+    private RecipeException notFoundRecipe() {
+        return notFound(RecipeErrorCode.RECIPE_NOT_FOUND, "Recipe not found");
     }
 
     private static RecipeException notFound(String code, String message) {

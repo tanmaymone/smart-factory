@@ -72,50 +72,7 @@ class AccessPolicyTest {
     }
 
     @Test
-    void logbookRoleMatrix() {
-        ActorContext viewer = new ActorContext("viewer", "Viewer", ActorRole.VIEWER);
-        ActorContext operator = new ActorContext("op", "Op", ActorRole.OPERATOR);
-        ActorContext admin = new ActorContext("admin", "Admin", ActorRole.ONBOARDING_ADMIN);
-
-        assertThat(AccessPolicy.evaluate(AccessAction.LOGBOOK_READ, new ActorResolution.Resolved(viewer)))
-                .isInstanceOf(AccessPolicy.Allow.class);
-        assertDenied(
-                AccessPolicy.evaluate(AccessAction.LOGBOOK_ADMIN, new ActorResolution.Resolved(viewer)),
-                HttpStatus.FORBIDDEN);
-        assertThat(AccessPolicy.evaluate(AccessAction.LOGBOOK_WRITE, new ActorResolution.Resolved(operator)))
-                .isInstanceOf(AccessPolicy.Allow.class);
-        assertThat(AccessPolicy.evaluate(AccessAction.LOGBOOK_ADMIN, new ActorResolution.Resolved(admin)))
-                .isInstanceOf(AccessPolicy.Allow.class);
-        assertDenied(
-                AccessPolicy.evaluate(AccessAction.LOGBOOK_READ, new ActorResolution.EdgeSite(UUID.randomUUID(), "INDORE")),
-                HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    void batchAiReadAllowedForAllRolesAdminOnlyForMutations() {
-        ActorContext viewer = new ActorContext("viewer", "Viewer", ActorRole.VIEWER);
-        ActorContext operator = new ActorContext("op", "Op", ActorRole.OPERATOR);
-        ActorContext supervisor = new ActorContext("sup", "Sup", ActorRole.SUPERVISOR);
-        ActorContext admin = new ActorContext("admin", "Admin", ActorRole.ONBOARDING_ADMIN);
-
-        assertThat(AccessPolicy.evaluate(AccessAction.BATCH_AI_READ, new ActorResolution.Resolved(viewer)))
-                .isInstanceOf(AccessPolicy.Allow.class);
-        assertThat(AccessPolicy.evaluate(AccessAction.BATCH_AI_READ, new ActorResolution.Resolved(operator)))
-                .isInstanceOf(AccessPolicy.Allow.class);
-        assertThat(AccessPolicy.evaluate(AccessAction.BATCH_AI_READ, new ActorResolution.Resolved(supervisor)))
-                .isInstanceOf(AccessPolicy.Allow.class);
-        assertThat(AccessPolicy.evaluate(AccessAction.BATCH_AI_ADMIN, new ActorResolution.Resolved(admin)))
-                .isInstanceOf(AccessPolicy.Allow.class);
-        assertDenied(
-                AccessPolicy.evaluate(AccessAction.BATCH_AI_ADMIN, new ActorResolution.Resolved(viewer)),
-                HttpStatus.FORBIDDEN);
-        assertDenied(
-                AccessPolicy.evaluate(AccessAction.BATCH_AI_READ, new ActorResolution.EdgeSite(UUID.randomUUID(), "INDORE")),
-                HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    void recipeAndBatchRoleMatrix() {
+    void recipeRoleMatrix() {
         ActorContext viewer = new ActorContext("viewer", "Viewer", ActorRole.VIEWER);
         ActorContext operator = new ActorContext("op", "Op", ActorRole.OPERATOR);
         ActorContext supervisor = new ActorContext("sup", "Sup", ActorRole.SUPERVISOR);
@@ -126,8 +83,6 @@ class AccessPolicyTest {
         assertDenied(
                 AccessPolicy.evaluate(AccessAction.RECIPE_WRITE, new ActorResolution.Resolved(viewer)),
                 HttpStatus.FORBIDDEN);
-        assertThat(AccessPolicy.evaluate(AccessAction.BATCH_OPERATE, new ActorResolution.Resolved(operator)))
-                .isInstanceOf(AccessPolicy.Allow.class);
         assertDenied(
                 AccessPolicy.evaluate(AccessAction.RECIPE_WRITE, new ActorResolution.Resolved(operator)),
                 HttpStatus.FORBIDDEN);
@@ -138,8 +93,56 @@ class AccessPolicyTest {
                 HttpStatus.FORBIDDEN);
         assertThat(AccessPolicy.evaluate(AccessAction.RECIPE_APPROVE, new ActorResolution.Resolved(admin)))
                 .isInstanceOf(AccessPolicy.Allow.class);
+
+        assertThat(AccessPolicy.evaluate(AccessAction.HMI_READ, new ActorResolution.Resolved(viewer)))
+                .isInstanceOf(AccessPolicy.Allow.class);
         assertDenied(
-                AccessPolicy.evaluate(AccessAction.BATCH_OPERATE, new ActorResolution.Resolved(admin)),
+                AccessPolicy.evaluate(AccessAction.HMI_WRITE, new ActorResolution.Resolved(viewer)),
+                HttpStatus.FORBIDDEN);
+        assertThat(AccessPolicy.evaluate(AccessAction.HMI_WRITE, new ActorResolution.Resolved(supervisor)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.HMI_PUBLISH, new ActorResolution.Resolved(supervisor)),
+                HttpStatus.FORBIDDEN);
+        assertThat(AccessPolicy.evaluate(AccessAction.HMI_PUBLISH, new ActorResolution.Resolved(admin)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+    }
+
+    @Test
+    void shiftReportReadForAllRolesAdminForMutationsOnly() {
+        ActorContext viewer = new ActorContext("viewer", "Viewer", ActorRole.VIEWER);
+        ActorContext operator = new ActorContext("op", "Op", ActorRole.OPERATOR);
+        ActorContext admin = new ActorContext("admin", "Admin", ActorRole.ONBOARDING_ADMIN);
+
+        assertThat(AccessPolicy.evaluate(AccessAction.SHIFT_REPORT_READ, new ActorResolution.Resolved(viewer)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertThat(AccessPolicy.evaluate(AccessAction.SHIFT_REPORT_READ, new ActorResolution.Resolved(operator)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertThat(AccessPolicy.evaluate(AccessAction.SHIFT_REPORT_ADMIN, new ActorResolution.Resolved(admin)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.SHIFT_REPORT_ADMIN, new ActorResolution.Resolved(viewer)),
+                HttpStatus.FORBIDDEN);
+        assertDenied(
+                AccessPolicy.evaluate(
+                        AccessAction.SHIFT_REPORT_READ, new ActorResolution.EdgeSite(UUID.randomUUID(), "INDORE")),
+                HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void supervisorAndOnboardingAdminCanApproveCriticalWrites() {
+        ActorContext supervisor = new ActorContext("sup", "Sup", ActorRole.SUPERVISOR);
+        ActorContext admin = new ActorContext("admin", "Admin", ActorRole.ONBOARDING_ADMIN);
+        ActorContext operator = new ActorContext("op", "Op", ActorRole.OPERATOR);
+
+        assertThat(AccessPolicy.evaluate(
+                        AccessAction.CRITICAL_WRITE_APPROVE, new ActorResolution.Resolved(supervisor)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertThat(AccessPolicy.evaluate(
+                        AccessAction.CRITICAL_WRITE_APPROVE, new ActorResolution.Resolved(admin)))
+                .isInstanceOf(AccessPolicy.Allow.class);
+        assertDenied(
+                AccessPolicy.evaluate(AccessAction.CRITICAL_WRITE_APPROVE, new ActorResolution.Resolved(operator)),
                 HttpStatus.FORBIDDEN);
     }
 

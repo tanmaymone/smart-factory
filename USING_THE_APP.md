@@ -1,21 +1,22 @@
 # Using the Smart Factory UI
 
-Quick guide after the stack is running. For install order, rejection demos, and registry cutover, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For the field round logbook walkthrough and phone HTTPS setup, see [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md). For recipe commissioning, shadow backtests, Batch AI, and `SF-M67` sign-off, see [RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md).
+Quick guide after the stack is running. For install order, rejection demos, and registry cutover, see [DEMO_AND_CONFIG_PLAYBOOK.md](DEMO_AND_CONFIG_PLAYBOOK.md). For recipe commissioning, shadow backtests, Batch AI, and `SF-M67` sign-off, see [RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md).
 
 ## Docker laptop demo (`docker-compose.dev.yml`)
 
-Prerequisites: Docker Desktop, one-time TLS assets from `.\scripts\Generate-DevTls.ps1`, [Prosys OPC UA Simulation Server](https://prosysopc.com/products/opc-ua-simulation-server/) on the Windows host (security **None + Anonymous**).
+Prerequisites: Docker Desktop, one-time TLS assets from `.\scripts\Generate-DevTls.ps1` (or `scripts/generate-dev-tls.sh`), [Prosys OPC UA Simulation Server](https://prosysopc.com/products/opc-ua-simulation-server/) on the host (security **None + Anonymous**).
 
 ```powershell
 docker compose -f docker-compose.dev.yml up -d --build
 ```
+
+To run every automated suite and then build this stack, use `./scripts/dev.sh` from the repo root. See [README.md](README.md) § Container deploy for the suite order and `--tests-only` / `--deploy-only`. The script generates dev TLS only when the certs or Mosquitto password file are missing.
 
 ### URLs
 
 | What | URL |
 |------|-----|
 | **Console (via Caddy)** | **https://localhost** or **https://sf.local** after `Generate-DevTls.ps1` (port 80 redirects to HTTPS) |
-| **Field round (phone)** | **https://sf.local/round** (trust dev CA on device; see LOGBOOK_ROUND_PLAYBOOK.md) |
 | **Default demo scope** | https://localhost/?siteId=INDORE&lineId=LINE-01 |
 | **Edge diagnostics** (host only) | http://127.0.0.1:8081/ |
 
@@ -34,7 +35,9 @@ Dev compose seeds a bootstrap admin ([`docker-compose.dev.yml`](docker-compose.d
 | Actor ID | `admin@factory.local` |
 | Password | `admin-dev` |
 
-That role can use Registry, governed writes, Onboarding, and Audit. Unauthenticated navigation goes to `/login`.
+That role can use Registry, governed writes, Onboarding, Audit, and area reports. Unauthenticated navigation goes to `/login`.
+
+Console sign-in is **WebAuthn or face** on the workstation (`/login`). The bootstrap admin may use password until biometrics are enrolled; after enrollment, password login is disabled for that actor (bootstrap recovery rules still apply). Admins enroll and revoke console credentials on **Access** (`/access`).
 
 ### Live telemetry
 
@@ -56,10 +59,26 @@ Valve bounds **0–100**; setpoint **15–90**. `REACTOR_TEMP_C` is read-only.
 
 | Path | Use |
 |------|-----|
-| `/` | Live telemetry, quality badges, **Write** on writable tags |
-| `/audit` | Command audit (validation reject, dispatch, ACK, edge failures) |
+| `/` | Live telemetry, quality badges, **Write** on writable tags, row click → history **trend** sheet |
+| `/hmi` | Published SCADA screens (live tag binding + widget clicks) |
+| `/hmi/studio` | HMI screen editor (draft, publish; `HMI_WRITE` / `HMI_PUBLISH`) |
+| `/audit` | **Command audit only** — governed writes (validation reject, dispatch, ACK, edge failures). Not area reports or biometric credential history. |
+| `/reports` | Area report preview and download (registered telemetry; site/line scoped) |
+| `/reports/formats` | Report branding, format wizard, publish (`REPORT_ADMIN`) |
+| `/access` | Console biometric enrollment and credential lifecycle (admin) |
 | `/registry` | Sites, lines, tags, lifecycle (admin) |
 | `/onboarding` | OPC probe / commissioning (enabled in dev compose) |
+
+### HMI runtime widget clicks
+
+In **HMI Studio**, each widget’s **Click** action applies on **`/hmi`** only (not while editing the canvas):
+
+| Click action | Runtime behavior |
+|--------------|------------------|
+| `NONE` | Display only |
+| `NAVIGATE_SCREEN` | Switch to another screen on the same site/line (`?screen=…`) |
+| `OPEN_WRITE_MODAL` | Governed write dialog for the chosen tag (same flow as Live **Write**) |
+| `OPEN_TAG_TREND` | Opens the **telemetry history trend** side sheet for that tag (chart, buckets, KPIs — same UI as opening a row on Live) |
 
 ### Try a governed write
 

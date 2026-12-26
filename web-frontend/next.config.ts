@@ -49,8 +49,8 @@ const nextConfig: NextConfig = {
         destination: `${backendOrigin}/api/commands`,
       },
       {
-        source: "/api/logbook/:path*",
-        destination: `${backendOrigin}/api/logbook/:path*`,
+        source: "/api/report/:path*",
+        destination: `${backendOrigin}/api/report/:path*`,
       },
       {
         source: "/api/recipes",
@@ -61,16 +61,12 @@ const nextConfig: NextConfig = {
         destination: `${backendOrigin}/api/recipes/:path*`,
       },
       {
-        source: "/api/batches",
-        destination: `${backendOrigin}/api/batches`,
+        source: "/api/hmi/:path*",
+        destination: `${backendOrigin}/api/hmi/:path*`,
       },
       {
-        source: "/api/batches/:path*",
-        destination: `${backendOrigin}/api/batches/:path*`,
-      },
-      {
-        source: "/api/batch-ai/:path*",
-        destination: `${backendOrigin}/api/batch-ai/:path*`,
+        source: "/api/shift-reports/:path*",
+        destination: `${backendOrigin}/api/shift-reports/:path*`,
       },
     ];
   },

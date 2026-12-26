@@ -62,26 +62,21 @@ public final class AccessPolicy {
         if (action == AccessAction.EDGE_CONFIG_READ) {
             return new Allow(ActorContext.anonymous());
         }
-        if (isLogbookAction(action)) {
+        if (isHumanConsoleAction(action)) {
             return new Deny(HttpStatus.FORBIDDEN, AccessErrorCode.FORBIDDEN, FORBIDDEN_MESSAGE);
         }
         return new Deny(HttpStatus.FORBIDDEN, AccessErrorCode.FORBIDDEN, FORBIDDEN_MESSAGE);
     }
 
-    private static boolean isLogbookAction(AccessAction action) {
-        return action == AccessAction.LOGBOOK_READ
-                || action == AccessAction.LOGBOOK_WRITE
-                || action == AccessAction.LOGBOOK_ADMIN
-                || action == AccessAction.LOGBOOK_CORRECTION_REQUEST
-                || action == AccessAction.LOGBOOK_CORRECTION_APPROVE
-                || action == AccessAction.RECIPE_READ
+    private static boolean isHumanConsoleAction(AccessAction action) {
+        return action == AccessAction.RECIPE_READ
                 || action == AccessAction.RECIPE_WRITE
                 || action == AccessAction.RECIPE_APPROVE
-                || action == AccessAction.BATCH_OPERATE
-                || action == AccessAction.AUTOMATION_POLICY_WRITE
-                || action == AccessAction.BATCH_AI_READ
-                || action == AccessAction.BATCH_AI_OPERATE
-                || action == AccessAction.BATCH_AI_ADMIN;
+                || action == AccessAction.HMI_READ
+                || action == AccessAction.HMI_WRITE
+                || action == AccessAction.HMI_PUBLISH
+                || action == AccessAction.REPORT_READ
+                || action == AccessAction.REPORT_ADMIN;
     }
 
     private static Decision evaluateActor(AccessAction action, ActorContext actor) {
@@ -93,22 +88,21 @@ public final class AccessPolicy {
                     case REGISTRY_WRITE, ACTOR_ADMIN, ONBOARDING_PROBE, TELEMETRY_INGEST ->
                             role == ActorRole.ONBOARDING_ADMIN;
                     case COMMAND_WRITE -> role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
+                    case CRITICAL_WRITE_APPROVE ->
+                            role == ActorRole.SUPERVISOR || role == ActorRole.ONBOARDING_ADMIN;
                     case EDGE_CONFIG_READ -> false;
-                    case LOGBOOK_READ -> role != null;
-                    case LOGBOOK_WRITE, LOGBOOK_CORRECTION_REQUEST ->
-                            role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
-                    case LOGBOOK_ADMIN, LOGBOOK_CORRECTION_APPROVE ->
-                            role == ActorRole.ONBOARDING_ADMIN;
                     case RECIPE_READ -> role != null;
-                    case RECIPE_WRITE, AUTOMATION_POLICY_WRITE ->
+                    case RECIPE_WRITE ->
                             role == ActorRole.SUPERVISOR || role == ActorRole.ONBOARDING_ADMIN;
                     case RECIPE_APPROVE -> role == ActorRole.ONBOARDING_ADMIN;
-                    case BATCH_OPERATE ->
-                            role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
-                    case BATCH_AI_READ -> role != null;
-                    case BATCH_AI_OPERATE ->
-                            role == ActorRole.OPERATOR || role == ActorRole.SUPERVISOR;
-                    case BATCH_AI_ADMIN -> role == ActorRole.ONBOARDING_ADMIN;
+                    case HMI_READ -> role != null;
+                    case HMI_WRITE ->
+                            role == ActorRole.SUPERVISOR || role == ActorRole.ONBOARDING_ADMIN;
+                    case HMI_PUBLISH -> role == ActorRole.ONBOARDING_ADMIN;
+                    case REPORT_READ -> role != null;
+                    case REPORT_ADMIN -> role == ActorRole.ONBOARDING_ADMIN;
+                    case SHIFT_REPORT_READ -> role != null;
+                    case SHIFT_REPORT_ADMIN -> role == ActorRole.ONBOARDING_ADMIN;
                 };
         if (allowed) {
             return new Allow(actor);

@@ -13,25 +13,35 @@ describe("SF-UX-NAV isConsoleNavActive", () => {
     expect(isConsoleNavActive("/onboarding", "/registry")).toBe(false);
   });
 
-  it("links Round logbook to monitor path", () => {
-    const item = CONSOLE_NAV_GROUPS.find((g) => g.id === "operations")?.items.find(
-      (entry) => entry.label === "Round logbook",
+  it("highlights area reports and nested format wizard", () => {
+    const item = CONSOLE_NAV_GROUPS.find((g) => g.id === "configuration")?.items.find(
+      (entry) => entry.label === "Area reports",
     );
-    expect(item?.href).toBe("/logbook/monitor");
-    expect(item?.disabled).toBeFalsy();
+    expect(item?.href).toBe("/reports");
+    expect(isConsoleNavActive("/reports", "/reports")).toBe(true);
+    expect(isConsoleNavActive("/reports/formats", "/reports")).toBe(true);
+    expect(isConsoleNavActive("/audit", "/reports")).toBe(false);
   });
 
-  it("highlights logbook sub-routes from monitor nav item", () => {
-    expect(isConsoleNavActive("/logbook/catalog", "/logbook/monitor")).toBe(true);
-    expect(isConsoleNavActive("/round", "/logbook/monitor")).toBe(false);
-  });
-
-  it("SF-M66 includes Batches and Recipes nav entries", () => {
-    const operations = CONSOLE_NAV_GROUPS.find((g) => g.id === "operations")?.items ?? [];
+  it("SF-M42 includes Access nav for onboarding admin only", () => {
     const config = CONSOLE_NAV_GROUPS.find((g) => g.id === "configuration")?.items ?? [];
-    expect(operations.some((e) => e.href === "/batches" && e.label === "Batches")).toBe(true);
+    const access = config.find((e) => e.href === "/access");
+    expect(access?.label).toBe("Access");
+    expect(access?.adminOnly).toBe(true);
+    expect(isConsoleNavActive("/access", "/access")).toBe(true);
+  });
+
+  it("SF-SR includes Shift reports in Operations without adminOnly", () => {
+    const operations = CONSOLE_NAV_GROUPS.find((g) => g.id === "operations")?.items ?? [];
+    const item = operations.find((e) => e.href === "/shift-reports");
+    expect(item?.label).toBe("Shift reports");
+    expect(item?.adminOnly).toBeFalsy();
+    expect(isConsoleNavActive("/shift-reports/runs", "/shift-reports")).toBe(true);
+  });
+
+  it("SF-M6R includes Recipes in configuration", () => {
+    const config = CONSOLE_NAV_GROUPS.find((g) => g.id === "configuration")?.items ?? [];
     expect(config.some((e) => e.href === "/recipes" && e.label === "Recipes")).toBe(true);
-    expect(isConsoleNavActive("/batches", "/batches")).toBe(true);
     expect(isConsoleNavActive("/recipes", "/recipes")).toBe(true);
   });
 });

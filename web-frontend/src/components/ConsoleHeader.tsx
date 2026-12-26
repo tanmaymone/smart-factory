@@ -7,6 +7,7 @@ import type { SiteInfo } from "@/lib/sites";
 import type { ConnectionStatus } from "@/lib/types";
 import { useAuth } from "@/components/AuthProvider";
 import { useConsoleStreamStatus } from "@/components/TelemetryStreamProvider";
+import { HelpModeToggle } from "@/components/help/HelpModeToggle";
 
 function ConsoleHeaderBar({
   catalog,
@@ -30,23 +31,21 @@ function ConsoleHeaderBar({
   const { state: authState, signOut } = useAuth();
 
   return (
-    <header className="h-12 shrink-0 rounded-lg border border-border bg-panel px-4">
-      <div className="flex h-full min-w-0 items-center justify-end gap-3 overflow-x-auto overflow-y-hidden">
-        <div className="flex shrink-0 items-center gap-3">
-          {disableScope ? (
-            <div
-              aria-hidden
-              className="h-9 w-[17rem] shrink-0 rounded-lg border border-border/60 bg-card/40"
-            />
-          ) : (
-            <SiteLineSwitcher
-              catalog={catalog}
-              siteId={siteId}
-              lineId={lineId}
-              onSiteChange={onSiteChange}
-              onLineChange={onLineChange}
-            />
-          )}
+    <header className="min-h-12 shrink-0 rounded-lg border border-border bg-panel px-4 py-2 sm:flex sm:h-12 sm:items-center sm:py-0">
+      <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {disableScope ? (
+          <div aria-hidden className="h-8 w-48 shrink-0 rounded-lg border border-border/60 bg-card/40" />
+        ) : (
+          <SiteLineSwitcher
+            catalog={catalog}
+            siteId={siteId}
+            lineId={lineId}
+            onSiteChange={onSiteChange}
+            onLineChange={onLineChange}
+          />
+        )}
+        <div className="flex flex-wrap items-center gap-3 sm:ml-auto sm:shrink-0">
+          <HelpModeToggle />
           {showStream ? <ConnectionHealth status={streamStatus} /> : null}
           {authState.status === "authenticated" ? (
             <UserAccountMenu

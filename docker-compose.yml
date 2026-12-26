@@ -1,6 +1,6 @@
 services:
   timescaledb:
-    image: timescale/timescaledb:latest-pg16
+    image: timescale/timescaledb:2.32.3-pg16
     container_name: smart-factory-timescaledb
     env_file:
       - .env

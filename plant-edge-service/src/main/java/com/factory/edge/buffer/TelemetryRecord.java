@@ -2,6 +2,7 @@ package com.factory.edge.buffer;
 
 import com.factory.edge.opcua.TagReading;
 import java.time.Instant;
+import org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.UNumber;
 
 /**
  * One filtered telemetry reading destined for the outbound queue / MQTT link (M2.3).
@@ -29,18 +30,40 @@ public record TelemetryRecord(
     public static final String TYPE_OTHER = "OTHER";
 
     public static TelemetryRecord from(TagReading reading) {
+        Object value = normalizeOpcScalar(reading.value());
         return new TelemetryRecord(
                 reading.siteId(),
                 reading.lineId(),
                 reading.tagCode(),
                 reading.nodeId(),
-                reading.value(),
-                typeOf(reading.value()),
+                value,
+                typeOf(value),
                 reading.quality(),
                 reading.statusName(),
                 reading.sourceTimestamp(),
                 reading.serverTimestamp(),
                 reading.nodeWritable());
+    }
+
+    /** Milo unsigned scalars and non-finite floats must not become MQTT STRING payloads. */
+    static Object normalizeOpcScalar(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof UNumber unsigned) {
+            long v = unsigned.longValue();
+            if (v >= Integer.MIN_VALUE && v <= Integer.MAX_VALUE) {
+                return (int) v;
+            }
+            return v;
+        }
+        if (raw instanceof Float f && (!Float.isFinite(f))) {
+            return null;
+        }
+        if (raw instanceof Double d && (!Double.isFinite(d))) {
+            return null;
+        }
+        return raw;
     }
 
     public static String typeOf(Object value) {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { RegistryTagFormFields } from "@/components/registry/RegistryTagFormFields";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,6 +18,7 @@ import {
   normalizeRegistryRequest,
   tagMappingToRequest,
 } from "@/lib/registryForm";
+import { registryCreateScopeLine, type ResolvedEntityLabels } from "@/lib/entityLabels";
 import type {
   RegistryErrorResponse,
   TagMapping,
@@ -28,16 +30,20 @@ export function RegistryTagForm({
   mode,
   siteId,
   lineId,
+  entityLabels,
   initial,
   submitting,
   error,
   onOpenChange,
   onSubmit,
+  testedEndpointUrl,
 }: {
   open: boolean;
   mode: "create" | "edit";
   siteId: string;
   lineId: string;
+  testedEndpointUrl?: string;
+  entityLabels: ResolvedEntityLabels;
   initial: TagMapping | null;
   submitting: boolean;
   error: RegistryErrorResponse | null;
@@ -45,7 +51,7 @@ export function RegistryTagForm({
   onSubmit: (body: TagMappingRequest) => void;
 }) {
   const [form, setForm] = useState<TagMappingRequest>(() =>
-    emptyRegistryForm(siteId, lineId),
+    emptyRegistryForm(siteId, lineId, testedEndpointUrl),
   );
   const [clientIssues, setClientIssues] = useState<
     { field: string; message: string }[]
@@ -56,8 +62,10 @@ export function RegistryTagForm({
       return;
     }
     setClientIssues([]);
-    setForm(initial ? tagMappingToRequest(initial) : emptyRegistryForm(siteId, lineId));
-  }, [open, initial, siteId, lineId]);
+    setForm(
+      initial ? tagMappingToRequest(initial) : emptyRegistryForm(siteId, lineId, testedEndpointUrl),
+    );
+  }, [open, initial, siteId, lineId, testedEndpointUrl]);
 
   const patch = <K extends keyof TagMappingRequest>(
     key: K,
@@ -85,9 +93,15 @@ export function RegistryTagForm({
           <DialogDescription>
             {mode === "edit"
               ? "siteId and lineId are immutable on update."
-              : "Register a new TagMapping for this site and line."}
+              : "Register a new tag mapping for the scope selected in the header above."}
           </DialogDescription>
         </DialogHeader>
+
+        {mode === "create" ? (
+          <p className="rounded-md border border-border bg-background/60 px-3 py-2 font-mono text-sm text-secondary-foreground">
+            {registryCreateScopeLine(entityLabels, siteId, lineId)}
+          </p>
+        ) : null}
 
         <RegistryTagFormFields
           form={form}
@@ -118,9 +132,11 @@ export function RegistryTagForm({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? "Saving…" : mode === "create" ? "Create" : "Save"}
-          </Button>
+          <CommandButtonWithInfo termId="registry.save-tag">
+            <Button onClick={handleSubmit} disabled={submitting}>
+              {submitting ? "Saving…" : mode === "create" ? "Create" : "Save"}
+            </Button>
+          </CommandButtonWithInfo>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -1,74 +1,30 @@
 package com.factory.central.command;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "command_audit_logs")
 public class CommandAuditLog {
 
-    @Id
-    @Column(name = "command_id", nullable = false)
     private UUID commandId;
-
-    @Column(name = "site_id", nullable = false, length = 64)
     private String siteId;
-
-    @Column(name = "line_id", nullable = false, length = 64)
     private String lineId;
-
-    @Column(name = "tag_code", nullable = false, length = 128)
     private String tagCode;
-
-    @Column(name = "requested_value", nullable = false, length = 255)
     private String requestedValue;
-
-    @Column(name = "previous_value", length = 255)
     private String previousValue;
-
-    @Column(name = "requested_by", nullable = false, length = 255)
     private String requestedBy;
-
-    @Column(name = "reason", nullable = false, columnDefinition = "TEXT")
     private String reason;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 32)
     private CommandStatus status;
-
-    @Column(name = "rejection_reason", columnDefinition = "TEXT")
     private String rejectionReason;
-
-    @Column(name = "applied_value", length = 255)
     private String appliedValue;
-
-    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
-
-    @Column(name = "acked_at")
     private Instant ackedAt;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "origin_type", nullable = false, length = 32)
     private CommandOriginType originType = CommandOriginType.OPERATOR;
-
-    @Column(name = "batch_run_id")
     private UUID batchRunId;
-
-    @Column(name = "recipe_rule_id")
     private UUID recipeRuleId;
-
-    @Column(name = "proposal_id")
     private UUID proposalId;
-
-    @Column(name = "ai_suggestion_id")
     private UUID aiSuggestionId;
+    private UUID recipeId;
+    private UUID recipeVersionId;
 
     protected CommandAuditLog() {}
 
@@ -117,6 +73,8 @@ public class CommandAuditLog {
         this.recipeRuleId = p.recipeRuleId();
         this.proposalId = p.proposalId();
         this.aiSuggestionId = p.aiSuggestionId();
+        this.recipeId = p.recipeId();
+        this.recipeVersionId = p.recipeVersionId();
     }
 
     public UUID getCommandId() {
@@ -189,5 +147,18 @@ public class CommandAuditLog {
 
     public UUID getAiSuggestionId() {
         return aiSuggestionId;
+    }
+
+    public UUID getRecipeId() {
+        return recipeId;
+    }
+
+    public UUID getRecipeVersionId() {
+        return recipeVersionId;
+    }
+
+    void attachTerminalFields(String appliedValue, Instant ackedAt) {
+        this.appliedValue = appliedValue;
+        this.ackedAt = ackedAt;
     }
 }

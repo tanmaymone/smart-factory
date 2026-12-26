@@ -22,6 +22,26 @@ public record TagReading(
 
     public static final String EVENT_READ = "READ";
     public static final String EVENT_CHANGE = "CHANGE";
+    /** Post-command readback folded into the same telemetry path as subscription samples. */
+    public static final String EVENT_COMMAND = "COMMAND";
+
+    /** Synthetic reading after a governed OPC UA write + GOOD readback. */
+    public static TagReading fromCommandReadback(
+            OpcUaProperties.TagConfig tag, Object value, Instant at, Boolean nodeWritable) {
+        Instant ts = at == null ? Instant.now() : at;
+        return new TagReading(
+                EVENT_COMMAND,
+                tag.getSiteId(),
+                tag.getLineId(),
+                tag.getTagCode(),
+                tag.getNodeId(),
+                value,
+                "GOOD",
+                ts,
+                ts,
+                null,
+                nodeWritable);
+    }
 
     public static TagReading from(
             String event, OpcUaProperties.TagConfig tag, DataValue dataValue) {

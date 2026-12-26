@@ -1,3 +1,9 @@
+import {
+  resolveEntityLabels,
+  scopeMustBeActiveForCommands,
+  tagNotOnScopeMessage,
+  type ResolvedEntityLabels,
+} from "@/lib/entityLabels";
 import { isRegistryLive } from "@/lib/registryLiveness";
 import { mergeRows } from "@/lib/telemetryState";
 import type { LatestTagState, RegistryLifecycle, TagMapping, TelemetryRow } from "@/lib/types";
@@ -40,12 +46,15 @@ export function resolveWriteHandoffRow(input: {
   return { row: rows[0] ?? null, blockReason: null };
 }
 
-export function writeHandoffBlockMessage(reason: WriteHandoffBlockReason): string {
+export function writeHandoffBlockMessage(
+  reason: WriteHandoffBlockReason,
+  labels: ResolvedEntityLabels = resolveEntityLabels(null),
+): string {
   switch (reason) {
     case "SCOPE_NOT_ACTIVE":
-      return "Site and line must be ACTIVE before applying commands.";
+      return scopeMustBeActiveForCommands(labels);
     case "TAG_NOT_FOUND":
-      return "Tag is not registered on this line.";
+      return tagNotOnScopeMessage(labels);
     case "TAG_NOT_ACTIVE":
       return "Tag lifecycle must be ACTIVE.";
     case "TAG_NOT_WRITABLE":

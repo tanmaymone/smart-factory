@@ -3,7 +3,6 @@ import type {
   RecipeFieldErrorDetail,
   RuleAction,
   RuleCondition,
-  RuleExecutionMode,
   SignalMetric,
 } from "@/lib/recipeTypes";
 
@@ -26,6 +25,17 @@ export function createGroupCondition(type: "ALL" | "ANY"): RuleCondition {
   return { type, conditions: [createPredicateCondition()] };
 }
 
+/** Wrap legacy root PREDICATE nodes so the group editor can add/remove siblings. */
+export function normalizeConditionForEdit(
+  condition: RuleCondition | null | undefined,
+): RuleCondition {
+  if (condition == null) return createGroupCondition("ALL");
+  if (isPredicateCondition(condition)) {
+    return { type: "ALL", conditions: [condition] };
+  }
+  return condition;
+}
+
 export function createPredicateCondition(): RuleCondition {
   return {
     type: "PREDICATE",
@@ -37,6 +47,10 @@ export function createPredicateCondition(): RuleCondition {
     high: null,
     minR2: null,
   };
+}
+
+export function createDefaultAction(): RuleAction {
+  return { targetTagCode: "", targetValue: 0, maxDeltaPerCommand: null };
 }
 
 function fieldError(field: string, message: string): RecipeFieldErrorDetail {
@@ -81,8 +95,8 @@ function validateNode(
     errors.push(fieldError(path, "unknown condition node type"));
     return;
   }
-  if (!node.tagCode?.trim() && node.metric !== "PHASE_ELAPSED_SEC") {
-    errors.push(fieldError(`${path}.tagCode`, "required unless metric is PHASE_ELAPSED_SEC"));
+  if (!node.tagCode?.trim()) {
+    errors.push(fieldError(`${path}.tagCode`, "required"));
   }
   const rangeOps: ComparisonOperator[] = ["BETWEEN", "OUTSIDE"];
   if (rangeOps.includes(node.operator)) {
@@ -101,56 +115,33 @@ function validateNode(
   }
 }
 
-export function validateAutoCommandLimits(
-  mode: RuleExecutionMode,
-  maxDeltaPerCommand: number | null,
-  maxAutoCommandsPerHour: number | null,
-  maxAutoCommandsPerBatch: number | null,
+export function validateDwellCooldown(
+  dwellSeconds: number,
+  cooldownSeconds: number,
 ): RecipeFieldErrorDetail[] {
-  if (mode !== "AUTO_COMMAND") {
-    return [];
-  }
   const errors: RecipeFieldErrorDetail[] = [];
-  if (maxDeltaPerCommand == null || maxDeltaPerCommand <= 0) {
-    errors.push(fieldError("maxDeltaPerCommand", "required positive for AUTO_COMMAND"));
+  if (!Number.isFinite(dwellSeconds) || dwellSeconds < 0) {
+    errors.push(fieldError("dwellSeconds", "must be >= 0"));
   }
-  if (maxAutoCommandsPerHour == null || maxAutoCommandsPerHour < 1) {
-    errors.push(fieldError("maxAutoCommandsPerHour", "required >= 1 for AUTO_COMMAND"));
-  }
-  if (maxAutoCommandsPerBatch == null || maxAutoCommandsPerBatch < 1) {
-    errors.push(fieldError("maxAutoCommandsPerBatch", "required >= 1 for AUTO_COMMAND"));
+  if (!Number.isFinite(cooldownSeconds) || cooldownSeconds < 0) {
+    errors.push(fieldError("cooldownSeconds", "must be >= 0"));
   }
   return errors;
 }
 
-export function validateRuleAction(
-  mode: RuleExecutionMode,
-  action: RuleAction,
-): RecipeFieldErrorDetail[] {
+export function validateRuleAction(action: RuleAction): RecipeFieldErrorDetail[] {
   const errors: RecipeFieldErrorDetail[] = [];
-  if (mode === "SHADOW" || mode === "ALERT") {
-    if (action.targetTagCode) {
-      errors.push(fieldError("action.targetTagCode", `must be empty for ${mode}`));
-    }
+  if (!action.targetTagCode?.trim()) {
+    errors.push(fieldError("action.targetTagCode", "required"));
   }
-  if (mode === "ALERT") {
-    if (!action.alertMessage?.trim()) {
-      errors.push(fieldError("action.alertMessage", "required for ALERT"));
-    }
+  if (action.targetValue == null || !Number.isFinite(action.targetValue)) {
+    errors.push(fieldError("action.targetValue", "required finite number"));
   }
-  if (mode === "PROPOSE_COMMAND" || mode === "AUTO_COMMAND") {
-    if (!action.targetTagCode?.trim()) {
-      errors.push(fieldError("action.targetTagCode", "required"));
-    }
-    if (!action.calculationMode) {
-      errors.push(fieldError("action.calculationMode", "required"));
-    }
-    if (action.value == null || !Number.isFinite(action.value)) {
-      errors.push(fieldError("action.value", "required finite number"));
-    }
-    if (!action.reasonTemplate?.trim()) {
-      errors.push(fieldError("action.reasonTemplate", "required"));
-    }
+  if (
+    action.maxDeltaPerCommand != null &&
+    (!Number.isFinite(action.maxDeltaPerCommand) || action.maxDeltaPerCommand <= 0)
+  ) {
+    errors.push(fieldError("action.maxDeltaPerCommand", "must be positive when set"));
   }
   return errors;
 }
@@ -159,15 +150,13 @@ const METRIC_LABEL: Record<SignalMetric, string> = {
   VALUE: "value",
   D1: "d1",
   D2: "d2",
-  PHASE_ELAPSED_SEC: "phase elapsed",
-  DELTA_FROM_SETPOINT: "delta from SP",
 };
 
 export function summarizePredicate(
   node: Extract<RuleCondition, { type: "PREDICATE" }>,
 ): string {
   const metric = METRIC_LABEL[node.metric];
-  const tag = node.tagCode?.trim() || "phase";
+  const tag = node.tagCode?.trim() || "?";
   const op = node.operator;
   if (op === "BETWEEN" || op === "OUTSIDE") {
     return `${tag} ${metric} ${op} [${node.low}, ${node.high}]`;

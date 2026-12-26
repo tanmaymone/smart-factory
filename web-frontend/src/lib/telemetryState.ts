@@ -177,6 +177,7 @@ function toRow(
     deadband: tag != null ? tag.deadband : null,
     registered: tag != null,
     writable: tag?.writable ?? false,
+    critical: tag?.critical ?? false,
     dataType: tag?.dataType ?? null,
     minValue: tag?.minValue ?? null,
     maxValue: tag?.maxValue ?? null,

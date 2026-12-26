@@ -1,39 +1,24 @@
 package com.factory.central.access;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "edge_site_credentials")
 public class EdgeSiteCredentialEntity {
 
-    @Id
-    @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "site_id", nullable = false, length = 64)
     private String siteId;
 
-    @Column(name = "label", nullable = false, length = 128)
     private String label;
 
-    @Column(name = "token_prefix", nullable = false, length = 16)
     private String tokenPrefix;
 
-    @Column(name = "token_hash", nullable = false, length = 64, unique = true)
     private String tokenHash;
 
-    @Column(name = "created_by", nullable = false, length = 255)
     private String createdBy;
 
-    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "revoked_at")
     private Instant revokedAt;
 
     protected EdgeSiteCredentialEntity() {}
@@ -53,6 +38,21 @@ public class EdgeSiteCredentialEntity {
         this.tokenHash = tokenHash;
         this.createdBy = createdBy;
         this.createdAt = createdAt;
+    }
+
+    public static EdgeSiteCredentialEntity loaded(
+            UUID id,
+            String siteId,
+            String label,
+            String tokenPrefix,
+            String tokenHash,
+            String createdBy,
+            Instant createdAt,
+            Instant revokedAt) {
+        EdgeSiteCredentialEntity entity =
+                new EdgeSiteCredentialEntity(id, siteId, label, tokenPrefix, tokenHash, createdBy, createdAt);
+        entity.revokedAt = revokedAt;
+        return entity;
     }
 
     public UUID getId() {

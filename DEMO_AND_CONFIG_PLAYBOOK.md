@@ -6,7 +6,7 @@ Practical dry-run checklist and configuration guide for the Smart Factory stack:
 
 For **empty-DB plant onboarding**, downloadable tag templates, and the five-domain pre-cutover checklist, use [PLANT_ONBOARDING_PLAYBOOK.md](PLANT_ONBOARDING_PLAYBOOK.md).
 
-For the **digital logbook round** (field WebAuthn, catalog/QR, corrections, export), use [LOGBOOK_ROUND_PLAYBOOK.md](LOGBOOK_ROUND_PLAYBOOK.md).
+For **area reports** (registered telemetry preview/download and format wizard), use the console routes `/reports` and `/reports/formats` — see [USING_THE_APP.md](USING_THE_APP.md).
 
 For **recipe rules, shadow backtest, Batch AI env, Prometheus M6.7 metrics, and sign-off commands**, use [RECIPE_AND_BATCH_AI_PLAYBOOK.md](RECIPE_AND_BATCH_AI_PLAYBOOK.md).
 
@@ -135,6 +135,8 @@ docker compose -f docker-compose.edge.yml up -d --build
 ```
 
 **Dev compose UI:** `https://localhost/?siteId=INDORE&lineId=LINE-01` (Caddy TLS; run `.\scripts\Generate-DevTls.ps1` once). Login defaults: `admin@factory.local` / `admin-dev` — see [USING_THE_APP.md](USING_THE_APP.md). Edge diagnostics: `http://127.0.0.1:8081/`. A container cannot use `localhost` for Prosys; use `host.docker.internal` or set `OPC_UA_ENDPOINT`.
+
+Tests plus this laptop build: `./scripts/dev.sh` ([README.md](README.md) § Container deploy). `--tests-only` skips compose; `--deploy-only` skips the suites. TLS and the Mosquitto password file are generated only when missing.
 
 ### 1.2 Sites, lines, and the shared-node warning
 

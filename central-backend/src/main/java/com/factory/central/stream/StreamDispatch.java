@@ -52,14 +52,16 @@ final class StreamDispatch {
                 LatestTagState alarm = subscription.takePendingAlarm();
                 CommandUpdateEvent command = subscription.takePendingCommand();
                 EdgeHealthView edge = subscription.takePendingEdge();
-                BatchStreamEvent batchEvent = subscription.takeNextBatchEvent();
+                RecipeStreamEvent recipeEvent = subscription.takeNextRecipeEvent();
+                CriticalWriteUpdateEvent criticalWriteEvent = subscription.takeNextCriticalWriteEvent();
                 if (!snapshot
                         && !heartbeat
                         && tag == null
                         && alarm == null
                         && command == null
                         && edge == null
-                        && batchEvent == null) {
+                        && recipeEvent == null
+                        && criticalWriteEvent == null) {
                     break;
                 }
                 if (snapshot) {
@@ -80,8 +82,12 @@ final class StreamDispatch {
                 if (command != null) {
                     session.sendEvent(nextId(), TelemetryStreamHub.EVENT_COMMAND, command);
                 }
-                if (batchEvent != null) {
-                    session.sendEvent(nextId(), TelemetryStreamHub.EVENT_BATCH, batchEvent);
+                if (recipeEvent != null) {
+                    session.sendEvent(nextId(), TelemetryStreamHub.EVENT_RECIPE, recipeEvent);
+                }
+                if (criticalWriteEvent != null) {
+                    session.sendEvent(
+                            nextId(), TelemetryStreamHub.EVENT_CRITICAL_WRITE, criticalWriteEvent);
                 }
             }
         } catch (IOException | RuntimeException ex) {

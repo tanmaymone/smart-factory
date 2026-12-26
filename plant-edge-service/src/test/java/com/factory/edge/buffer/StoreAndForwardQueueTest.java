@@ -5,6 +5,11 @@ import static org.awaitility.Awaitility.await;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,7 +34,45 @@ class StoreAndForwardQueueTest {
     Path tempDir;
 
     @Test
-    @Tag("SF-M36")
+    void openAppliesBusyTimeoutThenWalThenSynchronousFull() throws SQLException {
+        Path db = tempDir.resolve("pragma.db");
+        try (Connection c = SqliteConnections.open(db);
+                Statement s = c.createStatement()) {
+            try (ResultSet rs = s.executeQuery("PRAGMA busy_timeout")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(5000);
+            }
+            try (ResultSet rs = s.executeQuery("PRAGMA journal_mode")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString(1)).isEqualToIgnoringCase("wal");
+            }
+            try (ResultSet rs = s.executeQuery("PRAGMA synchronous")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt(1)).isEqualTo(2);
+            }
+        }
+    }
+
+    @Test
+    void reopenReappliesPragmas() throws SQLException {
+        Path db = tempDir.resolve("reopen.db");
+        ControllableLink link = new ControllableLink();
+        try (StoreAndForwardQueue first =
+                        new StoreAndForwardQueue(link, db, 5, new ObjectMapper());
+                StoreAndForwardQueue second =
+                        new StoreAndForwardQueue(link, db, 5, new ObjectMapper())) {
+            assertThat(first.depth()).isZero();
+            assertThat(second.depth()).isZero();
+        }
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db);
+                Statement s = c.createStatement();
+                ResultSet rs = s.executeQuery("PRAGMA synchronous")) {
+            assertThat(rs.next()).isTrue();
+            assertThat(rs.getInt(1)).isEqualTo(2);
+        }
+    }
+
+    @Test
     void isolatedBufferFilesEnqueueIndependently() {
         ControllableLink linkA = new ControllableLink();
         ControllableLink linkB = new ControllableLink();

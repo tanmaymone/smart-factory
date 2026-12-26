@@ -3,14 +3,18 @@ import type { TagMapping, TagMappingRequest } from "@/lib/types";
 export function emptyRegistryForm(
   siteId: string,
   lineId: string,
+  testedEndpointUrl?: string,
 ): TagMappingRequest {
+  const endpointUrl = testedEndpointUrl?.trim()
+    ? testedEndpointUrl.trim()
+    : "opc.tcp://localhost:53530/OPCUA/SimulationServer";
   return {
     siteId,
     lineId,
     tagCode: "",
     description: "",
     protocol: "OPC_UA",
-    endpointUrl: "opc.tcp://localhost:53530/OPCUA/SimulationServer",
+    endpointUrl,
     externalAddress: "",
     dataType: "FLOAT",
     unit: "",
@@ -23,6 +27,7 @@ export function emptyRegistryForm(
     criticalLow: null,
     criticalHigh: null,
     interlockRuleKey: null,
+    critical: false,
     lifecycle: undefined,
   };
 }
@@ -47,6 +52,7 @@ export function tagMappingToRequest(tag: TagMapping): TagMappingRequest {
     criticalLow: tag.criticalLow,
     criticalHigh: tag.criticalHigh,
     interlockRuleKey: tag.interlockRuleKey,
+    critical: tag.critical,
     lifecycle: tag.lifecycle,
   };
 }

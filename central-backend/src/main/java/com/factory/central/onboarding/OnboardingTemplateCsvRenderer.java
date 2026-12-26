@@ -7,7 +7,7 @@ import java.util.Locale;
 final class OnboardingTemplateCsvRenderer {
 
     private static final String HEADER =
-            "siteId,lineId,tagCode,description,protocol,endpointUrl,externalAddress,dataType,unit,writable,minValue,maxValue,deadband,warningLow,warningHigh,criticalLow,criticalHigh,interlockRuleKey,lifecycle";
+            "siteId,lineId,tagCode,description,protocol,endpointUrl,externalAddress,dataType,unit,writable,minValue,maxValue,deadband,warningLow,warningHigh,criticalLow,criticalHigh,interlockRuleKey,critical,lifecycle";
 
     private OnboardingTemplateCsvRenderer() {}
 
@@ -21,7 +21,7 @@ final class OnboardingTemplateCsvRenderer {
     }
 
     private static String joinRow(EquipmentTemplateDtos.EquipmentTemplateTagRow row) {
-        List<String> cells = new ArrayList<>(19);
+        List<String> cells = new ArrayList<>(20);
         cells.add(row.siteId());
         cells.add(row.lineId());
         cells.add(row.tagCode());
@@ -40,6 +40,7 @@ final class OnboardingTemplateCsvRenderer {
         cells.add(formatDouble(row.criticalLow()));
         cells.add(formatDouble(row.criticalHigh()));
         cells.add(row.interlockRuleKey() == null ? "" : row.interlockRuleKey());
+        cells.add("");
         cells.add(row.lifecycle() == null ? "DRAFT" : row.lifecycle());
         return String.join(",", cells.stream().map(OnboardingTemplateCsvRenderer::escape).toList());
     }

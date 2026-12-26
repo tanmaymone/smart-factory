@@ -85,7 +85,7 @@ All three must be true:
 
 Configure `max_delta_per_command` and rate caps. Any kill-switch off → `DOWNGRADED_TO_PROPOSAL`.
 
-After **K=3** consecutive auto failures: `AUTO_CIRCUIT_OPEN`. Re-arm only after deliberate operator review (clear failures, fix root cause, re-enable switches).
+After **K=3** consecutive auto failures: SSE `INTERVENTION_REQUIRED` + execution log (recipe **stays live**; retries continue on cooldown / default 30s). Fix root cause (writable node, bounds, interlocks); toast repeats each time the failure streak hits K again.
 
 ---
 

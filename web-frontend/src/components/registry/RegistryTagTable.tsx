@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { StatusLedBadge } from "@/components/ui/status-led-badge";
+import { CommandButtonWithInfo } from "@/components/help/CommandButtonWithInfo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -13,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ColumnHeaderWithInfo } from "@/components/help/ColumnHeaderWithInfo";
 import {
   Table,
   TableBody,
@@ -24,7 +26,8 @@ import {
 import { LifecycleBadge } from "@/components/onboarding/LifecycleBadge";
 import { RegistryAddressCell } from "@/components/registry/RegistryAddressCell";
 import { RegistryTagRowMenu } from "@/components/registry/RegistryTagRowMenu";
-import type { TagMapping } from "@/lib/types";
+import { resolveEntityLabels, scopePairEmptyMessage } from "@/lib/entityLabels";
+import type { TagDiagnostic, TagMapping } from "@/lib/types";
 
 export function RegistryTagTable({
   tags,
@@ -32,7 +35,8 @@ export function RegistryTagTable({
   onDelete,
   errorCode,
   errorMessage,
-  emptyMessage = "No tag mappings for this site and line.",
+  emptyMessage,
+  rowProbeHints,
 }: {
   tags: TagMapping[];
   onEdit?: (tag: TagMapping) => void;
@@ -40,9 +44,12 @@ export function RegistryTagTable({
   errorCode?: string | null;
   errorMessage?: string | null;
   emptyMessage?: string;
+  rowProbeHints?: Record<string, TagDiagnostic>;
 }) {
   const [pending, setPending] = useState<TagMapping | null>(null);
   const [busy, setBusy] = useState(false);
+  const resolvedEmptyMessage =
+    emptyMessage ?? scopePairEmptyMessage(resolveEntityLabels(null));
 
   const confirmDelete = async () => {
     if (!pending || busy) {
@@ -72,12 +79,24 @@ export function RegistryTagTable({
           <TableHeader>
             <TableRow>
               <TableHead>Tag</TableHead>
-              <TableHead className="w-[6.5rem]">Status</TableHead>
-              <TableHead>Protocol</TableHead>
-              <TableHead>Address</TableHead>
-              <TableHead>Bounds</TableHead>
-              <TableHead>Deadband</TableHead>
-              <TableHead>Writable</TableHead>
+              <TableHead className="w-[6.5rem]">
+                <ColumnHeaderWithInfo termId="registry.status-column">Status</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="registry.protocol">Protocol</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="registry.external-address">Address</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="registry.bounds">Bounds</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="registry.deadband">Deadband</ColumnHeaderWithInfo>
+              </TableHead>
+              <TableHead>
+                <ColumnHeaderWithInfo termId="registry.writable">Writable</ColumnHeaderWithInfo>
+              </TableHead>
               <TableHead className="w-[5.5rem]" />
             </TableRow>
           </TableHeader>
@@ -85,11 +104,13 @@ export function RegistryTagTable({
             {tags.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                  {emptyMessage}
+                  {resolvedEmptyMessage}
                 </TableCell>
               </TableRow>
             ) : (
-              tags.map((tag) => (
+              tags.map((tag) => {
+                const probeHint = rowProbeHints?.[tag.tagCode.trim()];
+                return (
                 <TableRow key={tag.id}>
                   <TableCell>
                     <div className="flex flex-col gap-0.5">
@@ -97,6 +118,17 @@ export function RegistryTagTable({
                         {tag.tagCode}
                       </span>
                       <span className="text-sm text-muted-foreground">{tag.description}</span>
+                      {tag.critical ? (
+                        <Badge variant="rose" className="w-fit">
+                          Critical
+                        </Badge>
+                      ) : null}
+                      {probeHint && probeHint.quality !== "GOOD" ? (
+                        <span className="text-xs text-amber-300">
+                          Probe {probeHint.quality}
+                          {probeHint.error ? ` · ${probeHint.error}` : ""}
+                        </span>
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell className="align-middle">
@@ -134,7 +166,8 @@ export function RegistryTagTable({
                     )}
                   </TableCell>
                 </TableRow>
-              ))
+              );
+              })
             )}
           </TableBody>
         </Table>
@@ -166,9 +199,11 @@ export function RegistryTagTable({
             >
               Cancel
             </Button>
-            <Button variant="danger" disabled={busy} onClick={() => void confirmDelete()}>
-              {busy ? "Deleting…" : "Delete"}
-            </Button>
+            <CommandButtonWithInfo termId="registry.delete-tag">
+              <Button variant="danger" disabled={busy} onClick={() => void confirmDelete()}>
+                {busy ? "Deleting…" : "Delete"}
+              </Button>
+            </CommandButtonWithInfo>
           </DialogFooter>
         </DialogContent>
       </Dialog>

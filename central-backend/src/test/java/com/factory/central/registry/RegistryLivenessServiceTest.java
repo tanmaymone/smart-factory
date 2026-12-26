@@ -57,7 +57,7 @@ class RegistryLivenessServiceTest {
     void siteDemotionEvictsNestedTagsAcrossLinesWithoutPerTagLookups() {
         Site site = new Site("NASHIK", "Nashik", "Asia/Kolkata", SiteStatus.ONLINE, RegistryLifecycle.ACTIVE);
         when(siteRepository.findById("NASHIK")).thenReturn(Optional.of(site));
-        when(siteRepository.save(any(Site.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(siteRepository.update(any(Site.class))).thenReturn(1);
         TagMapping tag1 = activeTag("LINE-01", "T1");
         TagMapping tag2 = activeTag("LINE-02", "T2");
 
@@ -85,7 +85,7 @@ class RegistryLivenessServiceTest {
         Line line02 = new Line("NASHIK", "LINE-02", "R2", RegistryLifecycle.ACTIVE);
         when(lineRepository.findById(new LineId("NASHIK", "LINE-01"))).thenReturn(Optional.of(line01));
         when(lineRepository.findById(new LineId("NASHIK", "LINE-02"))).thenReturn(Optional.of(line02));
-        when(lineRepository.save(any(Line.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(lineRepository.update(any(Line.class))).thenReturn(1);
         TagMapping tag1 = activeTag("LINE-01", "T1");
         TagMapping tag2 = activeTag("LINE-02", "T2");
         when(tagMappingRepository.findBySiteIdAndLineIdAndTagCode(eq("NASHIK"), eq("LINE-01"), eq("T1")))

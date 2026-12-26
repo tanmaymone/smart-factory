@@ -47,17 +47,21 @@ Tokens in `globals.css` `@theme`: `text-xs` 12px (hard floor), `text-compact` 13
 
 Define `.glow-green`, `.glow-amber`, `.glow-red`, `.glow-blue` in `@layer components`; use **sparingly** and **not** for nominal green states.
 
-## 2. Component Selection (shadcn/ui First, Aceternity Only When Needed)
+## 2. Component Selection & Motion Discipline (shadcn/ui First, Aceternity Scoped)
 
+- **Own the code:** Copy Aceternity primitives into `web-frontend/src/components/ui/` and strip all hardcoded colors; rebind strictly to `@theme` semantic tokens (`bg-card`, `border-border`, `cyan-400` telemetry).
 - **Use `shadcn/ui` by default** for control-room UI; style with carbon tokens above.
-- **Aceternity UI** only when motion/depth helps scannability (not on high-frequency telemetry tables).
-- **No drop shadows** on industrial panels — crisp `1px` borders instead.
+- **Aceternity UI usage (strictly scoped):** Use subtle cursor spotlights, border beams, or `layoutId` shared-element indicators **only** to draw operator attention to active fault/warning cards, AI RCA recommendations, or governed command execution dialogs—never on nominal status panels or high-frequency telemetry tables.
+- **Machined bevels over drop shadows:** No drop shadows on industrial panels. Create physical depth using crisp `1px` borders (`border-border`) and subtle inner top highlights (`shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]`) on elevated surfaces and tactile buttons.
+- **Taut, deterministic motion:** Avoid floaty or bouncy springs. Use fast, critically damped transitions (`duration: 0.12–0.18s` or Motion springs with high stiffness / zero overshoot) for tab indicators, accordions, and drawers.
+- **GPU-composited properties & reduced motion:** Animate only `transform` and `opacity` (never `height`/`width` layout reflows) and honor `useReducedMotion()`.
 
 ## 3. Tailwind v4 & CSS Layer Hygiene
 
 - Semantic colors live in `web-frontend/src/app/globals.css` (`:root` + `@theme inline`).
 - Custom utilities (`.mono`, `.scada-grid-bg`, glows) inside `@layer components`.
 
-## 4. High-Frequency Telemetry & Re-render Isolation
+## 4. Next.js Boundaries & High-Frequency Telemetry Isolation
 
-- Isolate 1s+ tick state in leaf components; avoid animating whole containers on every telemetry update.
+- **Server-first shell:** Keep App Router layouts, navigation shells, and static asset/equipment headers as React Server Components; push `"use client"` down to the smallest interactive or animated leaf component.
+- **Isolate 1s+ tick state:** Keep live OPC UA / MQTT telemetry polling and animations confined to leaf readout components; never trigger parent container re-renders or full-card motion on routine tag ticks.

@@ -13,8 +13,9 @@ import { isStep2Pass, postOnboardingProbe } from "@/lib/onboardingApi";
 import { fanOutDiagnostics, foldProbeChunks, subjectsFromRows, type ProbeRow } from "@/lib/onboardingProbe";
 import { resolveEntityLabels } from "@/lib/entityLabels";
 import { getLine, getSite, listRegistryTags, updateLine, updateSite, updateRegistryTag } from "@/lib/registryApi";
-import type { TagMapping } from "@/lib/types";
+import type { TagDiagnostic, TagMapping } from "@/lib/types";
 import type { WizardState } from "@/lib/onboardingWizardState";
+import type { ProbeSubject } from "@/lib/onboardingProbe";
 
 export type ActivateHooks = {
   state: WizardState;
@@ -26,10 +27,15 @@ export type ActivateHooks = {
   allowBad: boolean;
   refreshCatalog: () => Promise<unknown>;
   onActivated: (codes: string[]) => void;
+  registryCommission?: boolean;
 };
 
-export async function runActivation(hooks: ActivateHooks): Promise<{ ok: boolean; message: string; step?: 1 | 3 }> {
-  const blocked = activateBlockReason(hooks.state);
+export async function runActivation(
+  hooks: ActivateHooks,
+): Promise<{ ok: boolean; message: string; step?: 1 | 2 | 3 }> {
+  const blocked = activateBlockReason(hooks.state, {
+    registryCommission: hooks.registryCommission,
+  });
   if (blocked) return { ok: false, message: blocked };
   if (hooks.runGeneration !== hooks.currentGeneration()) return { ok: false, message: "Activation cancelled." };
 
@@ -61,7 +67,7 @@ export async function runActivation(hooks: ActivateHooks): Promise<{ ok: boolean
   if (!hooks.allowBad && subjectsStale(hooks.state, tags)) {
     const probed = await probeFresh(hooks.state, tags);
     if (!probed.ok) return probed;
-  } else if (subjectsStale(hooks.state, tags)) {
+  } else if (!hooks.allowBad && subjectsStale(hooks.state, tags)) {
     return { ok: false, message: "Probe results no longer match the registry.", step: 3 };
   }
 
@@ -140,7 +146,7 @@ function endpointDrift(state: WizardState, tags: TagMapping[]): string | null {
   for (const code of state.savedTagCodes) {
     const row = tags.find((tag) => tag.tagCode.trim() === code);
     if (row && row.endpointUrl.trim() !== state.endpointUrl.trim()) {
-      return `${code} endpoint does not match Step 2. Save tags again.`;
+      return `${code} endpoint does not match the tested URL. Re-import or update the tag.`;
     }
   }
   return null;
@@ -151,6 +157,30 @@ function subjectsStale(state: WizardState, tags: TagMapping[]): boolean {
     const row = tags.find((tag) => tag.tagCode.trim() === code);
     return !row || subjectDrift(code, row, state.probeSubject[code], state.securityMode);
   });
+}
+
+export async function probeOpcUaTagRows(
+  endpointUrl: string,
+  securityMode: WizardState["securityMode"],
+  rows: ProbeRow[],
+): Promise<
+  | { ok: true; subjects: Record<string, ProbeSubject>; diagnostics: Record<string, TagDiagnostic> }
+  | { ok: false; message: string }
+> {
+  if (rows.length === 0) return { ok: false, message: "No OPC UA rows to probe." };
+  const response = await postOnboardingProbe({
+    endpointUrl: endpointUrl.trim(),
+    securityMode,
+    nodeIds: rows.map((row) => row.externalAddress.trim()).filter(Boolean),
+  });
+  if (!response.ok) return { ok: false, message: response.error.message };
+  const folded = foldProbeChunks([{ ok: true, body: response.body }]);
+  if (!folded.commit || !isStep2Pass(response.body)) {
+    return { ok: false, message: response.body.error ?? "Probe failed." };
+  }
+  const diagnostics = fanOutDiagnostics(rows, response.body.tags ?? []);
+  const subjects = subjectsFromRows(rows, diagnostics, securityMode, 1, 1);
+  return { ok: true, subjects, diagnostics };
 }
 
 async function probeFresh(state: WizardState, tags: TagMapping[]): Promise<{ ok: false; message: string; step: 3 } | { ok: true }> {

@@ -25,7 +25,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -35,7 +34,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
-@Tag("SF-M61")
+@Tag("SF-M6R")
 class RecipeLifecycleApiIT extends RecipeM61TestSupport {
 
     @Container static final PostgreSQLContainer<?> postgres = POSTGRES;
@@ -56,6 +55,7 @@ class RecipeLifecycleApiIT extends RecipeM61TestSupport {
 
     private MockMvc adminMvc;
     private MockMvc admin2Mvc;
+    private MockMvc supervisorMvc;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -63,64 +63,177 @@ class RecipeLifecycleApiIT extends RecipeM61TestSupport {
         activateLine(lineRepository, "INDORE", "LINE-01");
         adminMvc = mvc(ctx, AuthTestSupport.adminSession(springMvc));
         Cookie admin2 = seedAndLogin(
-                springMvc, ctx, actorRepository, passwordEncoder, "admin2-m61@factory.com", ActorRole.ONBOARDING_ADMIN, "admin2-m61");
+                springMvc, ctx, actorRepository, passwordEncoder, "admin2-m6r@factory.com", ActorRole.ONBOARDING_ADMIN, "admin2-m6r");
         admin2Mvc = mvc(ctx, admin2);
+        Cookie supervisor = seedAndLogin(
+                springMvc, ctx, actorRepository, passwordEncoder, "sup-m6r@factory.com", ActorRole.SUPERVISOR, "sup-m6r");
+        supervisorMvc = mvc(ctx, supervisor);
     }
 
     @Test
-    void sfM6102VersionApprovalImmutabilityAndSelfApprovalDenial() throws Exception {
-        MvcResult recipe = adminMvc.perform(post("/api/recipes")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(
-                                """
-                                {"siteId":"INDORE","lineId":"LINE-01","code":"M61-RCP","name":"M61 Recipe"}
-                                """))
-                .andExpect(status().isCreated())
-                .andReturn();
-        String recipeId = objectMapper.readTree(recipe.getResponse().getContentAsString()).get("id").asText();
+    void createBlankDraftHasNullConditionAndAction() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-BLANK");
+        String versionId = RecipeM6RSupport.firstVersionId(recipe);
+        adminMvc.perform(get("/api/recipes/versions/" + versionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.condition").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.action").value(org.hamcrest.Matchers.nullValue()));
+    }
 
-        MvcResult version = adminMvc.perform(post("/api/recipes/" + recipeId + "/versions")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isCreated())
-                .andReturn();
-        String versionId =
-                objectMapper.readTree(version.getResponse().getContentAsString()).get("id").asText();
+    @Test
+    void draftUpdatePersistsConditionAndAction() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-UPD");
+        String versionId = RecipeM6RSupport.firstVersionId(recipe);
+        RecipeM6RSupport.saveDraft(supervisorMvc, versionId);
+        adminMvc.perform(get("/api/recipes/versions/" + versionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.condition.tagCode").value("REACTOR_TEMP_C"))
+                .andExpect(jsonPath("$.action.targetTagCode").value("VALVE_101_POS"));
+    }
 
-        admin2Mvc.perform(post("/api/recipes/versions/" + versionId + "/approve"))
+    @Test
+    void approveIncompleteDraftIs422() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-INC");
+        admin2Mvc.perform(post("/api/recipes/versions/" + RecipeM6RSupport.firstVersionId(recipe) + "/approve"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("RECIPE_VERSION_NO_PHASES"));
+                .andExpect(jsonPath("$.code").value("INVALID_CONDITION_AST"));
+    }
 
-        adminMvc.perform(post("/api/recipes/versions/" + versionId + "/phases")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(
-                                """
-                                {
-                                  "sequenceOrder":1,"phaseCode":"P1","name":"Heat",
-                                  "targetSetpoints":[{"tagCode":"REACTOR_TEMP_C","targetValue":40.0}],
-                                  "allowedManipulatedTags":["REACTOR_TEMP_SP"]
-                                }
-                                """))
-                .andExpect(status().isCreated());
-
-        adminMvc.perform(post("/api/recipes/versions/" + versionId + "/approve"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("SELF_APPROVAL_FORBIDDEN"));
-
+    @Test
+    void approveDraftSucceeds() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-APR");
+        String versionId = RecipeM6RSupport.firstVersionId(recipe);
+        RecipeM6RSupport.saveDraft(supervisorMvc, versionId);
         admin2Mvc.perform(post("/api/recipes/versions/" + versionId + "/approve"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"))
-                .andExpect(jsonPath("$.approvedBy").value("admin2-m61@factory.com"))
                 .andExpect(jsonPath("$.configHash").isString());
+    }
 
-        adminMvc.perform(put("/api/recipes/versions/" + versionId)
+    @Test
+    void selfApprovalIsForbidden() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(adminMvc, objectMapper, "LIFE-SELF");
+        String versionId = RecipeM6RSupport.firstVersionId(recipe);
+        RecipeM6RSupport.saveDraft(adminMvc, versionId);
+        adminMvc.perform(post("/api/recipes/versions/" + versionId + "/approve"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SELF_APPROVAL_FORBIDDEN"));
+    }
+
+    @Test
+    void approvedVersionIsImmutable() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-IMM");
+        String versionId = RecipeM6RSupport.firstVersionId(recipe);
+        RecipeM6RSupport.saveDraft(supervisorMvc, versionId);
+        RecipeM6RSupport.approve(admin2Mvc, versionId);
+        supervisorMvc.perform(put("/api/recipes/versions/" + versionId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cqa\":[],\"failureModes\":[]}"))
+                        .content("{\"condition\":" + RecipeM6RSupport.CONDITION + ",\"action\":" + RecipeM6RSupport.ACTION + "}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("RECIPE_VERSION_IMMUTABLE"));
+                .andExpect(jsonPath("$.code").value("RECIPE_VERSION_NOT_DRAFT"));
+    }
 
-        admin2Mvc.perform(post("/api/recipes/versions/" + versionId + "/archive"))
+    @Test
+    void cannotCreateDraftWhileApprovedExists() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-NOCLONE");
+        String recipeId = recipe.get("id").asText();
+        String versionId = RecipeM6RSupport.firstVersionId(recipe);
+        RecipeM6RSupport.saveDraft(supervisorMvc, versionId);
+        RecipeM6RSupport.approve(admin2Mvc, versionId);
+        supervisorMvc.perform(post("/api/recipes/" + recipeId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cloneFromVersionId\":\"" + versionId + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RECIPE_APPROVED_EXISTS"));
+    }
+
+    @Test
+    void createDraftAfterArchiveClonesFromArchived() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-ARCH-DRAFT");
+        String recipeId = recipe.get("id").asText();
+        String v1 = RecipeM6RSupport.firstVersionId(recipe);
+        RecipeM6RSupport.saveDraft(supervisorMvc, v1);
+        RecipeM6RSupport.approve(admin2Mvc, v1);
+        supervisorMvc.perform(post("/api/recipes/versions/" + v1 + "/archive")).andExpect(status().isOk());
+        supervisorMvc.perform(post("/api/recipes/" + recipeId + "/versions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cloneFromVersionId\":\"" + v1 + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.versionNumber").value(2))
+                .andExpect(jsonPath("$.action.targetValue").value(35.0));
+    }
+
+    @Test
+    void archiveLiveVersionForcesNotLive() throws Exception {
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-ARCH");
+        String recipeId = recipe.get("id").asText();
+        String versionId = RecipeM6RSupport.firstVersionId(recipe);
+        RecipeM6RSupport.saveDraft(supervisorMvc, versionId);
+        RecipeM6RSupport.approve(admin2Mvc, versionId);
+        RecipeM6RSupport.setLive(supervisorMvc, recipeId, true);
+        supervisorMvc.perform(post("/api/recipes/versions/" + versionId + "/archive"))
+                .andExpect(status().isOk());
+        adminMvc.perform(get("/api/recipes/" + recipeId))
+                .andExpect(jsonPath("$.live").value(false))
+                .andExpect(jsonPath("$.notLiveReason").value("VERSION_ARCHIVED"));
+    }
+
+    @Test
+    void listIsScopedToSiteAndLine() throws Exception {
+        RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-LIST");
+        adminMvc.perform(get("/api/recipes").param("siteId", "INDORE").param("lineId", "LINE-01"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ARCHIVED"));
+                .andExpect(jsonPath("$[0].code").value("LIFE-LIST"));
+        adminMvc.perform(get("/api/recipes").param("siteId", "INDORE").param("lineId", "LINE-02"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void booleanTagRejectedOnSave() throws Exception {
+        jdbc.update(
+                """
+                INSERT INTO tag_mappings (
+                    id, site_id, line_id, tag_code, description, protocol, endpoint_url, external_address,
+                    data_type, unit, writable, deadband, lifecycle)
+                VALUES (gen_random_uuid(), 'INDORE', 'LINE-01', 'BOOL_FLAG', 'flag', 'OPC_UA',
+                    'opc.tcp://localhost', 'nsu=http://example;i=1', 'BOOLEAN', '', false, 0, 'ACTIVE')
+                ON CONFLICT (site_id, line_id, tag_code) DO NOTHING
+                """);
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-BOOL");
+        String versionId = RecipeM6RSupport.firstVersionId(recipe);
+        supervisorMvc.perform(put("/api/recipes/versions/" + versionId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"condition":{"type":"PREDICATE","metric":"VALUE","tagCode":"BOOL_FLAG","operator":"GT","threshold":0},
+                                 "action":{"targetTagCode":"VALVE_101_POS","targetValue":35.0}}
+                                """))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("INVALID_CONDITION_AST"));
+    }
+
+    @Test
+    void stringTargetRejectedOnSave() throws Exception {
+        jdbc.update(
+                """
+                INSERT INTO tag_mappings (
+                    id, site_id, line_id, tag_code, description, protocol, endpoint_url, external_address,
+                    data_type, unit, writable, deadband, lifecycle)
+                VALUES (gen_random_uuid(), 'INDORE', 'LINE-01', 'STR_TAG', 'str', 'OPC_UA',
+                    'opc.tcp://localhost', 'nsu=http://example;i=2', 'STRING', '', true, 0, 'ACTIVE')
+                ON CONFLICT (site_id, line_id, tag_code) DO NOTHING
+                """);
+        JsonNode recipe = RecipeM6RSupport.createRecipe(supervisorMvc, objectMapper, "LIFE-STR");
+        supervisorMvc.perform(put("/api/recipes/versions/" + RecipeM6RSupport.firstVersionId(recipe))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"condition":%s,"action":{"targetTagCode":"STR_TAG","targetValue":1.0}}
+                                """
+                                        .formatted(RecipeM6RSupport.CONDITION)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("INVALID_ACTION"));
     }
 }

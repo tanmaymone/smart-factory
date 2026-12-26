@@ -10,23 +10,20 @@ spring:
     name: central-backend
   servlet:
     multipart:
-      max-file-size: 10MB
+      max-file-size: 11MB
       max-request-size: 11MB
-      resolve-lazily: true
+      resolve-lazily: false
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:smart_factory}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:smart_factory}?reWriteBatchedInserts=true
     username: ${POSTGRES_USER:smartfactory}
     password: ${POSTGRES_PASSWORD:smartfactory}
     hikari:
-      maximum-pool-size: 5
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate
-    properties:
-      hibernate:
-        jdbc:
-          time_zone: UTC
+      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:10}
+      minimum-idle: ${HIKARI_MIN_IDLE:2}
+      connection-timeout: ${HIKARI_CONNECTION_TIMEOUT_MS:5000}
+      max-lifetime: 1800000
+      data-source-properties:
+        reWriteBatchedInserts: true
   flyway:
     enabled: true
   jackson:
@@ -37,6 +34,12 @@ spring:
       - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
 
 app:
+  export:
+    max-concurrent: ${APP_EXPORT_MAX_CONCURRENT:2}
+    acquire-timeout-ms: ${APP_EXPORT_ACQUIRE_TIMEOUT_MS:0}
+  history:
+    max-concurrent: ${APP_HISTORY_MAX_CONCURRENT:4}
+    acquire-timeout-ms: ${APP_HISTORY_ACQUIRE_TIMEOUT_MS:250}
   scheduling:
     enabled: ${APP_SCHEDULING_ENABLED:true}
   staleness:
@@ -55,6 +58,30 @@ app:
       password: ${APP_ADMIN_PASSWORD:}
       display-name: ${APP_ADMIN_DISPLAY_NAME:Bootstrap Admin}
     bootstrap-edge-tokens: ${APP_EDGE_BOOTSTRAP_TOKENS:}
+    public-base-url: ${PUBLIC_BASE_URL:http://localhost:3000}
+    webauthn:
+      rp-id: ${LOGBOOK_WEBAUTHN_RP_ID:localhost}
+      rp-name: ${LOGBOOK_WEBAUTHN_RP_NAME:Smart Factory}
+      allowed-origins: ${LOGBOOK_WEBAUTHN_ALLOWED_ORIGINS:http://localhost:3000}
+      challenge-ttl-seconds: ${LOGBOOK_WEBAUTHN_CHALLENGE_TTL_SECONDS:120}
+      max-pending-challenges: ${LOGBOOK_WEBAUTHN_MAX_PENDING_CHALLENGES:1024}
+    face:
+      verify-url: ${AUTH_FACE_VERIFY_URL:}
+      api-key: ${AUTH_FACE_API_KEY:}
+      match-threshold: ${AUTH_FACE_MATCH_THRESHOLD:0.8}
+      timeout-ms: ${AUTH_FACE_TIMEOUT_MS:8000}
+    enrollment:
+      token-ttl-seconds: ${LOGBOOK_ENROLLMENT_TOKEN_TTL_SECONDS:900}
+    biometric-object:
+      endpoint: ${LOGBOOK_OBJECT_ENDPOINT:http://127.0.0.1:9000}
+      bucket: ${LOGBOOK_OBJECT_BUCKET:smart-factory-logbook}
+      access-key: ${LOGBOOK_OBJECT_ACCESS_KEY:minioadmin}
+      secret-key: ${LOGBOOK_OBJECT_SECRET_KEY:minioadmin-dev}
+      region: ${LOGBOOK_OBJECT_REGION:us-east-1}
+      path-style: ${LOGBOOK_OBJECT_PATH_STYLE:true}
+      connect-timeout-ms: ${LOGBOOK_OBJECT_CONNECT_TIMEOUT_MS:3000}
+      socket-timeout-ms: ${LOGBOOK_OBJECT_SOCKET_TIMEOUT_MS:10000}
+      call-timeout-ms: ${LOGBOOK_OBJECT_CALL_TIMEOUT_MS:15000}
   onboarding:
     # Off in production: the probe is a scanner on the plant LAN. Dev/Prosys profiles opt in.
     probe-enabled: ${APP_ONBOARDING_PROBE_ENABLED:false}
@@ -63,7 +90,7 @@ app:
   registry:
     # Override when Prosys advertises a hostname (e.g. opc.tcp://Tanmay:53530/OPCUA/SimulationServer)
     opc-endpoint-url: ${OPC_ENDPOINT_URL:opc.tcp://localhost:53530/OPCUA/SimulationServer}
-    seed-enabled: ${APP_REGISTRY_SEED_ENABLED:true}
+    seed-enabled: ${APP_REGISTRY_SEED_ENABLED:false}
   mqtt:
     # Full URL wins. Host runs keep tcp://localhost:1883. Cloud compose sets ssl://mosquitto:8883.
     broker-url: ${MQTT_BROKER_URL:tcp://localhost:${MQTT_PORT:1883}}
@@ -89,72 +116,45 @@ app:
     max-subscribers: 32
     dispatch-pool-size: 2
     dispatch-queue-capacity: 64
-  logbook:
-    public-base-url: ${PUBLIC_BASE_URL:http://localhost:3000}
-    webauthn:
-      rp-id: ${LOGBOOK_WEBAUTHN_RP_ID:localhost}
-      rp-name: ${LOGBOOK_WEBAUTHN_RP_NAME:Smart Factory Round}
-      allowed-origins: ${LOGBOOK_WEBAUTHN_ALLOWED_ORIGINS:http://localhost:3000}
-      challenge-ttl-seconds: ${LOGBOOK_WEBAUTHN_CHALLENGE_TTL_SECONDS:120}
-      max-pending-challenges: ${LOGBOOK_WEBAUTHN_MAX_PENDING_CHALLENGES:1024}
-    step-up:
-      cookie-name: ${LOGBOOK_STEP_UP_COOKIE:SF_ROUND_STEPUP}
-      ttl-seconds: ${LOGBOOK_STEP_UP_TTL_SECONDS:900}
-      secret: ${LOGBOOK_STEP_UP_SECRET:}
-    enrollment:
-      token-ttl-seconds: ${LOGBOOK_ENROLLMENT_TOKEN_TTL_SECONDS:900}
-    qr:
-      size-px: ${LOGBOOK_QR_SIZE_PX:320}
-      batch-max-count: ${LOGBOOK_QR_BATCH_MAX_COUNT:200}
-    monitor:
-      default-window-hours: ${LOGBOOK_MONITOR_DEFAULT_WINDOW_HOURS:12}
-      max-window-days: ${LOGBOOK_MONITOR_MAX_WINDOW_DAYS:93}
-      recent-feed-limit: ${LOGBOOK_MONITOR_RECENT_FEED_LIMIT:50}
-    export:
-      default-window-hours: ${LOGBOOK_EXPORT_DEFAULT_WINDOW_HOURS:12}
-      max-window-days: ${LOGBOOK_EXPORT_MAX_WINDOW_DAYS:93}
-      page-size: ${LOGBOOK_EXPORT_PAGE_SIZE:500}
-    catalog:
-      max-upload-bytes: ${LOGBOOK_CATALOG_MAX_UPLOAD_BYTES:2097152}
-      max-rows: ${LOGBOOK_CATALOG_MAX_ROWS:2000}
-      zip-min-inflate-ratio: ${LOGBOOK_CATALOG_ZIP_MIN_INFLATE_RATIO:0.01}
-      zip-max-entry-bytes: ${LOGBOOK_CATALOG_ZIP_MAX_ENTRY_BYTES:5242880}
-      zip-max-text-size: ${LOGBOOK_CATALOG_ZIP_MAX_TEXT_SIZE:10485760}
+  report:
+    default-window-hours: ${REPORT_DEFAULT_WINDOW_HOURS:8}
+    max-window-days: ${REPORT_MAX_WINDOW_DAYS:93}
+    max-logo-bytes: ${REPORT_MAX_LOGO_BYTES:2097152}
+    manual-row-cap: ${REPORT_MANUAL_ROW_CAP:10000}
+    max-columns: ${REPORT_MAX_COLUMNS:64}
     object-storage:
-      endpoint: ${LOGBOOK_OBJECT_ENDPOINT:http://127.0.0.1:9000}
-      bucket: ${LOGBOOK_OBJECT_BUCKET:smart-factory-logbook}
-      access-key: ${LOGBOOK_OBJECT_ACCESS_KEY:minioadmin}
-      secret-key: ${LOGBOOK_OBJECT_SECRET_KEY:minioadmin-dev}
-      region: ${LOGBOOK_OBJECT_REGION:us-east-1}
-      path-style: ${LOGBOOK_OBJECT_PATH_STYLE:true}
-      connect-timeout-ms: ${LOGBOOK_OBJECT_CONNECT_TIMEOUT_MS:3000}
-      socket-timeout-ms: ${LOGBOOK_OBJECT_SOCKET_TIMEOUT_MS:10000}
-      call-timeout-ms: ${LOGBOOK_OBJECT_CALL_TIMEOUT_MS:15000}
-    evidence:
-      max-upload-bytes: ${LOGBOOK_EVIDENCE_MAX_UPLOAD_BYTES:10485760}
-      max-input-dimension-px: ${LOGBOOK_EVIDENCE_MAX_INPUT_DIMENSION_PX:10000}
-      max-input-pixels: ${LOGBOOK_EVIDENCE_MAX_INPUT_PIXELS:16000000}
-      max-output-dimension-px: ${LOGBOOK_EVIDENCE_MAX_OUTPUT_DIMENSION_PX:1600}
-      jpeg-quality: ${LOGBOOK_EVIDENCE_JPEG_QUALITY:0.82}
-      max-concurrent-transcodes: ${LOGBOOK_EVIDENCE_MAX_CONCURRENT_TRANSCODES:2}
-      transcode-acquire-timeout-ms: ${LOGBOOK_EVIDENCE_TRANSCODE_ACQUIRE_TIMEOUT_MS:5000}
+      endpoint: ${REPORT_OBJECT_ENDPOINT:${LOGBOOK_OBJECT_ENDPOINT:http://127.0.0.1:9000}}
+      bucket: ${REPORT_OBJECT_BUCKET:${LOGBOOK_OBJECT_BUCKET:smart-factory-logbook}}
+      access-key: ${REPORT_OBJECT_ACCESS_KEY:${LOGBOOK_OBJECT_ACCESS_KEY:minioadmin}}
+      secret-key: ${REPORT_OBJECT_SECRET_KEY:${LOGBOOK_OBJECT_SECRET_KEY:minioadmin-dev}}
+      region: ${REPORT_OBJECT_REGION:${LOGBOOK_OBJECT_REGION:us-east-1}}
+      path-style: ${REPORT_OBJECT_PATH_STYLE:${LOGBOOK_OBJECT_PATH_STYLE:true}}
+      connect-timeout-ms: ${REPORT_OBJECT_CONNECT_TIMEOUT_MS:${LOGBOOK_OBJECT_CONNECT_TIMEOUT_MS:3000}}
+      socket-timeout-ms: ${REPORT_OBJECT_SOCKET_TIMEOUT_MS:${LOGBOOK_OBJECT_SOCKET_TIMEOUT_MS:10000}}
+      call-timeout-ms: ${REPORT_OBJECT_CALL_TIMEOUT_MS:${LOGBOOK_OBJECT_CALL_TIMEOUT_MS:15000}}
+  hmi:
+    max-elements: ${HMI_MAX_ELEMENTS:200}
+    max-rules-per-element: ${HMI_MAX_RULES_PER_ELEMENT:8}
+    min-canvas: ${HMI_MIN_CANVAS:64}
+    max-canvas: ${HMI_MAX_CANVAS:4096}
+    max-screens-per-line: ${HMI_MAX_SCREENS_PER_LINE:32}
+    max-background-bytes: ${HMI_MAX_BACKGROUND_BYTES:10485760}
+    object-storage:
+      endpoint: ${HMI_OBJECT_ENDPOINT:${LOGBOOK_OBJECT_ENDPOINT:http://127.0.0.1:9000}}
+      bucket: ${HMI_OBJECT_BUCKET:${LOGBOOK_OBJECT_BUCKET:smart-factory-logbook}}
+      access-key: ${HMI_OBJECT_ACCESS_KEY:${LOGBOOK_OBJECT_ACCESS_KEY:minioadmin}}
+      secret-key: ${HMI_OBJECT_SECRET_KEY:${LOGBOOK_OBJECT_SECRET_KEY:minioadmin-dev}}
+      region: ${HMI_OBJECT_REGION:${LOGBOOK_OBJECT_REGION:us-east-1}}
+      path-style: ${HMI_OBJECT_PATH_STYLE:${LOGBOOK_OBJECT_PATH_STYLE:true}}
+      connect-timeout-ms: ${HMI_OBJECT_CONNECT_TIMEOUT_MS:${LOGBOOK_OBJECT_CONNECT_TIMEOUT_MS:3000}}
+      socket-timeout-ms: ${HMI_OBJECT_SOCKET_TIMEOUT_MS:${LOGBOOK_OBJECT_SOCKET_TIMEOUT_MS:10000}}
+      call-timeout-ms: ${HMI_OBJECT_CALL_TIMEOUT_MS:${LOGBOOK_OBJECT_CALL_TIMEOUT_MS:15000}}
   recipe:
-    auto-command-enabled: ${RECIPE_AUTO_COMMAND_ENABLED:false}
     rule:
       default-min-r2: 0.70
-      default-proposal-ttl-seconds: 300
-      max-rules-per-version: 64
       circuit-breaker-threshold: 3
-      proposal-sweep-ms: 5000
-      proposal-sweep-batch-size: 100
       eval-pool-size: 2
       eval-queue-capacity: 512
-    semantics:
-      max-upload-bytes: ${RECIPE_SEMANTICS_MAX_UPLOAD_BYTES:2097152}
-      max-rows: ${RECIPE_SEMANTICS_MAX_ROWS:2000}
-    batch:
-      default-page-size: ${RECIPE_BATCH_DEFAULT_PAGE_SIZE:50}
-      max-page-size: ${RECIPE_BATCH_MAX_PAGE_SIZE:100}
     signal:
       default-mode: ${RECIPE_SIGNAL_DEFAULT_MODE:QUADRATIC}
       window-sec: ${RECIPE_SIGNAL_WINDOW_SEC:60}
@@ -164,60 +164,46 @@ app:
       max-gap-ms: ${RECIPE_SIGNAL_MAX_GAP_MS:15000}
       max-live-skew-ms: ${RECIPE_SIGNAL_MAX_LIVE_SKEW_MS:30000}
       max-future-skew-ms: ${RECIPE_SIGNAL_MAX_FUTURE_SKEW_MS:5000}
-      max-tracked-tags-per-batch: ${RECIPE_SIGNAL_MAX_TRACKED_TAGS:64}
-      persist-min-interval-ms: ${RECIPE_SIGNAL_PERSIST_MIN_INTERVAL_MS:1000}
-      persist-batch-size: ${RECIPE_SIGNAL_PERSIST_BATCH_SIZE:200}
-      persist-flush-interval-ms: ${RECIPE_SIGNAL_PERSIST_FLUSH_INTERVAL_MS:500}
-      persist-queue-capacity: ${RECIPE_SIGNAL_PERSIST_QUEUE_CAPACITY:2000}
+      max-tracked-tags-per-line: ${RECIPE_SIGNAL_MAX_TRACKED_TAGS:64}
       sse-min-interval-ms: ${RECIPE_SIGNAL_SSE_MIN_INTERVAL_MS:1000}
       deadband-warning-span-ratio: ${RECIPE_SIGNAL_DEADBAND_SPAN_RATIO:0.02}
       deadband-warning-tolerance-ratio: ${RECIPE_SIGNAL_DEADBAND_TOLERANCE_RATIO:0.5}
       deadband-warning-max-min-d1: ${RECIPE_SIGNAL_DEADBAND_MAX_MIN_D1:0.1}
-    backtest:
-      max-samples: ${RECIPE_BACKTEST_MAX_SAMPLES:50000}
-      max-window-days: ${RECIPE_BACKTEST_MAX_WINDOW_DAYS:14}
-      max-trigger-events: ${RECIPE_BACKTEST_MAX_TRIGGER_EVENTS:1000}
-      query-timeout-ms: ${RECIPE_BACKTEST_QUERY_TIMEOUT_MS:15000}
-  batchai:
-    enabled: ${BATCHAI_ENABLED:false}
+  shiftreport:
+    enabled: ${SHIFTREPORT_ENABLED:false}
+    sweep-ms: ${SHIFTREPORT_SWEEP_MS:60000}
+    lease-ms: ${SHIFTREPORT_LEASE_MS:120000}
+    max-lookback-hours: ${SHIFTREPORT_MAX_LOOKBACK_HOURS:36}
+    max-auto-retries: ${SHIFTREPORT_MAX_AUTO_RETRIES:5}
+    max-tags: ${SHIFTREPORT_MAX_TAGS:64}
+    max-readings: ${SHIFTREPORT_MAX_READINGS:200}
+    max-batches: ${SHIFTREPORT_MAX_BATCHES:20}
+    discrepancy-lookback-hours: ${SHIFTREPORT_DISCREPANCY_LOOKBACK_HOURS:24}
     llm:
-      provider: ${BATCHAI_LLM_PROVIDER:LOCAL_OPENAI}
-      base-url: ${BATCHAI_LLM_BASE_URL:http://127.0.0.1:11434/v1}
-      api-key: ${BATCHAI_LLM_API_KEY:}
-      model-id: ${BATCHAI_LLM_MODEL_ID:qwen2.5:14b}
-      prompt-version: ${BATCHAI_PROMPT_VERSION:m65-v1}
+      enabled: ${SHIFTREPORT_LLM_ENABLED:false}
+      provider: ${SHIFTREPORT_LLM_PROVIDER:LOCAL_OPENAI}
+      base-url: ${SHIFTREPORT_LLM_BASE_URL:http://127.0.0.1:11434/v1}
+      api-key: ${SHIFTREPORT_LLM_API_KEY:}
+      model-id: ${SHIFTREPORT_LLM_MODEL_ID:}
+      prompt-version: ${SHIFTREPORT_PROMPT_VERSION:shiftreport-v1}
       connect-timeout-ms: 3000
-      timeout-ms: ${BATCHAI_LLM_TIMEOUT_MS:15000}
-      max-tokens: 1024
-      temperature: 0.1
-    suggestions:
-      ttl-seconds: 300
-      expiry-sweep-ms: 5000
-      expiry-sweep-batch-size: 100
-      max-proposed-actions: 5
-      recent-rule-executions-limit: 20
-      recent-commands-limit: 20
-      recent-logbook-readings-limit: 25
-      recent-lookback-minutes: 60
-      default-page-size: 20
-      max-page-size: 100
-    rate-limit:
-      max-requests-per-batch-window: 5
-      window-seconds: 60
-      max-tracked-batches: 512
-    circuit-breaker:
-      failure-threshold: 3
-      open-duration-ms: 60000
-    extraction:
-      lifecycle-listener-enabled: ${BATCHAI_LIFECYCLE_LISTENER_ENABLED:true}
-      query-timeout-ms: ${BATCHAI_QUERY_TIMEOUT_MS:15000}
-      max-telemetry-rows-per-query: ${BATCHAI_MAX_TELEMETRY_ROWS:500000}
-      max-logbook-readings-per-phase: ${BATCHAI_MAX_LOGBOOK_READINGS:200}
-      incremental-interval-ms: ${BATCHAI_INCREMENTAL_INTERVAL_MS:30000}
-    golden:
-      max-source-batches: ${BATCHAI_MAX_SOURCE_BATCHES:50}
+      timeout-ms: ${SHIFTREPORT_LLM_TIMEOUT_MS:15000}
+    mail:
+      from: ${SHIFTREPORT_SMTP_FROM:}
+      host: ${SHIFTREPORT_SMTP_HOST:}
+      port: ${SHIFTREPORT_SMTP_PORT:587}
+      username: ${SHIFTREPORT_SMTP_USERNAME:}
+      password: ${SHIFTREPORT_SMTP_PASSWORD:}
+      starttls-enabled: ${SHIFTREPORT_SMTP_STARTTLS:true}
+      ssl-enabled: ${SHIFTREPORT_SMTP_SSL:false}
+      connect-timeout-ms: ${SHIFTREPORT_SMTP_CONNECT_TIMEOUT_MS:5000}
+      read-timeout-ms: ${SHIFTREPORT_SMTP_READ_TIMEOUT_MS:10000}
+      write-timeout-ms: ${SHIFTREPORT_SMTP_WRITE_TIMEOUT_MS:10000}
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

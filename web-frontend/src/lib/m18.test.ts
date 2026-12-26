@@ -56,6 +56,7 @@ function tag(partial: Partial<TagMapping> = {}): TagMapping {
     criticalLow: null,
     criticalHigh: null,
     interlockRuleKey: null,
+    critical: false,
     ...partial,
   };
 }
@@ -116,6 +117,44 @@ describe("SF-M18 command body and errors", () => {
       tagId: "uuid",
       targetValue: 0,
       reason: "open",
+    });
+  });
+
+  it("RCA-SF-CMD-IDENTIFIER: prefers tagId when both tagId and tagCode are set", () => {
+    expect(
+      buildCommandBody({
+        siteId: "INDORE",
+        lineId: "LINE-01",
+        tagId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+        tagCode: "GYP_FEED_SP_KGH",
+        targetValue: 1020,
+        reason: "feed bump",
+      }),
+    ).toEqual({
+      siteId: "INDORE",
+      lineId: "LINE-01",
+      tagId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      targetValue: 1020,
+      reason: "feed bump",
+    });
+  });
+
+  it("RCA-SF-CMD-IDENTIFIER: uses tagCode when tagId is absent", () => {
+    expect(
+      buildCommandBody({
+        siteId: "INDORE",
+        lineId: "LINE-01",
+        tagId: "",
+        tagCode: "VALVE_101_POS",
+        targetValue: 55,
+        reason: "manual",
+      }),
+    ).toEqual({
+      siteId: "INDORE",
+      lineId: "LINE-01",
+      tagCode: "VALVE_101_POS",
+      targetValue: 55,
+      reason: "manual",
     });
   });
 

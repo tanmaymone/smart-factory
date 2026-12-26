@@ -70,7 +70,13 @@ class MqttCommandAckIT {
                 OpcUaCommandWriter writer = new OpcUaCommandWriter(session);
                 EdgeConfigProperties edgeConfig = new EdgeConfigProperties();
                 CommandDispatcher dispatcher =
-                        new CommandDispatcher(opc, edgeConfig, writer, history, objectMapper);
+                        new CommandDispatcher(
+                                opc,
+                                edgeConfig,
+                                writer,
+                                history,
+                                objectMapper,
+                                org.mockito.Mockito.mock(com.factory.edge.opcua.ReadingPipeline.class));
 
                 MqttProperties mqtt = new MqttProperties();
                 mqtt.setBrokerUrl(broker);

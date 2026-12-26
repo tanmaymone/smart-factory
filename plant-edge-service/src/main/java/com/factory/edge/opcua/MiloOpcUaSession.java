@@ -60,7 +60,8 @@ public class MiloOpcUaSession implements OpcUaSession {
             namespaceIndexByUri = NamespaceResolver.readTable(client);
             List<ParsedTag> parsed = NamespaceResolver.resolveAll(namespaceIndexByUri, tags, addresses);
             MonitoredItemSupport.readInitial(client, parsed, onReading);
-            subscription = MonitoredItemSupport.subscribe(client, properties, parsed, onReading);
+            subscription = MonitoredItemSupport.subscribe(
+                    client, properties, parsed, onReading, () -> notifyLost(sessionGeneration.get()));
             activeReadingToken.set(new Object());
             sessionLossArmed.set(true);
         } catch (OpcUaProbeException | IllegalStateException e) {
@@ -263,7 +264,8 @@ public class MiloOpcUaSession implements OpcUaSession {
                         properties,
                         candidates,
                         () -> activeReadingToken.get() == token,
-                        onReading);
+                        onReading,
+                        () -> notifyLost(sessionGeneration.get()));
         rejected.addAll(subscribed.rejected());
 
         Set<String> itemRejects = rejectKeys(subscribed.rejected());

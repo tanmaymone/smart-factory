@@ -7,8 +7,11 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.stereotype.Component;
+
 /** Deadband gate, diagnostics fan-out, and offline-buffer hand-off for every OPC UA reading. */
-final class ReadingPipeline {
+@Component
+public class ReadingPipeline {
 
     private static final Logger log = LoggerFactory.getLogger(ReadingPipeline.class);
 
@@ -17,7 +20,7 @@ final class ReadingPipeline {
 
     private volatile DeadbandFilter filter = new DeadbandFilter(List.of());
 
-    ReadingPipeline(OpcUaDiagnosticsSink diagnostics, StoreAndForwardQueue queue) {
+    public ReadingPipeline(OpcUaDiagnosticsSink diagnostics, StoreAndForwardQueue queue) {
         this.diagnostics = diagnostics;
         this.queue = queue;
     }
@@ -26,11 +29,11 @@ final class ReadingPipeline {
         return filter;
     }
 
-    void replaceFilter(DeadbandFilter next) {
+    public void replaceFilter(DeadbandFilter next) {
         this.filter = next;
     }
 
-    void accept(TagReading reading) {
+    public void accept(TagReading reading) {
         boolean emit = filter.shouldEmit(reading);
         diagnostics.onReading(reading, emit);
         if (!emit) {

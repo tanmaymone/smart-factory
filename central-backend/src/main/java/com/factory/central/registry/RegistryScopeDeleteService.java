@@ -10,17 +10,17 @@ import com.factory.central.cache.StalenessProperties;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class RegistryScopeDeleteService {
 
-    private static final Set<String> DEMO_SITE_CODES = Set.of("INDORE", "PUNE");
+    private static final List<String> DEMO_SITE_CODES = List.of("INDORE", "PUNE");
 
     private final SiteRepository siteRepository;
     private final LineRepository lineRepository;
@@ -30,11 +30,14 @@ public class RegistryScopeDeleteService {
     private final SiteConfigRevisionService revisionService;
     private final EdgeHealthCache edgeHealthCache;
     private final StalenessProperties stalenessProperties;
-    private final LogbookRetentionGuard logbookRetentionGuard;
-    private final BatchRunRetentionGuard batchRunRetentionGuard;
+    private final RecipeScopeCleanup recipeScopeCleanup;
+    private final HmiScopeCleanup hmiScopeCleanup;
+    private final ReportScopeCleanup reportScopeCleanup;
+    private final ShiftReportScopeCleanup shiftReportScopeCleanup;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
-  RegistryScopeDeleteService(
+    RegistryScopeDeleteService(
             SiteRepository siteRepository,
             LineRepository lineRepository,
             TagMappingRepository tagMappingRepository,
@@ -43,7 +46,7 @@ public class RegistryScopeDeleteService {
             SiteConfigRevisionService revisionService,
             EdgeHealthCache edgeHealthCache,
             StalenessProperties stalenessProperties,
-            LogbookRetentionGuard logbookRetentionGuard,
+            TransactionTemplate transactionTemplate,
             Clock clock) {
         this(
                 siteRepository,
@@ -54,13 +57,16 @@ public class RegistryScopeDeleteService {
                 revisionService,
                 edgeHealthCache,
                 stalenessProperties,
-                logbookRetentionGuard,
-                (BatchRunRetentionGuard) null,
+                (RecipeScopeCleanup) null,
+                null,
+                null,
+                null,
+                transactionTemplate,
                 clock);
     }
 
-  @Autowired
-  RegistryScopeDeleteService(
+    @Autowired
+    RegistryScopeDeleteService(
             SiteRepository siteRepository,
             LineRepository lineRepository,
             TagMappingRepository tagMappingRepository,
@@ -69,8 +75,11 @@ public class RegistryScopeDeleteService {
             SiteConfigRevisionService revisionService,
             EdgeHealthCache edgeHealthCache,
             StalenessProperties stalenessProperties,
-            LogbookRetentionGuard logbookRetentionGuard,
-            ObjectProvider<BatchRunRetentionGuard> batchRunRetentionGuardProvider,
+            ObjectProvider<RecipeScopeCleanup> recipeScopeCleanupProvider,
+            ObjectProvider<HmiScopeCleanup> hmiScopeCleanupProvider,
+            ObjectProvider<ReportScopeCleanup> reportScopeCleanupProvider,
+            ObjectProvider<ShiftReportScopeCleanup> shiftReportScopeCleanupProvider,
+            TransactionTemplate transactionTemplate,
             Clock clock) {
         this(
                 siteRepository,
@@ -81,8 +90,11 @@ public class RegistryScopeDeleteService {
                 revisionService,
                 edgeHealthCache,
                 stalenessProperties,
-                logbookRetentionGuard,
-                batchRunRetentionGuardProvider.getIfAvailable(),
+                recipeScopeCleanupProvider.getIfAvailable(),
+                hmiScopeCleanupProvider.getIfAvailable(),
+                reportScopeCleanupProvider.getIfAvailable(),
+                shiftReportScopeCleanupProvider.getIfAvailable(),
+                transactionTemplate,
                 clock);
     }
 
@@ -95,8 +107,11 @@ public class RegistryScopeDeleteService {
             SiteConfigRevisionService revisionService,
             EdgeHealthCache edgeHealthCache,
             StalenessProperties stalenessProperties,
-            LogbookRetentionGuard logbookRetentionGuard,
-            BatchRunRetentionGuard batchRunRetentionGuard,
+            RecipeScopeCleanup recipeScopeCleanup,
+            HmiScopeCleanup hmiScopeCleanup,
+            ReportScopeCleanup reportScopeCleanup,
+            ShiftReportScopeCleanup shiftReportScopeCleanup,
+            TransactionTemplate transactionTemplate,
             Clock clock) {
         this.siteRepository = siteRepository;
         this.lineRepository = lineRepository;
@@ -106,8 +121,11 @@ public class RegistryScopeDeleteService {
         this.revisionService = revisionService;
         this.edgeHealthCache = edgeHealthCache;
         this.stalenessProperties = stalenessProperties;
-        this.logbookRetentionGuard = logbookRetentionGuard;
-        this.batchRunRetentionGuard = batchRunRetentionGuard;
+        this.recipeScopeCleanup = recipeScopeCleanup;
+        this.hmiScopeCleanup = hmiScopeCleanup;
+        this.reportScopeCleanup = reportScopeCleanup;
+        this.shiftReportScopeCleanup = shiftReportScopeCleanup;
+        this.transactionTemplate = transactionTemplate;
         this.clock = clock;
     }
 
@@ -118,11 +136,22 @@ public class RegistryScopeDeleteService {
         int tagCount = (int) tagMappingRepository.countBySiteId(site.getId());
         int tokens = (int) credentialRepository.countActiveBySiteId(site.getId());
         boolean edgeOnline = isEdgeOnline(site.getId());
-        long logbook = logbookRetentionGuard.readingCount(site.getId(), null);
-        long batches = batchCount(site.getId(), null);
-        List<String> blockers = blockers(site.getLifecycle(), allowNonDraft, edgeOnline, logbook, batches);
+        long hmiScreens = hmiScreenCount(site.getId(), null);
+        long shiftReports = shiftReportScheduleCount(site.getId(), null);
+        long recipes = recipeCount(site.getId(), null);
+        List<String> blockers = blockers(site.getLifecycle(), allowNonDraft, edgeOnline);
         return new RegistryDeletePreviewResponse(
-                site.getId(), null, site.getLifecycle(), lineCount, tagCount, tokens, edgeOnline, logbook, blockers);
+                site.getId(),
+                null,
+                site.getLifecycle(),
+                lineCount,
+                tagCount,
+                tokens,
+                edgeOnline,
+                hmiScreens,
+                shiftReports,
+                recipes,
+                blockers);
     }
 
     @Transactional(readOnly = true)
@@ -131,47 +160,140 @@ public class RegistryScopeDeleteService {
         int tagCount = (int) tagMappingRepository.countBySiteIdAndLineId(line.getSiteId(), line.getLineId());
         int tokens = (int) credentialRepository.countActiveBySiteId(line.getSiteId());
         boolean edgeOnline = isEdgeOnline(line.getSiteId());
-        long logbook = logbookRetentionGuard.readingCount(line.getSiteId(), line.getLineId());
-        long batches = batchCount(line.getSiteId(), line.getLineId());
-        List<String> blockers = blockers(line.getLifecycle(), allowNonDraft, edgeOnline, logbook, batches);
+        long hmiScreens = hmiScreenCount(line.getSiteId(), line.getLineId());
+        long shiftReports = shiftReportScheduleCount(line.getSiteId(), line.getLineId());
+        long recipes = recipeCount(line.getSiteId(), line.getLineId());
+        List<String> blockers = blockers(line.getLifecycle(), allowNonDraft, edgeOnline);
         return new RegistryDeletePreviewResponse(
-                line.getSiteId(), line.getLineId(), line.getLifecycle(), 0, tagCount, tokens, edgeOnline, logbook, blockers);
+                line.getSiteId(),
+                line.getLineId(),
+                line.getLifecycle(),
+                0,
+                tagCount,
+                tokens,
+                edgeOnline,
+                hmiScreens,
+                shiftReports,
+                recipes,
+                blockers);
     }
 
-    @Transactional
     public void deleteSite(ActorContext actor, String siteCode) {
         deleteSiteInternal(requireSite(siteCode), false);
     }
 
-    @Transactional
     public void deleteLine(ActorContext actor, String siteCode, String lineCode) {
         Line line = requireLine(siteCode, lineCode);
         RegistryDeletePreviewResponse preview = previewLine(siteCode, lineCode, false);
         assertDeletable(preview);
-        removeLineTags(line);
-        livenessService.evictScope(line.getSiteId(), line.getLineId());
-        lineRepository.delete(line);
-        revisionService.bump(line.getSiteId());
+        List<String> objectKeys = transactionTemplate.execute(status -> {
+            purgeRecipes(line.getSiteId(), line.getLineId());
+            purgeReportKeys(line.getSiteId(), line.getLineId());
+            purgeShiftReportSchedules(line.getSiteId(), line.getLineId());
+            List<String> keys = purgeHmiKeys(line.getSiteId(), line.getLineId());
+            removeLineTags(line);
+            livenessService.evictScope(line.getSiteId(), line.getLineId());
+            lineRepository.delete(line);
+            revisionService.bump(line.getSiteId());
+            return keys;
+        });
+        deleteHmiObjects(objectKeys);
     }
 
-    @Transactional
     public void clearDemoData(ActorContext actor) {
+        List<Site> targets = new ArrayList<>();
         for (String siteCode : DEMO_SITE_CODES) {
-            siteRepository.findById(siteCode).ifPresent(site -> deleteSiteInternal(site, true));
+            siteRepository.findById(siteCode).ifPresent(targets::add);
+        }
+        for (Site site : targets) {
+            assertDeletable(previewSite(site.getId(), true));
+        }
+        for (Site site : targets) {
+            executeSiteDelete(site);
         }
     }
 
     private void deleteSiteInternal(Site site, boolean allowNonDraft) {
-        RegistryDeletePreviewResponse preview = previewSite(site.getId(), allowNonDraft);
-        assertDeletable(preview);
-        revokeActiveCredentials(site.getId());
-        List<Line> lines = lineRepository.findBySiteId(site.getId());
-        for (Line line : lines) {
-            removeLineTags(line);
+        assertDeletable(previewSite(site.getId(), allowNonDraft));
+        executeSiteDelete(site);
+    }
+
+    private void executeSiteDelete(Site site) {
+        List<String> objectKeys = transactionTemplate.execute(status -> {
+            purgeRecipes(site.getId(), null);
+            purgeReportSite(site.getId());
+            purgeShiftReportSchedules(site.getId(), null);
+            List<String> keys = purgeHmiKeys(site.getId(), null);
+            revokeActiveCredentials(site.getId());
+            List<Line> lines = lineRepository.findBySiteId(site.getId());
+            for (Line line : lines) {
+                removeLineTags(line);
+            }
+            livenessService.evictScope(site.getId(), null);
+            lineRepository.deleteAll(lines);
+            siteRepository.delete(site);
+            return keys;
+        });
+        deleteHmiObjects(objectKeys);
+    }
+
+    private void purgeRecipes(String siteId, String lineId) {
+        if (recipeScopeCleanup != null) {
+            recipeScopeCleanup.purgeScope(siteId, lineId);
         }
-        livenessService.evictScope(site.getId(), null);
-        lineRepository.deleteAll(lines);
-        siteRepository.delete(site);
+    }
+
+    private long recipeCount(String siteId, String lineId) {
+        if (recipeScopeCleanup == null) {
+            return 0L;
+        }
+        return recipeScopeCleanup.recipeCount(siteId, lineId);
+    }
+
+    private void purgeReportKeys(String siteId, String lineId) {
+        if (reportScopeCleanup != null) {
+            reportScopeCleanup.purgeForLine(siteId, lineId);
+        }
+    }
+
+    private void purgeReportSite(String siteId) {
+        if (reportScopeCleanup != null) {
+            reportScopeCleanup.purgeForSite(siteId);
+        }
+    }
+
+    private List<String> purgeHmiKeys(String siteId, String lineId) {
+        if (hmiScopeCleanup == null) {
+            return List.of();
+        }
+        return hmiScopeCleanup.purgeDbAndCollectObjectKeys(siteId, lineId);
+    }
+
+    private void deleteHmiObjects(List<String> objectKeys) {
+        if (hmiScopeCleanup == null || objectKeys == null || objectKeys.isEmpty()) {
+            return;
+        }
+        hmiScopeCleanup.deletePurgedObjectsQuietly(objectKeys);
+    }
+
+    private long hmiScreenCount(String siteId, String lineId) {
+        if (hmiScopeCleanup == null) {
+            return 0L;
+        }
+        return hmiScopeCleanup.screenCount(siteId, lineId);
+    }
+
+    private long shiftReportScheduleCount(String siteId, String lineId) {
+        if (shiftReportScopeCleanup == null) {
+            return 0L;
+        }
+        return shiftReportScopeCleanup.scheduleCount(siteId, lineId);
+    }
+
+    private void purgeShiftReportSchedules(String siteId, String lineId) {
+        if (shiftReportScopeCleanup != null) {
+            shiftReportScopeCleanup.purgeSchedules(siteId, lineId);
+        }
     }
 
     private void removeLineTags(Line line) {
@@ -203,21 +325,12 @@ public class RegistryScopeDeleteService {
                             "Edge collector is ONLINE for site "
                                     + preview.siteCode()
                                     + "; demote or disconnect before delete";
-                    case RegistryErrorCode.LOGBOOK_HISTORY_EXISTS ->
-                            "Logbook readings exist; archive instead of hard delete";
-                    case RegistryErrorCode.BATCH_HISTORY_EXISTS ->
-                            "Batch run history exists; archive instead of hard delete";
                     default -> "Delete blocked";
                 };
         throw new RegistryException(code, message, HttpStatus.CONFLICT);
     }
 
-    private List<String> blockers(
-            RegistryLifecycle lifecycle,
-            boolean allowNonDraft,
-            boolean edgeOnline,
-            long logbookCount,
-            long batchCount) {
+    private List<String> blockers(RegistryLifecycle lifecycle, boolean allowNonDraft, boolean edgeOnline) {
         List<String> out = new ArrayList<>();
         if (!allowNonDraft && lifecycle != RegistryLifecycle.DRAFT) {
             out.add(RegistryErrorCode.REGISTRY_NOT_DRAFT);
@@ -225,20 +338,7 @@ public class RegistryScopeDeleteService {
         if (edgeOnline) {
             out.add(RegistryErrorCode.EDGE_ONLINE);
         }
-        if (logbookCount > 0) {
-            out.add(RegistryErrorCode.LOGBOOK_HISTORY_EXISTS);
-        }
-        if (batchCount > 0) {
-            out.add(RegistryErrorCode.BATCH_HISTORY_EXISTS);
-        }
         return List.copyOf(out);
-    }
-
-    private long batchCount(String siteId, String lineId) {
-        if (batchRunRetentionGuard == null) {
-            return 0L;
-        }
-        return batchRunRetentionGuard.batchRunCount(siteId, lineId);
     }
 
     private boolean isEdgeOnline(String siteId) {

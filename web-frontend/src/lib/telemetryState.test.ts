@@ -170,6 +170,7 @@ describe("SF-M17 telemetry state", () => {
         criticalLow: null,
         criticalHigh: null,
         interlockRuleKey: null,
+        critical: false,
       },
     ];
     const live = {
@@ -216,6 +217,7 @@ describe("SF-M17 telemetry state", () => {
         criticalLow: null,
         criticalHigh: null,
         interlockRuleKey: null,
+        critical: false,
       },
     ];
     const live = {
@@ -255,6 +257,7 @@ describe("SF-M17 telemetry state", () => {
         criticalLow: 5,
         criticalHigh: 95,
         interlockRuleKey: null,
+        critical: false,
       },
     ];
     const rows = mergeRows(registry, {

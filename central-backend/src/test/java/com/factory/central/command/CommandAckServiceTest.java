@@ -29,7 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class CommandAckServiceTest {
 
     @Mock
-    private CommandAuditLogRepository auditLogRepository;
+    private CommandAuditJdbcRepository auditLogRepository;
 
     @Mock
     private CommandAuditWriter auditWriter;

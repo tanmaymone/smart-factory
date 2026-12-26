@@ -1,8 +1,6 @@
 package com.factory.central.recipe.rule.ast;
 
 import com.factory.central.recipe.signal.TagSignalSnapshot;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 
 public final class RuleAstEvaluator {
@@ -15,15 +13,12 @@ public final class RuleAstEvaluator {
             Double triggeringValue,
             TagSignalSnapshot triggeringSnapshot,
             Map<String, TagSignalSnapshot> snapshots,
-            Instant phaseEnteredAt,
-            Instant sourceTimestamp,
-            Map<String, Double> setpoints,
             double defaultMinR2) {
         return switch (condition) {
-            case GroupCondition group -> evaluateGroup(group, triggeringTag, triggeringValue, triggeringSnapshot,
-                    snapshots, phaseEnteredAt, sourceTimestamp, setpoints, defaultMinR2);
-            case PredicateCondition pred -> evaluatePredicate(pred, triggeringTag, triggeringValue, triggeringSnapshot,
-                    snapshots, phaseEnteredAt, sourceTimestamp, setpoints, defaultMinR2);
+            case GroupCondition group -> evaluateGroup(
+                    group, triggeringTag, triggeringValue, triggeringSnapshot, snapshots, defaultMinR2);
+            case PredicateCondition pred -> evaluatePredicate(
+                    pred, triggeringTag, triggeringValue, triggeringSnapshot, snapshots, defaultMinR2);
             case null -> false;
         };
     }
@@ -34,9 +29,6 @@ public final class RuleAstEvaluator {
             Double triggeringValue,
             TagSignalSnapshot triggeringSnapshot,
             Map<String, TagSignalSnapshot> snapshots,
-            Instant phaseEnteredAt,
-            Instant sourceTimestamp,
-            Map<String, Double> setpoints,
             double defaultMinR2) {
         boolean any = "ANY".equalsIgnoreCase(group.type());
         if (group.conditions() == null || group.conditions().isEmpty()) {
@@ -44,16 +36,14 @@ public final class RuleAstEvaluator {
         }
         if (any) {
             for (RuleCondition child : group.conditions()) {
-                if (evaluate(child, triggeringTag, triggeringValue, triggeringSnapshot, snapshots, phaseEnteredAt,
-                        sourceTimestamp, setpoints, defaultMinR2)) {
+                if (evaluate(child, triggeringTag, triggeringValue, triggeringSnapshot, snapshots, defaultMinR2)) {
                     return true;
                 }
             }
             return false;
         }
         for (RuleCondition child : group.conditions()) {
-            if (!evaluate(child, triggeringTag, triggeringValue, triggeringSnapshot, snapshots, phaseEnteredAt,
-                    sourceTimestamp, setpoints, defaultMinR2)) {
+            if (!evaluate(child, triggeringTag, triggeringValue, triggeringSnapshot, snapshots, defaultMinR2)) {
                 return false;
             }
         }
@@ -66,10 +56,10 @@ public final class RuleAstEvaluator {
             Double triggeringValue,
             TagSignalSnapshot triggeringSnapshot,
             Map<String, TagSignalSnapshot> snapshots,
-            Instant phaseEnteredAt,
-            Instant sourceTimestamp,
-            Map<String, Double> setpoints,
             double defaultMinR2) {
+        if (pred.metric() == null) {
+            return false;
+        }
         return switch (pred.metric()) {
             case VALUE -> compareNumeric(
                     metricValue(triggeringTag, pred.tagCode(), triggeringValue, triggeringSnapshot, snapshots),
@@ -85,25 +75,6 @@ public final class RuleAstEvaluator {
                 }
                 Double deriv = pred.metric() == SignalMetric.D1 ? snap.d1Value() : snap.d2Value();
                 yield compareNumeric(deriv, pred);
-            }
-            case PHASE_ELAPSED_SEC -> {
-                if (phaseEnteredAt == null || sourceTimestamp == null) {
-                    yield false;
-                }
-                double elapsed = Duration.between(phaseEnteredAt, sourceTimestamp).toMillis() / 1000.0;
-                yield compareNumeric(elapsed, pred);
-            }
-            case DELTA_FROM_SETPOINT -> {
-                TagSignalSnapshot snap = snapshotFor(pred.tagCode(), triggeringTag, triggeringSnapshot, snapshots);
-                Double value = metricValue(triggeringTag, pred.tagCode(), triggeringValue, snap, snapshots);
-                if (value == null) {
-                    yield false;
-                }
-                Double setpoint = setpoints == null ? null : setpoints.get(pred.tagCode());
-                if (setpoint == null) {
-                    yield false;
-                }
-                yield compareNumeric(value - setpoint, pred);
             }
         };
     }

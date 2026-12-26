@@ -31,7 +31,9 @@ export type RegistryDeletePreview = {
   tagCount: number;
   activeEdgeTokenCount: number;
   edgeOnline: boolean;
-  logbookReadingCount: number;
+  hmiScreenCount: number;
+  shiftReportScheduleCount: number;
+  recipeCount: number;
   blockers: string[];
 };
 export type SiteStatus = "ONLINE" | "DEGRADED" | "OFFLINE";
@@ -96,6 +98,7 @@ export type TagMapping = {
   criticalLow: number | null;
   criticalHigh: number | null;
   interlockRuleKey: string | null;
+  critical: boolean;
   lifecycle?: RegistryLifecycle;
 };
 
@@ -118,6 +121,7 @@ export type TagMappingRequest = {
   criticalLow: number | null;
   criticalHigh: number | null;
   interlockRuleKey: string | null;
+  critical?: boolean;
   lifecycle?: RegistryLifecycle;
 };
 
@@ -276,6 +280,7 @@ export type TelemetryRow = {
   deadband: number | null;
   registered: boolean;
   writable: boolean;
+  critical: boolean;
   dataType: TagDataType | null;
   minValue: number | null;
   maxValue: number | null;
@@ -326,8 +331,57 @@ export type CommandRequest = {
 };
 
 export type CommandAcceptedResponse = {
-  commandId: string;
+  commandId?: string;
+  status: "VALIDATED_DISPATCHED" | "PENDING_APPROVAL";
+  approvalRequestId?: string;
+};
+
+export type CriticalWriteSummary = {
+  id: string;
+  siteId: string;
+  lineId: string;
+  tagId: string;
+  tagCode: string;
+  requestedValue: string;
+  previousValue: string | null;
+  minValue: string | null;
+  maxValue: string | null;
+  writable: boolean | null;
+  dataType: string | null;
+  reason: string;
+  requestedBy: string;
+  requestedAt: string;
+  expiresAt: string;
   status: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  commandId: string | null;
+  originType: string | null;
+  proposalId: string | null;
+  aiSuggestionId: string | null;
+};
+
+export type CriticalWritePageResponse = {
+  items: CriticalWriteSummary[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type CriticalWriteUpdateEvent = {
+  approvalRequestId: string;
+  siteId: string;
+  lineId: string;
+  tagCode: string;
+  status: string;
+  requestedValue: string;
+  requestedBy: string;
+  reviewedBy: string | null;
+  commandId: string | null;
+  rejectionReason: string | null;
+  occurredAt: string;
 };
 
 export type CommandFieldError = {
@@ -393,13 +447,6 @@ export type RegistryErrorResponse = {
   fieldErrors: RegistryFieldError[];
 };
 
-export type ChecklistCategory =
-  | "OPC_UA_SECURITY"
-  | "MQTT_BROKER_SECURITY"
-  | "HEARTBEAT_AND_STALENESS"
-  | "TIMESCALEDB_RETENTION"
-  | "EDGE_PROVISIONING";
-
 export type EquipmentTemplateSummary = {
   templateKey: string;
   displayName: string;
@@ -419,32 +466,4 @@ export type EquipmentTemplateCatalogResponse = {
 
 export type EquipmentTemplateJsonPayload = {
   tags: TagMappingRequest[];
-};
-
-export type PreCutoverChecklistItem = {
-  id: string;
-  category: ChecklistCategory;
-  title: string;
-  description: string;
-  verificationMethod: string;
-  verificationCommand: string | null;
-  passCriteria: string;
-  severity: "CUTOVER_BLOCKER" | "DEV_ADVISORY";
-  runnableInCurrentRelease: boolean;
-  milestoneGate: string | null;
-  currentDevPosture: string;
-  productionRequirement: string;
-};
-
-export type PreCutoverChecklistResponse = {
-  schemaVersion: number;
-  releaseScope: string;
-  playbookPath: string;
-  summary: {
-    total: number;
-    runnableNow: number;
-    deferredMilestoneGates: number;
-    cutoverBlockers: number;
-  };
-  items: PreCutoverChecklistItem[];
 };

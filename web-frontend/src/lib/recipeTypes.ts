@@ -1,99 +1,34 @@
-export type SignalRole = "PV" | "MV" | "SP" | "DISTURBANCE" | "UTILITY";
-export type ControlDirection = "DIRECT" | "INVERSE";
 export type RecipeVersionStatus = "DRAFT" | "APPROVED" | "ARCHIVED";
-export type BatchRunStatus = "PLANNED" | "RUNNING" | "PAUSED" | "COMPLETED" | "ABORTED";
-export type PhaseTransitionSource = "MANUAL" | "RULE";
-export type BatchLiveSignalStatus = "VALID" | "WARMING_UP" | "RESET" | "STALE" | "REPLAY" | "UNAVAILABLE";
-export type RuleExecutionMode = "SHADOW" | "ALERT" | "PROPOSE_COMMAND" | "AUTO_COMMAND";
-export type SignalMetric = "VALUE" | "D1" | "D2" | "PHASE_ELAPSED_SEC" | "DELTA_FROM_SETPOINT";
+export type SignalMetric = "VALUE" | "D1" | "D2";
 export type ComparisonOperator = "GT" | "GTE" | "LT" | "LTE" | "BETWEEN" | "OUTSIDE";
-export type TargetCalculationMode = "ABSOLUTE" | "DELTA_FROM_LIVE" | "OFFSET_FROM_SETPOINT";
-export type ProposalStatus = "PENDING" | "ACCEPTED" | "MODIFIED_ACCEPTED" | "REJECTED" | "EXPIRED";
-export type RuleExecutionOutcome =
-  | "SHADOW_MATCHED" | "ALERT_EMITTED" | "PROPOSAL_CREATED" | "PROPOSAL_DEDUPLICATED"
-  | "DOWNGRADED_TO_PROPOSAL" | "BLOCKED_CIRCUIT_OPEN" | "BLOCKED_SIGNAL_INVALID"
-  | "SKIPPED_IN_FLIGHT" | "BLOCKED_STEP_LIMIT" | "BLOCKED_RATE_CAP"
-  | "AUTO_DISPATCHED" | "AUTO_REJECTED_COMMAND";
 
-// Process Context
-export type LineProcessProfileUpsertRequest = {
-  processType: string;
-  unitOperations: string | null;
-  utilitiesSummary: string | null;
-  vesselConstraints: string | null;
-  safetyNotes: string | null;
-};
-export type LineProcessProfileResponse = LineProcessProfileUpsertRequest & {
-  siteId: string;
-  lineId: string;
-  ownerActorId: string;
-  updatedAt: string;
-};
-export type ControlEffectDto = {
-  targetTagCode: string;
-  direction: ControlDirection;
-  deadTimeSec: number | null;
-  gainNote: string | null;
-};
-export type TagProcessSemanticsUpsertRequest = {
-  equipmentId: string | null;
-  equipmentLabel: string | null;
-  signalRole: SignalRole;
-  controlEffects: ControlEffectDto[];
-  operatingNotes: string | null;
-};
-export type TagProcessSemanticsResponse = {
-  tagId: string;
-  siteId: string;
-  lineId: string;
-  tagCode: string;
-  equipmentId: string | null;
-  equipmentBusinessId: string | null;
-  signalRole: SignalRole;
-  equipmentLabel: string | null;
-  controlEffects: ControlEffectDto[];
-  operatingNotes: string | null;
-  ownerActorId: string;
-  updatedAt: string;
-};
-export type TagSemanticsImportRowError = { field: string; code: string; message: string };
-export type TagSemanticsImportOutcome = "CREATED" | "UPDATED" | "FAILED";
-export type TagSemanticsImportRowResult = {
-  index: number;
-  sourceLine: number | null;
-  tagCode: string | null;
-  outcome: TagSemanticsImportOutcome;
-  tagId: string | null;
-  errors: TagSemanticsImportRowError[];
-};
-export type TagSemanticsImportResponse = {
-  received: number;
-  created: number;
-  updated: number;
-  failed: number;
-  rows: TagSemanticsImportRowResult[];
-};
+export type RecipeFieldErrorDetail = { field: string; message: string };
 
-// Recipes, Versions & Phases
-export type CqaDto = {
-  metric: string;
-  unit: string | null;
-  targetMin: number | null;
-  targetMax: number | null;
-  notes: string | null;
-};
-export type FailureModeDto = {
+export type RecipeErrorResponse = {
   code: string;
-  symptom: string;
-  likelyCause: string | null;
-  mitigation: string | null;
+  message: string;
+  fieldErrors: RecipeFieldErrorDetail[];
 };
-export type TargetSetpointDto = {
+
+export type GroupCondition = { type: "ALL" | "ANY"; conditions: RuleCondition[] };
+export type PredicateCondition = {
+  type: "PREDICATE";
+  metric: SignalMetric;
   tagCode: string;
-  targetValue: number;
-  tolerance: number | null;
-  unit: string | null;
+  operator: ComparisonOperator;
+  threshold: number | null;
+  low: number | null;
+  high: number | null;
+  minR2: number | null;
 };
+export type RuleCondition = GroupCondition | PredicateCondition;
+
+export type RuleAction = {
+  targetTagCode: string;
+  targetValue: number;
+  maxDeltaPerCommand?: number | null;
+};
+
 export type RecipeCreateRequest = {
   siteId: string;
   lineId: string;
@@ -102,18 +37,19 @@ export type RecipeCreateRequest = {
   description: string | null;
 };
 export type RecipeUpdateRequest = { name: string; description: string | null };
+
 export type RecipeVersionSummaryResponse = {
   id: string;
   recipeId: string;
   versionNumber: number;
   status: RecipeVersionStatus;
-  productFamily: string | null;
   configHash: string | null;
   createdBy: string;
   createdAt: string;
   approvedBy: string | null;
   approvedAt: string | null;
 };
+
 export type RecipeResponse = {
   id: string;
   siteId: string;
@@ -123,38 +59,17 @@ export type RecipeResponse = {
   description: string | null;
   ownerActorId: string;
   createdAt: string;
+  live: boolean;
+  liveVersionId: string | null;
+  liveEpoch: number;
+  notLiveReason: string | null;
+  liveChangedBy: string | null;
+  liveChangedAt: string | null;
   versions: RecipeVersionSummaryResponse[];
 };
-export type RecipeVersionCreateRequest = {
-  productFamily: string | null;
-  cqa: CqaDto[] | null;
-  failureModes: FailureModeDto[] | null;
-  cloneFromVersionId: string | null;
-};
-export type RecipeVersionUpdateRequest = {
-  productFamily: string | null;
-  cqa: CqaDto[];
-  failureModes: FailureModeDto[];
-};
-export type RecipePhaseRequest = {
-  sequenceOrder: number;
-  phaseCode: string;
-  name: string;
-  phaseObjective: string | null;
-  entryCriteria: string | null;
-  exitCriteria: string | null;
-  targetDurationSec: number | null;
-  maxDurationSec: number | null;
-  targetSetpoints: TargetSetpointDto[];
-  allowedManipulatedTags: string[];
-};
-export type RecipePhaseReplaceRequest = { phases: RecipePhaseRequest[] };
-export type RecipePhaseResponse = RecipePhaseRequest & {
-  id: string;
-  recipeVersionId: string;
-};
+
 export type SignalCompatibilityWarningDto = {
-  code: "DEADBAND_COARSE_FOR_SPAN" | "DEADBAND_EXCEEDS_TOLERANCE_RATIO" | "DEADBAND_COARSE_FOR_WINDOW" | string;
+  code: string;
   tagCode: string;
   configuredDeadband: number;
   recommendedMaxDeadband: number | null;
@@ -164,49 +79,6 @@ export type SignalCompatibilityWarningDto = {
   message: string;
 };
 
-// Rule AST & Rules
-export type GroupCondition = { type: "ALL" | "ANY"; conditions: RuleCondition[] };
-export type PredicateCondition = {
-  type: "PREDICATE";
-  metric: SignalMetric;
-  tagCode: string | null;
-  operator: ComparisonOperator;
-  threshold: number | null;
-  low: number | null;
-  high: number | null;
-  minR2: number | null;
-};
-export type RuleCondition = GroupCondition | PredicateCondition;
-export type RuleAction = {
-  targetTagCode: string | null;
-  calculationMode: TargetCalculationMode | null;
-  value: number | null;
-  proposalTtlSeconds: number | null;
-  reasonTemplate: string | null;
-  alertSeverity: string | null;
-  alertMessage: string | null;
-};
-export type RecipeRuleRequest = {
-  phaseId: string | null;
-  ruleKey: string;
-  name: string;
-  priority: number;
-  executionMode: RuleExecutionMode;
-  condition: RuleCondition;
-  action: RuleAction;
-  dwellSeconds: number;
-  cooldownSeconds: number;
-  maxDeltaPerCommand: number | null;
-  maxAutoCommandsPerHour: number | null;
-  maxAutoCommandsPerBatch: number | null;
-  ownerActorId: string;
-  enabled: boolean;
-};
-export type RecipeRuleResponse = RecipeRuleRequest & {
-  id: string;
-  recipeVersionId: string;
-  phaseCode: string | null;
-};
 export type RecipeVersionDetailResponse = {
   id: string;
   recipeId: string;
@@ -215,172 +87,94 @@ export type RecipeVersionDetailResponse = {
   recipeCode: string;
   versionNumber: number;
   status: RecipeVersionStatus;
-  productFamily: string | null;
-  cqa: CqaDto[];
-  failureModes: FailureModeDto[];
+  condition: RuleCondition | null;
+  action: RuleAction | null;
+  dwellSeconds: number;
+  cooldownSeconds: number;
   configHash: string | null;
   createdBy: string;
   createdAt: string;
   approvedBy: string | null;
   approvedAt: string | null;
-  phases: RecipePhaseResponse[];
+  live: boolean;
+  liveVersionId: string | null;
+  liveEpoch: number;
+  notLiveReason: string | null;
   signalWarnings: SignalCompatibilityWarningDto[];
-  rules: RecipeRuleResponse[];
 };
 
-// Batches, Live Signals, Automation & Proposals
-export type BatchCreateRequest = {
-  siteId: string;
-  lineId: string;
-  recipeVersionId: string;
-  batchCode: string;
-  startImmediately: boolean;
-  batchContext: Record<string, unknown> | null;
-  notes: string | null;
+export type RecipeVersionCreateRequest = { cloneFromVersionId: string | null };
+export type RecipeVersionUpdateRequest = {
+  condition: RuleCondition | null;
+  action: RuleAction | null;
+  dwellSeconds: number;
+  cooldownSeconds: number;
 };
-export type BatchLifecycleNoteRequest = { notes: string | null };
-export type BatchCompleteRequest = { outcomeGrade: string | null; notes: string | null };
-export type BatchPhaseTransitionRequest = { toPhaseId: string };
-export type BatchPhaseSummaryDto = { id: string; sequenceOrder: number; phaseCode: string; name: string };
-export type BatchRunResponse = {
+
+export type LiveToggleRequest = { live: boolean };
+export type LiveToggleResponse = {
+  recipeId: string;
+  live: boolean;
+  liveVersionId: string | null;
+  liveEpoch: number;
+  notLiveReason: string | null;
+  liveChangedBy: string | null;
+  liveChangedAt: string | null;
+};
+
+export type RecipeExecutionOutcome =
+  | "MATCHED_DWELL_WAIT"
+  | "SKIPPED_IN_FLIGHT"
+  | "SKIPPED_COOLDOWN"
+  | "BLOCKED_SIGNAL_INVALID"
+  | "BLOCKED_EDGE_OFFLINE"
+  | "BLOCKED_STEP_LIMIT"
+  | "BLOCKED_CRITICAL_TAG"
+  | "AUTO_DISPATCHED"
+  | "AUTO_REJECTED_COMMAND"
+  | "CIRCUIT_TRIPPED"
+  | "INTERVENTION_REQUIRED";
+
+export type ExecutionLogItem = {
   id: string;
-  siteId: string;
-  lineId: string;
+  recipeId: string;
   recipeVersionId: string;
-  recipeCode: string;
-  recipeVersionNumber: number;
-  batchCode: string;
-  status: BatchRunStatus;
-  currentPhaseId: string | null;
-  currentPhase: BatchPhaseSummaryDto | null;
-  autoCommandEnabled: boolean;
-  batchContext: Record<string, unknown> | null;
-  createdBy: string;
-  createdAt: string;
-  startedBy: string | null;
-  startedAt: string | null;
-  endedAt: string | null;
-  outcomeGrade: string | null;
-  notes: string | null;
+  triggeredAt: string;
+  outcome: RecipeExecutionOutcome | string;
+  detail: string | null;
+  liveEpoch: number;
+  commandId: string | null;
+  commandStatus: string | null;
+  commandRejectionReason: string | null;
+  inputVector: Record<string, unknown>;
 };
-export type BatchRunPageResponse = {
-  items: BatchRunResponse[];
+
+export type ExecutionLogPage = {
+  items: ExecutionLogItem[];
   page: number;
   size: number;
   totalElements: number;
   totalPages: number;
 };
-export type BatchPhaseHistoryResponse = {
-  id: string;
-  batchRunId: string;
-  fromPhaseId: string | null;
-  fromPhaseCode: string | null;
-  toPhaseId: string;
-  toPhaseCode: string;
-  transitionSource: PhaseTransitionSource;
-  actorOrRuleId: string;
-  transitionedAt: string;
-};
-export type TagLiveSignalDto = {
+
+export type LiveSignalDto = {
   tagCode: string;
   unit: string | null;
-  mode: string;
-  status: BatchLiveSignalStatus;
-  filteredValue: number | null;
-  d1Value: number | null;
-  d2Value: number | null;
+  status: string;
+  value: number | null;
+  d1: number | null;
+  d2: number | null;
   r2: number | null;
   sampleCount: number;
-  minSamplesRequired: number;
   windowSec: number;
   valid: boolean;
   lastSampleAt: string | null;
   resetReason: string | null;
-  lastReplayAt: string | null;
-  replayCount: number;
 };
-export type BatchLiveSignalsResponse = {
-  batchRunId: string;
+
+export type LiveSignalsResponse = {
   siteId: string;
   lineId: string;
-  recipeVersionId: string;
-  batchCode: string;
-  batchStatus: BatchRunStatus;
-  currentPhaseId: string | null;
-  liveTrackingActive: boolean;
-  edgeHealthStatus: string;
-  windowSec: number;
-  evaluatedAt: string;
-  signals: TagLiveSignalDto[];
-};
-export type LineAutomationPolicyRequest = { autoCommandEnabled: boolean };
-export type LineAutomationPolicyResponse = {
-  siteId: string;
-  lineId: string;
-  globalAutoCommandEnabled: boolean;
-  lineAutoCommandEnabled: boolean;
-  updatedBy: string;
-  updatedAt: string | null;
-};
-export type BatchAutomationToggleRequest = { autoCommandEnabled: boolean };
-export type BatchAutomationStatusResponse = {
-  batchRunId: string;
-  siteId: string;
-  lineId: string;
-  globalAutoCommandEnabled: boolean;
-  lineAutoCommandEnabled: boolean;
-  batchAutoCommandEnabled: boolean;
-  circuitOpen: boolean;
-  consecutiveAutoFailures: number;
-  circuitBreakerThreshold: number;
-  effectiveAutoCommandArmed: boolean;
-};
-export type RecipeCommandProposalResponse = {
-  id: string;
-  batchRunId: string;
-  recipeRuleId: string;
-  ruleKey: string;
-  phaseId: string | null;
-  phaseCode: string | null;
-  siteId: string;
-  lineId: string;
-  tagCode: string;
-  proposedValue: string;
-  reason: string;
-  triggerVector: Record<string, unknown> | null;
-  status: ProposalStatus;
-  createdAt: string;
-  expiresAt: string;
-  commandId: string | null;
-  reviewedBy: string | null;
-  reviewedAt: string | null;
-  reviewNote: string | null;
-};
-export type ProposalRejectRequest = { reviewNote: string };
-export type RecipeRuleExecutionLogResponse = {
-  id: string;
-  batchRunId: string;
-  recipeRuleId: string;
-  ruleKey: string | null;
-  phaseId: string | null;
-  triggeredAt: string;
-  inputVector: Record<string, unknown> | null;
-  executionMode: RuleExecutionMode;
-  outcome: RuleExecutionOutcome;
-  detail: string | null;
-  commandId: string | null;
-  proposalId: string | null;
-};
-export type RecipeRuleExecutionLogPageResponse = {
-  items: RecipeRuleExecutionLogResponse[];
-  page: number;
-  size: number;
-  totalElements: number;
-  totalPages: number;
-};
-export type RecipeFieldErrorDetail = { field: string; message: string };
-export type RecipeErrorResponse = {
-  code: string;
-  message: string;
-  fieldErrors: RecipeFieldErrorDetail[];
+  capturedAt: string;
+  signals: LiveSignalDto[];
 };
